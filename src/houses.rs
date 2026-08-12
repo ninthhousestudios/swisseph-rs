@@ -1533,6 +1533,37 @@ fn calc_h(
 // Driver — swe_houses_armc_ex2 (swehouse.c:622-774)
 // ---------------------------------------------------------------------------
 
+/// Upper bound on a physically plausible house-cusp or angle speed (deg/day).
+///
+/// House-cusp and angle speeds are obtained either analytically (`asc_dash`,
+/// which feeds the Ascendant/MC angle speeds and the equal-family cusp speeds)
+/// or by central finite differences over ARMC (the `do_interpol` systems: APC,
+/// Sunshine, Pullen SD/SR, Sripati, Carter, Gauquelin). Near an ecliptic–horizon
+/// tangency — where `geolat + eps ≈ 90°` and `ARMC ≈ 90°`/`270°`, so the ecliptic
+/// grazes the horizon — the Ascendant develops a 180° step and both formulations
+/// diverge *continuously* as `~C/offset`. Neither C's 90° straddle guard nor
+/// Timothy van der Ham's per-cusp raw-sample guard catches the steep shoulder
+/// adjacent to the tangency (the two probe samples differ by less than 90° yet
+/// their ratio to `2·dt` is enormous), producing absurd speeds above 10^6 °/day.
+///
+/// Legitimate speeds stay far below this bound: the widest observed in the golden
+/// battery is ~3165 °/day (Koch at 64°N). Any computed speed exceeding this cap is
+/// therefore a numerical artifact of the singularity and is zeroed — the same
+/// "no trustworthy derivative here" sentinel C uses when its own guard fires.
+/// See `tests/repro_cusp_speed.rs` for the reproduction (swisseph-rs bug).
+const MAX_PLAUSIBLE_HOUSE_SPEED: f64 = 30_000.0;
+
+/// Zeroes a speed that exceeds [`MAX_PLAUSIBLE_HOUSE_SPEED`], leaving every
+/// plausible value bit-for-bit unchanged.
+#[inline]
+fn guard_house_speed(v: f64) -> f64 {
+    if v.abs() > MAX_PLAUSIBLE_HOUSE_SPEED {
+        0.0
+    } else {
+        v
+    }
+}
+
 /// Computes house cusps and angular points (`swe_houses_armc_ex2`) for house
 /// system `hsys` from sidereal time `armc`, geographic latitude `geolat`, and
 /// obliquity `eps`, including cusp/angle speeds via ARMC finite-differencing.
@@ -1547,6 +1578,7 @@ pub fn houses_armc(
     let h = calc_h(armc, geolat, eps, hsys, sundec, true)?;
 
     let mut cusp_speeds = h.cusp_speeds;
+    let mut ascmc_speeds = h.ascmc_speeds;
 
     if h.do_interpol {
         let dt = 1.0 / 86400.0;
@@ -1574,11 +1606,28 @@ pub fn houses_armc(
         }
     }
 
+    // Ecliptic–horizon tangency domain guard: zero any speed that has diverged
+    // past a physically plausible rate (see MAX_PLAUSIBLE_HOUSE_SPEED). Applies
+    // to both the finite-difference cusp speeds above and the analytic angle
+    // speeds from `asc_dash`, which diverge from the same singularity.
+    for cs in cusp_speeds.iter_mut().skip(1) {
+        *cs = guard_house_speed(*cs);
+    }
+    ascmc_speeds.ascendant = guard_house_speed(ascmc_speeds.ascendant);
+    ascmc_speeds.mc = guard_house_speed(ascmc_speeds.mc);
+    ascmc_speeds.vertex = guard_house_speed(ascmc_speeds.vertex);
+    ascmc_speeds.equatorial_ascendant = guard_house_speed(ascmc_speeds.equatorial_ascendant);
+    ascmc_speeds.coascendant_koch = guard_house_speed(ascmc_speeds.coascendant_koch);
+    ascmc_speeds.coascendant_munkasey = guard_house_speed(ascmc_speeds.coascendant_munkasey);
+    ascmc_speeds.polar_ascendant = guard_house_speed(ascmc_speeds.polar_ascendant);
+    // `ascmc_speeds.armc` is the sidereal rate ARMCS (~361 °/day) — never an
+    // artifact, left untouched.
+
     Ok(HouseResult {
         cusps: h.cusps,
         cusp_speeds,
         ascmc: h.ascmc,
-        ascmc_speeds: h.ascmc_speeds,
+        ascmc_speeds,
     })
 }
 
