@@ -1550,7 +1550,19 @@ fn calc_h(
 /// battery is ~3165 °/day (Koch at 64°N). Any computed speed exceeding this cap is
 /// therefore a numerical artifact of the singularity and is zeroed — the same
 /// "no trustworthy derivative here" sentinel C uses when its own guard fires.
-/// See `tests/repro_cusp_speed.rs` for the reproduction (swisseph-rs bug).
+///
+/// KNOWN LIMITATION (swisseph-rs/162): this cap *bounds* the pathology, it does not
+/// *eliminate* it. Because the divergence is continuous (`~C/offset`), no single
+/// magnitude threshold cleanly separates artifact from legitimate. At geometries
+/// just off the exact tangency (roughly `geolat` within ±0.6° of `90° − eps`, `ARMC`
+/// near 90°/270°) the shoulder peaks *below* 30000 °/day, so a band of bounded-but-
+/// still-bogus speeds in `(~3165, 30000]` survives this guard unchanged (peak observed
+/// ~29999 °/day ≈ 80 revolutions/day). Fully removing them would need a geometric
+/// domain guard on the tangency neighbourhood, which requires two tuned thresholds and
+/// can false-positive on legitimate high-latitude speeds; that was deliberately not
+/// adopted — the bounded residue in this degenerate near-polar corner is accepted as a
+/// known boundary. See swisseph-rs/162 for the decision record.
+/// See `tests/house_speed_tangency.rs` for the reproduction (swisseph-rs/160).
 const MAX_PLAUSIBLE_HOUSE_SPEED: f64 = 30_000.0;
 
 /// Zeroes a speed that exceeds [`MAX_PLAUSIBLE_HOUSE_SPEED`], leaving every

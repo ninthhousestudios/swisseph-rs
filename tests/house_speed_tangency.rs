@@ -7,6 +7,12 @@
 // der Ham's per-cusp raw-sample guard catches the steep continuous shoulder. The
 // fix is a magnitude cap (MAX_PLAUSIBLE_HOUSE_SPEED = 30000 °/day) in
 // `houses_armc` that zeroes any speed exceeding a physically plausible rate.
+//
+// The cap *bounds* the pathology; it does not *eliminate* it. Because the
+// divergence is continuous, near-tangency geometries leave a residual "gray band"
+// of bounded-but-bogus speeds in (~3165, 30000] that survive the cap unchanged —
+// an accepted known boundary (swisseph-rs/162). These tests assert the extreme
+// blow-up is gone (worst <= cap), NOT that every artifact is removed.
 use swisseph::houses::houses_armc;
 use swisseph::types::HouseSystem;
 
