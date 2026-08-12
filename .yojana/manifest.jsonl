@@ -157,3 +157,6 @@
 {"id":"swisseph-rs/157","title":"review: DE431 → DE441 ephemeris file migration","status":"done","closed_at":1784554978779}
 {"id":"swisseph-rs/158","title":"calcPctr: extend SwephProvider for numbered asteroids and planet moons","status":"done","closed_at":1784656120894}
 {"id":"swisseph-rs/159","title":"nodaps: wire asteroid_files into nodaps_osc_body_j2000's SwephProvider","status":"done","closed_at":1784656747615}
+{"id":"swisseph-rs/160","title":"House cusp/angle speeds diverge to >1e6 °/day near ecliptic-horizon tangency","status":"done","closed_at":1786523885805}
+{"id":"swisseph-rs/161","title":"Hand cusp-speed tangency guard patch to upstream Swiss Ephemeris (Alois)","status":"ready-for-human","closed_at":null}
+{"id":"swisseph-rs/162","title":"House speed cap leaves a bounded gray-band of bogus speeds near ecliptic-horizon tangency","status":"ready-for-human","closed_at":null}

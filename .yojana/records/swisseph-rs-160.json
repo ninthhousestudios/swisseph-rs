@@ -1,0 +1,60 @@
+{
+  "id": "019ff51f-07c5-7273-a942-21303f33ec20",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/160",
+  "sequence_number": 160,
+  "title": "House cusp/angle speeds diverge to >1e6 °/day near ecliptic-horizon tangency",
+  "description": "Reported against the C library (Timothy van der Ham / Alois Treindl). At latitudes where geolat+eps≈90° and ARMC≈90°/270°, the ecliptic grazes the horizon and the Ascendant develops a 180° step. House cusp/angle speeds then diverge to physically absurd rates (>1e6 °/day). Affects the finite-difference house systems (APC 'Y', Sunshine 'I'/'i', Pullen SD 'L'/SR 'Q', Sripati 'S', Carter 'F', Alcabitius 'B') AND the analytic asc_dash angle speeds (Ascendant/MC etc.), which the original report did not cover. The Rust port reproduced the C output bit-for-bit (house 1 = 3073100°/day, Ascendant = 2890205°/day at b1.1.2000, 66.5607°N, APC).",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Fixed in Rust (commit e2ce75e) with a magnitude cap: MAX_PLAUSIBLE_HOUSE_SPEED = 30000 °/day + guard_house_speed() in houses_armc, applied at the single choke point to both cusp_speeds[1..=12] and the ascmc angle speeds (armc/sidereal rate left untouched). Threshold chosen data-drivenly: widest legitimate golden speed is ~3165 °/day (Koch, 64°N), so 30000 sits ~10x above legitimate and ~100-1000x below the pathology → all 191 golden cases pass bit-for-bit, only artifacts zeroed. Verified: Alois's case now emits 0°/day for the divergent slots, positions bit-identical, C-matching moderate speeds (houses 6/8/9 at 407/864/492°/day) retained. Considered and rejected the geometric domain guard (|tan(geolat)·tan(eps)|≈1 && ARMC≈270±δ) — needs two tuned thresholds and only covers this one singularity; the magnitude cap is system-agnostic and catches both the discontinuity and the continuous shoulder. C patch written for upstream (../swisseph-latest/cusp-speed-tangency-guard.patch): same cap in swe_houses_armc_ex2 after the interpol block; compiled clean, verified to match the Rust output bit-for-bit on Alois's case and leave a normal Berlin case untouched. NOT YET LANDED UPSTREAM — it is a suggestion to hand to Alois; upstream acceptance is pending.",
+  "reproduction": "swetest -b1.1.2000 -ut12:00 -house-10.46061837,66.5607089,Y -speed  →  house 1 / 3073100°/day, Ascendant / 2890205°/day. Rust: tests/house_speed_tangency.rs (apc_alois_exact_case_is_capped, apc_sweep_across_tangency_respects_cap).",
+  "root_cause": "Both speed formulations divide by a quantity that goes to zero at the tangency, so the derivative diverges CONTINUOUSLY (~C/offset), not as a single detectable jump. The central finite-difference cusp speed is dx/(2·dt) and the analytic asc_dash is (…)/d with d = sin²x + c² → 0. Because the divergence is continuous, guards that test the SAMPLE DIFFERENCE against a 90° threshold (C's straddle guard, and Timothy van der Ham's per-cusp raw-sample >90° guard) never fire on the steep shoulder: two off-center samples differ by <90° (71° at the canonical case) yet 71°/(2·dt) ≈ 3e6 °/day. No sample-difference guard can catch this class of failure.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "e2ce75e"
+    }
+  ],
+  "files": [
+    "src/houses.rs",
+    "tests/house_speed_tangency.rs"
+  ],
+  "tags": [],
+  "history": [
+    {
+      "ts": 1786523879365,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 160
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1786523885805,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "agent",
+      "text": "Review (vidhi-review, claude inline): approve with notes. Fix lands safely — positions bit-identical, all 191 golden pass, Alois's 3.07e6 °/day artifact zeroed, single choke point (calc_h only called inside houses_armc) verified. Two notes. (1) MEDIUM/correctness: magnitude cap only clamps the extreme tail. Since the divergence is CONTINUOUS (per root_cause), a fixed threshold can't cleanly separate artifact from legitimate — empirically, sweeping geolat 66.56±0.6° and ARMC 270±0.75° across APC/Placidus/Koch/Equal leaves tens of millions of cusp speeds in (3165,30000] unchanged, peak ~29999 °/day (~80 rev/day) at lat=66.71°. So the \"only artifacts zeroed / legitimate preserved\" claim is inaccurate near-tangency; the cap bounds rather than eliminates the pathology, and the sweep test asserts boundedness (worst<=CAP, trivially true by the cap) not correctness. The geometric neighborhood guard you rejected would zero the whole shoulder incl. this gray band; recommend it as a follow-up or honest doc of the limitation. (2) LOW/slop: doc on MAX_PLAUSIBLE_HOUSE_SPEED cites tests/repro_cusp_speed.rs which doesn't exist — should be tests/house_speed_tangency.rs. (3) LOW: AscMc speed fields guarded by hand (7 of 8, armc skipped) — silent-miss if a field is added.",
+      "ts": 1786524247406
+    }
+  ],
+  "created_at": 1786523879365,
+  "updated_at": 1786523885805,
+  "completed_at": 1786523885805,
+  "edges": []
+}
