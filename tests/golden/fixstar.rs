@@ -208,6 +208,54 @@ fn golden_fixstar_positions_jpl() {
     run_fixstar_cases(&eph, &cases);
 }
 
+/// Regression for swisseph-rs/165: `fixstar2*` must report the engine's effective
+/// retflag in `flags_used` (resolved ephemeris bit ORed in, NONUT forced for sidereal),
+/// exactly as the `calc`/`calc_ut` path does -- not the raw input iflag. Inputs here
+/// deliberately OMIT the ephemeris bit, which is the real-world calling convention
+/// (the source is chosen via config). The golden battery above never caught this
+/// because its stored `iflag` already pre-includes the ephemeris bit.
+#[test]
+#[cfg(feature = "swisseph-files")]
+fn fixstar_flags_used_matches_calc_and_c_retflag() {
+    use swisseph::Body;
+
+    let eph = make_eph_sweph();
+    let jd = 2451545.0;
+    let star = "Sirius";
+
+    // (input flag bits without ephemeris bit, expected C swe_fixstar2 retflag under SWIEPH)
+    let cases = [
+        (0u32, 2u32),                         // base            -> SWIEPH
+        (CalcFlags::SPEED.bits(), 258),       // SPEED           -> SPEED|SWIEPH
+        (CalcFlags::EQUATORIAL.bits(), 2050), // EQUATORIAL      -> EQUATORIAL|SWIEPH
+        (
+            (CalcFlags::SIDEREAL | CalcFlags::SPEED).bits(),
+            65858, // SIDEREAL|SPEED  -> SIDEREAL|SPEED|NONUT|SWIEPH
+        ),
+    ];
+
+    for (bits, expected_retflag) in cases {
+        let flags = CalcFlags::from_bits_truncate(bits);
+
+        let (_, star_res) = eph
+            .fixstar2_ut(star, jd, flags)
+            .unwrap_or_else(|e| panic!("fixstar2_ut({bits}) failed: {e}"));
+        let calc_res = eph
+            .calc_ut(jd, Body::Sun, flags)
+            .unwrap_or_else(|e| panic!("calc_ut({bits}) failed: {e}"));
+
+        assert_eq!(
+            star_res.flags_used.bits(),
+            expected_retflag,
+            "fixstar2_ut flags_used for input {bits} should equal C swe_fixstar2 retflag {expected_retflag}",
+        );
+        assert_eq!(
+            star_res.flags_used, calc_res.flags_used,
+            "fixstar2_ut and calc_ut must agree on flags_used for input {bits}",
+        );
+    }
+}
+
 #[test]
 fn golden_fixstar_mag() {
     let eph = make_eph();

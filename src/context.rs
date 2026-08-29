@@ -2587,8 +2587,14 @@ impl Ephemeris {
         config: &EphemerisConfig,
     ) -> Result<(String, CalcResult), Error> {
         let config = self.effective_config(flags, config);
-        // C's swe_fixstar2 returns the original input iflag unchanged (it passes
-        // iflag by value to fixstar_calc_from_struct and ignores the return).
+        // C's TT-domain swe_fixstar2 returns the caller's input iflag *unchanged*
+        // (it passes iflag by value to fixstar_calc_from_struct, which plausibilizes
+        // its own local copy, then `return iflag;` on the original). Unlike swe_calc
+        // it does NOT stamp plausibilization into the returned flag -- no NONUT for
+        // J2000/sidereal, no NOGDEFL/NOABERR for TRUEPOS, no ephemeris bit added.
+        // The golden battery (tests/golden/fixstar.rs) pins this exactly. The
+        // UT-domain swe_fixstar2_ut DOES plausibilize its retflag; that divergence is
+        // mirrored in fixstar2_ut, not here (swisseph-rs/165).
         let orig_flags = flags;
         let flags = crate::calc::plaus_iflag(flags, config.ephemeris_source);
         let resolved = if let Some(s) = crate::stars::builtin_star(star) {
@@ -2617,7 +2623,14 @@ impl Ephemeris {
     ) -> Result<(String, CalcResult), Error> {
         let config = self.effective_config(flags, &self.config);
         let dt = crate::deltat::calc_deltat(jd_ut, &config);
-        self.fixstar2(star, jd_ut + dt, flags)
+        let (name, mut result) = self.fixstar2(star, jd_ut + dt, flags)?;
+        // C's swe_fixstar2_ut plausibilizes the flag it returns (plaus_iflag +
+        // force SWIEPH when no ephemeris bit is set), unlike the TT-domain
+        // swe_fixstar2 which echoes the raw input. Mirror that here so flags_used
+        // reports the effective retflag -- the resolved ephemeris bit and NONUT
+        // for sidereal -- matching calc_ut for the same input. (swisseph-rs/165)
+        result.flags_used = crate::calc::plaus_iflag(flags, config.ephemeris_source);
+        Ok((name, result))
     }
 
     /// Magnitude lookup for a star by name. Searches the catalog file only (built-in reference
