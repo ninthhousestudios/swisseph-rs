@@ -126,7 +126,10 @@ impl Ephemeris {
                     .ephe_path
                     .as_ref()
                     .ok_or_else(|| Error::FileFormat("ephe_path required for Jpl".to_string()))?;
-                let filename = config.jpl_filename.as_deref().unwrap_or("de441.eph");
+                let filename = config
+                    .jpl_filename
+                    .as_deref()
+                    .unwrap_or(crate::constants::FNAME_DFT);
                 let path = dir.join(filename);
                 jpl_file = Some(crate::jpl::JplFile::open(&path)?);
                 (Vec::new(), Vec::new())
@@ -146,7 +149,10 @@ impl Ephemeris {
                     .ephe_path
                     .as_ref()
                     .ok_or_else(|| Error::FileFormat("ephe_path required for Jpl".to_string()))?;
-                let filename = config.jpl_filename.as_deref().unwrap_or("de441.eph");
+                let filename = config
+                    .jpl_filename
+                    .as_deref()
+                    .unwrap_or(crate::constants::FNAME_DFT);
                 let path = dir.join(filename);
                 jpl_file = Some(crate::jpl::JplFile::open(&path)?);
             }

@@ -367,12 +367,19 @@ pub const SUN_RADIUS: f64 = 959.63 / 3600.0 * DEGTORAD;
 // Default ephemeris file names
 // ---------------------------------------------------------------------------
 
-/// Default JPL DE431 ephemeris file name.
+/// JPL DE441 ephemeris file name.
+pub const FNAME_DE441: &str = "de441.eph";
+/// JPL DE431 ephemeris file name.
 pub const FNAME_DE431: &str = "de431.eph";
-/// Default JPL DE406 ephemeris file name.
+/// JPL DE406 ephemeris file name.
 pub const FNAME_DE406: &str = "de406.eph";
-/// Default ephemeris file name, currently [`FNAME_DE431`].
-pub const FNAME_DFT: &str = FNAME_DE431;
+/// Default JPL ephemeris file name, currently [`FNAME_DE441`] (C 2.10.04
+/// `SE_FNAME_DFT`).
+pub const FNAME_DFT: &str = FNAME_DE441;
+/// Default JPL DE number (C `SE_DE_NUMBER`, 441 since 2.10.04). C uses it as
+/// the denum fallback in `swi_get_denum`/`swi_get_tid_acc` when no file
+/// supplies one; the tid_acc side of that is [`TIDAL_DEFAULT`].
+pub const DE_NUMBER: i32 = 441;
 /// Default fixed-star catalog file name.
 pub const STARFILE: &str = "sefstars.txt";
 /// Default asteroid name catalog file name.

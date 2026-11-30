@@ -349,7 +349,7 @@ Converts Local Apparent Time to Local Mean Time (subtracts equation of time, ite
 **`int swe_day_of_week(double jd)`**
 Returns day of week: 0=Monday, 6=Sunday.
 
-#### Delta-T Models (5)
+#### Delta-T Models (6)
 
 | # | Constant | Range | Method |
 |---|----------|-------|--------|
@@ -357,7 +357,8 @@ Returns day of week: 0=Monday, 6=Sunday.
 | 2 | `SEMOD_DELTAT_STEPHENSON_1997` | Before 1600 | Tabulated at 50-year intervals (−500 to 1600) with linear interpolation. Polynomial before −500. |
 | 3 | `SEMOD_DELTAT_STEPHENSON_MORRISON_2004` | Before 1600 | Tabulated at 100-year intervals (−1000 to 1600). Parabolic long-term formula before −1000. |
 | 4 | `SEMOD_DELTAT_ESPENAK_MEEUS_2006` | Before 1633 | Seven piecewise polynomials with time-varying coefficients for different historical epochs. |
-| 5 | `SEMOD_DELTAT_STEPHENSON_ETC_2016` | **(default)** | Cubic spline fit to eclipse/occultation data; polynomial for 2000–2500; parabolic after 2500. Smoothly connected. |
+| 5 | `SEMOD_DELTAT_STEPHENSON_ETC_2016` | Before 1955 | Cubic spline fit to eclipse/occultation data; polynomial for 2000–2500; parabolic after 2500. Smoothly connected. Default before 2.10.04. |
+| 6 | `SEMOD_DELTAT_STEPHENSON_ETC_2020` | **(default since 2.10.04)** Before 1962 | Morrison, Stephenson, Hohenkerk & Zawilski 2020 cubic spline (58 segments, −720 to 2019), blended over the last 1000 days before 1962 into the tabulated values; before −720 a long-term parabola (65.62 + 31.351922682·T², T in centuries from 1825). |
 
 For 1620–present, all models use the same source: tabulated values from the Astronomical Almanac and IERS, interpolated via Bessel's 4th-order method.
 
@@ -938,8 +939,9 @@ Splits decimal degrees into components.
 | `SE_TIDAL_DE406` | −25.826 | DE406 |
 | `SE_TIDAL_DE421` | −25.85 | DE421 |
 | `SE_TIDAL_DE430` | −25.82 | DE430 |
-| `SE_TIDAL_DE431` | −25.80 | DE431 (default) |
-| `SE_TIDAL_DE441` | −25.936 | DE441 |
+| `SE_TIDAL_DE431` | −25.80 | DE431 |
+| `SE_TIDAL_DE441` | −25.936 | DE441 (`SE_TIDAL_DEFAULT` since 2.10.04) |
+| `SE_TIDAL_STEPHENSON_2020` | −25.82 | Stephenson et al. 2020 delta-T model |
 | `SE_TIDAL_AUTOMATIC` | 999999 | Auto-select based on ephemeris |
 
 ### Ephemeris File Names
@@ -949,7 +951,7 @@ Splits decimal degrees into components.
 | `SE_STARFILE` | `"sefstars.txt"` |
 | `SE_ASTNAMFILE` | `"seasnam.txt"` |
 | `SE_FICTFILE` | `"seorbel.txt"` |
-| `SE_FNAME_DFT` | `"de431.eph"` |
+| `SE_FNAME_DFT` | `"de441.eph"` (2.10.04; was `"de431.eph"`) |
 
 ### Model Selection Constants
 
@@ -973,7 +975,7 @@ Splits decimal degrees into components.
 | Function | Effect |
 |----------|--------|
 | `void swe_set_ephe_path(const char *path)` | Sets directory for ephemeris data files. NULL = use `SE_DATA` env var or default. |
-| `void swe_set_jpl_file(const char *fname)` | Sets JPL ephemeris filename (e.g., "de431.eph") |
+| `void swe_set_jpl_file(const char *fname)` | Sets JPL ephemeris filename (e.g., "de441.eph") |
 | `void swe_close(void)` | Closes all ephemeris files and frees memory. Call before program exit or to reset state. |
 
 ### Observer Position

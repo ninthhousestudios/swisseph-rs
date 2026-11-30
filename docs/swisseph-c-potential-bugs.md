@@ -49,7 +49,7 @@ double tjde = tjd_ut + swe_deltat_ex(tjd_ut, iflag, NULL);
 ```
 
 `-1` forces `swi_get_tid_acc` down its explicit "default tid_acc" path
-(`denum=9999` → switch-default → `SE_TIDAL_DEFAULT`, i.e. DE431's value).
+(`denum=9999` → switch-default → `SE_TIDAL_DEFAULT`, i.e. DE441's value since 2.10.04).
 `swe_houses_ex2` instead forwards the caller's raw `iflag`. For a typical house call,
 `iflag` only carries `SEFLG_SIDEREAL`/`SEFLG_NONUT`/`SEFLG_RADIANS` — no ephemeris-source
 bit — so `swi_get_tid_acc` falls through to the *same* switch-default and the two functions
@@ -57,7 +57,7 @@ coincidentally agree. But this is an artifact of the switch-case fallthrough, no
 invariant: if a caller passes `SEFLG_MOSEPH` (or `SEFLG_SWIEPH`) in `iflag` to
 `swe_houses_ex2` — plausible for a wrapper library that threads the same flags through every
 SE call for consistency — `swe_houses_ex2` picks up DE404 (or the SWIEPH file's real denum)
-while `swe_houses` on identical `(tjd_ut, geolat, geolon, hsys)` still gives DE431. Two
+while `swe_houses` on identical `(tjd_ut, geolat, geolon, hsys)` still gives DE441. Two
 functions that are meant to be "the same calculation, `_ex2` just exposes more knobs" can
 silently disagree.
 
