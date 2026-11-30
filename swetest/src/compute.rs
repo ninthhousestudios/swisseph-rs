@@ -228,11 +228,11 @@ fn print_header(args: &SweTestArgs, eph: &Ephemeris, info: &EpochInfo, iflag: Ca
 
     if info.is_ut && args.time_mode == TimeMode::LMT {
         let tjd_lmt = info.tjd_ut + args.geo_longitude / 360.0;
-        println!("LMT: {:.7}", tjd_lmt);
+        println!("LMT: {:.9}", tjd_lmt);
     }
     let dt_sec = info.delta_t * 86400.0;
-    println!("UT: {:.7}     delta t: {:.6} sec", info.tjd_ut, dt_sec);
-    println!("TT: {:.7}", info.tjd_tt);
+    println!("UT:  {:.9}     delta t: {:.6} sec", info.tjd_ut, dt_sec);
+    println!("TT:  {:.9}", info.tjd_tt);
 
     if let Ok(ecl_nut) = eph.calc(info.tjd_tt, Body::EclipticNutation, CalcFlags::empty()) {
         let d = &ecl_nut.data;
