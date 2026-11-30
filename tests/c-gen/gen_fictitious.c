@@ -47,8 +47,11 @@ static struct flag_combo flag_combos[] = {
     { SEFLG_MOSEPH,                                        "moseph_nospeed" },
     { SEFLG_MOSEPH | SEFLG_SPEED | SEFLG_HELCTR,          "moseph_helctr" },
     { SEFLG_SWIEPH | SEFLG_SPEED,                         "swieph_speed" },
+    /* 2.10.04: HELCTR light-time from the Sun distance (swisseph-rs/168) */
+    { SEFLG_SWIEPH | SEFLG_SPEED | SEFLG_HELCTR,          "swieph_helctr" },
+    { SEFLG_SWIEPH | SEFLG_HELCTR,                        "swieph_helctr_nospeed" },
 };
-#define NFLAGS 6
+#define NFLAGS 8
 
 int main(void) {
     char serr[256];

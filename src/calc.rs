@@ -1784,6 +1784,7 @@ fn apparent_planet<P: PositionProvider>(
                 dt = dist * AUNIT / CLIGHT / 86400.0;
                 for i in 0..3 {
                     xx[i] = xx0[i] - dt * xx0[i + 3];
+                    xx[i] -= pos.sun_bary[i];
                 }
             }
             // C re-evaluates the planet at t-dt with NO_SAVE, so the cached SEI_SUNBARY it then
@@ -2938,7 +2939,7 @@ fn apparent_fictitious<P: PositionProvider>(
         // heliocentric distance. (The speed pre-pass above keeps the old geo-only gate.)
         for _ in 0..=1 {
             let mut dx = [xx[0], xx[1], xx[2]];
-            if is_geo {
+            if !flags.contains(CalcFlags::BARYCTR) {
                 for i in 0..3 {
                     dx[i] -= xobs[i];
                 }
