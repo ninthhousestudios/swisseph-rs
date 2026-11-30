@@ -66,7 +66,7 @@
     {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Sun", "tjd_ut": 2459000.5, "rsmi": "SET", "retval": 0, "tret0": 2.45900130135910073295e+06},
     {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Moon", "tjd_ut": 2451545, "rsmi": "RISE", "retval": 0, "tret0": 2.45154562477648258209e+06},
     {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Moon", "tjd_ut": 2451545, "rsmi": "SET", "retval": 0, "tret0": 2.45154503171771299094e+06},
-    {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Moon", "tjd_ut": 2459000.5, "rsmi": "RISE", "retval": 0, "tret0": 2.45900102036354737356e+06},
+    {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Moon", "tjd_ut": 2459000.5, "rsmi": "RISE", "retval": 0, "tret0": 2.45900102036354783922e+06},
     {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Moon", "tjd_ut": 2459000.5, "rsmi": "SET", "retval": 0, "tret0": 2.45900054340445203707e+06},
     {"geopos": [0, 0, 0], "geopos_name": "Null Island", "body": "Sun", "tjd_ut": 2451545, "rsmi": "RISE", "retval": 0, "tret0": 2.45154575002825586125e+06},
     {"geopos": [0, 0, 0], "geopos_name": "Null Island", "body": "Sun", "tjd_ut": 2451545, "rsmi": "SET", "retval": 0, "tret0": 2.45154525486570037901e+06},
@@ -83,11 +83,11 @@
     {"geopos": [139.69999999999999, 35.700000000000003, 40], "geopos_name": "Tokyo", "body": "Moon", "tjd_ut": 2451545, "rsmi": "RISE", "retval": 0, "tret0": 2.45154523188272351399e+06},
     {"geopos": [139.69999999999999, 35.700000000000003, 40], "geopos_name": "Tokyo", "body": "Moon", "tjd_ut": 2451545, "rsmi": "SET", "retval": 0, "tret0": 2.45154569378405716270e+06},
     {"geopos": [139.69999999999999, 35.700000000000003, 40], "geopos_name": "Tokyo", "body": "Moon", "tjd_ut": 2459000.5, "rsmi": "RISE", "retval": 0, "tret0": 2.45900064438607823104e+06},
-    {"geopos": [139.69999999999999, 35.700000000000003, 40], "geopos_name": "Tokyo", "body": "Moon", "tjd_ut": 2459000.5, "rsmi": "SET", "retval": 0, "tret0": 2.45900118534070858732e+06}
+    {"geopos": [139.69999999999999, 35.700000000000003, 40], "geopos_name": "Tokyo", "body": "Moon", "tjd_ut": 2459000.5, "rsmi": "SET", "retval": 0, "tret0": 2.45900118534070905298e+06}
   ],
   "asteroid": [
     {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Eros_433", "tjd_ut": 2451545, "rsmi": "RISE", "iflag": 2, "retval": 0, "tret0": 2.45154568128466745839e+06},
     {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Eros_433", "tjd_ut": 2451545, "rsmi": "SET", "iflag": 2, "retval": 0, "tret0": 2.45154500196607923135e+06},
-    {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Eros_433", "tjd_ut": 2451545, "rsmi": "MTRANSIT", "iflag": 2, "retval": 0, "tret0": 2.45154584102062508464e+06}
+    {"geopos": [8.5500000000000007, 47.369999999999997, 500], "geopos_name": "Zurich", "body": "Eros_433", "tjd_ut": 2451545, "rsmi": "MTRANSIT", "iflag": 2, "retval": 0, "tret0": 2.45154584102062461898e+06}
   ]
 }

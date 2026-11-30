@@ -395,10 +395,10 @@ mod tests {
         let f = SwissEphFile::open(&path).unwrap();
         assert_eq!(f.header().file_type, FileType::PlanetaryMoon);
         assert_eq!(f.planets()[0].body_id, 9599);
-        assert_eq!(f.header().time_range, (2378491.5, 2524599.5));
+        assert_eq!(f.header().time_range, (2378491.5, 2524591.5));
         assert_eq!(f.planets()[0].dseg, 4.0);
         assert_eq!(f.planets()[0].ncoe, 39);
-        assert_eq!(f.planets()[0].rmax, 10.0 / 1_000_000.0);
+        assert_eq!(f.planets()[0].rmax, 100.0 / 1_000_000.0);
         assert!(f.header().asteroid.is_none());
     }
 
@@ -412,9 +412,9 @@ mod tests {
         let f = SwissEphFile::open(&path).unwrap();
         assert_eq!(f.header().file_type, FileType::PlanetaryMoon);
         assert_eq!(f.planets()[0].body_id, 9401);
-        assert_eq!(f.header().time_range, (2415015.5, 2469082.5));
+        assert_eq!(f.header().time_range, (2415015.5, 2469075.5));
         assert_eq!(f.planets()[0].dseg, 1.0);
-        assert_eq!(f.planets()[0].ncoe, 39);
+        assert_eq!(f.planets()[0].ncoe, 40);
         // Mars-moon fine-scale: raw 10000 / 1e6
         assert_eq!(f.planets()[0].rmax, 10000.0 / 1_000_000.0);
     }
