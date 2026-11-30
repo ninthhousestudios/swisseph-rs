@@ -68,28 +68,15 @@ fn golden_calc_sweph() {
 
         let label = format!("case {i} {} jd={:.1} {}", c.body_name, c.jd, c.flag_name);
 
-        let is_speed3 = flags.contains(CalcFlags::SPEED3);
-        let is_speed3_boundary = is_speed3 && c.jd == 2378496.5;
         for k in 0..6 {
             let diff = (c.output[k] - result.data[k]).abs();
-            // SPEED3 at file boundaries: C's stateful file caching picks a different
-            // .se1 file for the three internal evaluations than stateless Rust does.
-            // Tolerate larger position/speed errors there.
             // Speed components (k>=3): the stateless deflection geometry uses sun@t
             // instead of C's globally-cached sun@(t-dt). The difference is <0.06 mas
             // in speed — well below any practical significance. See swisseph-rs/41.
-            // Branches kept distinct to document each tolerance's rationale even
-            // where the values currently coincide.
-            #[allow(clippy::if_same_then_else)]
-            let eps = if is_speed3_boundary {
-                if k < 3 { 1e-4 } else { 1.0 }
-            } else if is_speed3 && k >= 3 {
-                1e-7
-            } else if k >= 3 {
-                1e-7
-            } else {
-                1e-10
-            };
+            // SPEED3 at the sepl_18 file boundary (2378496.5) needs no relaxation:
+            // since C 2.10.04 every evaluation of one swe_calc picks its file by the
+            // calc date (swisseph-rs/168), which the stateless port reproduces.
+            let eps = if k >= 3 { 1e-7 } else { 1e-10 };
             if diff > eps {
                 failures.push(format!(
                     "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",

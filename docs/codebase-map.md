@@ -124,7 +124,8 @@ src/
 │   ├── header.rs       — ByteOrder enum + Reader cursor, detect_byte_order (plausibility of ss[2]), parse_header (record-0 offsets), compute_ksize (ipt[] algorithm), validate_file_length, JplHeader struct
 │   └── interp.rs       — read_record (mmap→Vec<f64>), interp (JPL forward-recurrence Chebyshev eval + sub-interval selection), state (record selection + body interpolation loop)
 ├── sweph_file/
-│   ├── mod.rs          — SwissEphFile (mmap-based .se1 reader), body_file_id(Body → ipl value), evaluate_body re-export
+│   ├── mod.rs          — SwissEphFile (mmap-based .se1 reader; nominal_block = the 600-yr block a sepl/semo/seas file is named for), body_file_id(Body → ipl value), evaluate_body re-export;
+│   │                       find_file_for_jd(files, body, jd, jd_calc): pure port of C 2.10.04 sweph() file selection — tsel = jd_calc if |jd-jd_calc|<=1 else jd, file named by tsel, first-day rule (tsel < tfstart+1 → previous file if present), reselect by jd if the file lacks jd. jd_calc is threaded from Ephemeris::calc via calc_inner(jd_tt, jd_calc, ..) (SPEED3 stencil points pass the outer jd) into SwephProvider.jd_calc; paths outside a C swe_calc (fixstar, pctr samples, nodaps) pass their own jd (swisseph-rs/168)
 │   ├── types.rs        — FileHeader, PlanetFileData, FileType, ByteOrder, SEI_*/SE_* body constants, SEI_FLG_* flags
 │   ├── parse.rs        — binary format parser: Reader cursor, detect_byte_order, parse_file (header + per-planet metadata)
 │   ├── segment.rs      — Chebyshev coefficient unpacking from mmap'd bytes: 6 packing modes (4/3/2/1-byte, nibble, quarter-byte)

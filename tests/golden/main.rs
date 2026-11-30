@@ -14,6 +14,7 @@ mod deltat;
 mod eclipse;
 mod fictitious;
 mod fictitious_elements;
+mod file_boundary;
 mod fixstar;
 mod fixstar_ayanamsa;
 mod heliacal;

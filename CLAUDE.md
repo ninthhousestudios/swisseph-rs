@@ -84,14 +84,12 @@ degrees/day (0.06 mas) — roughly 500,000x below any practical astrological sig
 
 Golden test tolerance: 1e-7 degrees for speed components, 1e-10 for positions.
 
-### 2. SPEED3 at SE1 file boundaries
-SPEED3 evaluates three positions (t-dt, t, t+dt) within a single `swe_calc` call. C's stateful
-file caching means the three evaluations can use different .se1 files (the first evaluation opens
-a file that stays cached for subsequent ones). Stateless Rust independently selects files for each
-evaluation. At file boundaries (e.g. jd=2378496.5 = sepl_18's tfstart), this produces large
-SPEED3 divergence — up to 0.5 degrees for Moon. This is a C state artifact, not an error.
-
-Golden test tolerance: relaxed at file-boundary epochs for SPEED3.
+### 2. SE1 file boundaries — no longer a boundary (resolved by C 2.10.04)
+C 2.10.04 chooses the file for every evaluation of one `swe_calc` by the calc date plus a
+first-day rule, and is history-independent. `find_file_for_jd(files, body, jd, jd_calc)` ports
+that as a pure function, so file-boundary epochs (incl. SPEED3) match C at standard tolerances
+(`tests/golden/file_boundary.rs`, every 600-yr boundary, no `swe_close` between C cases).
+Do not reintroduce a boundary tolerance: a boundary failure is a selection bug. (swisseph-rs/168)
 
 ### 3. Osculating node/apogee SPEED with the Moshier backend (< 4e-6 deg/day)
 `Body::TrueNode`/`Body::OscuApogee` (C `lunar_osc_elem`) build their speed from a central

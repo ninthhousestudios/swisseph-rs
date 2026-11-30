@@ -29,6 +29,11 @@ pub struct SwissEphFile {
     mmap: Mmap,
     header: FileHeader,
     planets: Vec<PlanetFileData>,
+    /// Start century of the nominal 600-year block this file is named for
+    /// (C `swi_gen_filename`'s `icty`), for the century-named planet, moon and
+    /// main-asteroid files. `None` for single-file bodies (numbered asteroids,
+    /// planetary moons), which C serves from one file for all dates.
+    nominal_block: Option<i32>,
 }
 
 impl SwissEphFile {
@@ -43,11 +48,21 @@ impl SwissEphFile {
         let mmap = unsafe { Mmap::map(&file) }
             .map_err(|e| Error::FileFormat(format!("mmap failed: {e}")))?;
         let (header, planets) = parse::parse_file(&mmap, file_type)?;
+        // The file's midpoint lies well inside its nominal block: neighbouring
+        // files overlap by days, while a block spans six centuries.
+        let nominal_block = match file_type {
+            FileType::Planet | FileType::Moon | FileType::MainAsteroid => {
+                let (t0, t1) = header.time_range;
+                Some(nominal_block(0.5 * (t0 + t1)))
+            }
+            FileType::Asteroid | FileType::PlanetaryMoon => None,
+        };
         Ok(Self {
             path: path.to_path_buf(),
             mmap,
             header,
             planets,
+            nominal_block,
         })
     }
 
@@ -222,25 +237,102 @@ pub fn open_ephemeris_files(dir: &Path, prefix: &str) -> Result<Vec<SwissEphFile
     Ok(files)
 }
 
-/// Select the ephemeris file for `jd`. `files` must be sorted ascending by
-/// file-level `time_range.0` (as `open_ephemeris_files` guarantees).
+/// Start century of the nominal 600-year file block containing `jd`: the
+/// `icty` that C's `swi_gen_filename` (swephlib.c:3793) names a `sepl`/`semo`/
+/// `seas` file by. Gregorian calendar from 1600 (jd 2305447.5), Julian before.
+fn nominal_block(jd: f64) -> i32 {
+    const NCTIES: i32 = 6;
+    let cal = if jd >= 2_305_447.5 {
+        crate::types::CalendarType::Gregorian
+    } else {
+        crate::types::CalendarType::Julian
+    };
+    let (year, _, _, _) = crate::date::revjul(jd, cal);
+    let mut icty = year / 100;
+    if year < 0 && year % 100 != 0 {
+        icty -= 1;
+    }
+    // C's `%` truncates toward zero like Rust's, so the decrement loop matches.
+    while icty % NCTIES != 0 {
+        icty -= 1;
+    }
+    icty
+}
+
+/// The file C's `sweph()` opens when choosing by date `t` (before checking
+/// that it contains the evaluation date). For century-named files: the file
+/// `swi_gen_filename(t)` names, except within the first day of that file
+/// (`t < tfstart + 1`), which belongs to the previous file if it exists — the
+/// 2.10.04 first-day rule (sweph.c:2401-2422). Single-file bodies: the file
+/// holding `body_id`.
+fn choose_file(files: &[SwissEphFile], body_id: i32, t: f64) -> Option<&SwissEphFile> {
+    let in_block = |block: i32| {
+        files
+            .iter()
+            .find(|f| f.nominal_block == Some(block) && f.planet_data(body_id).is_some())
+    };
+    let first = files.iter().find(|f| f.planet_data(body_id).is_some())?;
+    if first.nominal_block.is_none() {
+        return Some(first);
+    }
+    let named = in_block(nominal_block(t))?;
+    if t < named.header().time_range.0 + 1.0 {
+        let prev_block = nominal_block(t - 1000.0);
+        if Some(prev_block) != named.nominal_block
+            && let Some(prev) = in_block(prev_block)
+        {
+            return Some(prev);
+        }
+    }
+    Some(named)
+}
+
+fn file_covers(f: &SwissEphFile, body_id: i32, jd: f64) -> bool {
+    let (t0, t1) = f.header().time_range;
+    jd >= t0
+        && jd <= t1
+        && f.planet_data(body_id)
+            .is_some_and(|pd| jd >= pd.tfstart && jd <= pd.tfend)
+}
+
+/// Select the ephemeris file for evaluating `body_id` at `jd` within a
+/// calculation for date `jd_calc` — a pure port of C 2.10.04 `sweph()`'s file
+/// selection (sweph.c:2321-2471).
 ///
-/// Picks the latest-starting file whose file-level tfstart is ≤ `jd` and whose
-/// per-planet range covers `jd`. This mirrors C's `swi_gen_filename` logic: the
-/// file named for a given epoch is the one whose century boundary is the largest
-/// that does not exceed the epoch. Using `<=` (not strict `<`) matches C's
-/// behavior at exact file boundaries like jd=2378496.5 (1800-Jan-1 = sepl_18's
-/// tfstart): C opens sepl_18 for the main position at jd, then switches to sepl_12
-/// for the retarded epoch (jd-dt, which falls before sepl_18's tfstart). Callers
-/// that need the retarded-time file should call this function separately with the
-/// retarded jd.
-pub fn find_file_for_jd(files: &[SwissEphFile], body_id: i32, jd: f64) -> Option<&SwissEphFile> {
-    files.iter().rev().find(|f| {
-        let (file_start, _) = f.header().time_range;
-        file_start <= jd
-            && f.planet_data(body_id)
-                .is_some_and(|pd| jd >= pd.tfstart && jd <= pd.tfend)
-    })
+/// The file is chosen by `tsel`: `jd_calc` when `jd` is within one day of it
+/// (light-time-corrected epochs and SPEED3/speed stencil points of the same
+/// call), else `jd` itself; see [`choose_file`] for the naming + first-day
+/// rule. If that file does not contain `jd`, the choice is repeated by `jd`
+/// itself (C's `goto reselect`). If no file is named for `tsel`, C returns
+/// `NOT_AVAILABLE` without the reselect, and so does this (`None`).
+///
+/// C 2.10.04 keeps an open file only while `tsel` stays in the range a fresh
+/// search would choose it for, so its file choice is history-independent and
+/// this stateless function reproduces it exactly. Pass `jd_calc = jd` for
+/// evaluations outside a `swe_calc` call (C's `have_tjd_calc == FALSE`, e.g.
+/// `swe_fixstar`), which reduces `tsel` to `jd`.
+pub fn find_file_for_jd(
+    files: &[SwissEphFile],
+    body_id: i32,
+    jd: f64,
+    jd_calc: f64,
+) -> Option<&SwissEphFile> {
+    let tsel = if (jd - jd_calc).abs() <= 1.0 {
+        jd_calc
+    } else {
+        jd
+    };
+    let f = choose_file(files, body_id, tsel)?;
+    if file_covers(f, body_id, jd) {
+        return Some(f);
+    }
+    if tsel != jd {
+        let f = choose_file(files, body_id, jd)?;
+        if file_covers(f, body_id, jd) {
+            return Some(f);
+        }
+    }
+    None
 }
 
 #[cfg(test)]

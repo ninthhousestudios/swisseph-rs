@@ -406,7 +406,8 @@ impl Ephemeris {
             return self.calc_speed3(jd_tt, body, flags, &config);
         }
 
-        let (mut xreturn, x2000, flags_used) = self.calc_inner(jd_tt, body, flags, &config)?;
+        let (mut xreturn, x2000, flags_used) =
+            self.calc_inner(jd_tt, jd_tt, body, flags, &config)?;
         if flags.contains(CalcFlags::SIDEREAL) && body != Body::EclipticNutation {
             self.apply_sidereal(&mut xreturn, &x2000, jd_tt, flags_used, &config)?;
         }
@@ -1229,6 +1230,7 @@ impl Ephemeris {
                     main_asteroid_files: &self.main_asteroid_files,
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
+                    jd_calc: t,
                 };
                 self.pctr_bary_from_provider(&provider, t, body, &eps_j2000)
             }
@@ -1326,6 +1328,7 @@ impl Ephemeris {
                     main_asteroid_files: &self.main_asteroid_files,
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
+                    jd_calc: t,
                 };
                 let pos = provider.positions(Body::Sun, t, true)?;
                 Ok(crate::nodaps::ObsFrame {
@@ -1388,7 +1391,7 @@ impl Ephemeris {
             crate::obliquity::obliquity(crate::constants::J2000, CalcFlags::empty(), models);
 
         if ipli == Body::Moon {
-            return self.raw_moon_at(source, t, &eps_j2000);
+            return self.raw_moon_at(source, t, t, &eps_j2000);
         }
 
         let mut xx = match source {
@@ -1410,6 +1413,7 @@ impl Ephemeris {
                     main_asteroid_files: &self.main_asteroid_files,
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
+                    jd_calc: t,
                 };
                 let query = if ipli == Body::Earth { Body::Sun } else { ipli };
                 let pos = provider.positions(query, t, true)?;
@@ -1435,7 +1439,7 @@ impl Ephemeris {
         };
 
         if ipli == Body::Earth {
-            let moon = self.raw_moon_at(source, t, &eps_j2000)?;
+            let moon = self.raw_moon_at(source, t, t, &eps_j2000)?;
             for i in 0..6 {
                 xx[i] += moon[i] / (crate::constants::EARTH_MOON_MRAT + 1.0);
             }
@@ -1784,9 +1788,13 @@ impl Ephemeris {
         }
     }
 
+    /// `jd_calc` is the date of the enclosing user-level calc (C's `tjd_calc`):
+    /// `jd_tt` itself, except for SPEED3 stencil points. Evaluations within a
+    /// day of it choose their `.se1` file by it (C 2.10.04 `sweph()`).
     fn calc_inner(
         &self,
         jd_tt: f64,
+        jd_calc: f64,
         body: Body,
         flags: CalcFlags,
         config: &EphemerisConfig,
@@ -1826,7 +1834,7 @@ impl Ephemeris {
             }
             // D.1: three raw geocentric moon samples (with Swiss->Moshier fallback).
             let (samples, istart, speed_intv, source) =
-                self.osc_moon_samples(jd_tt, flags, config)?;
+                self.osc_moon_samples(jd_tt, jd_calc, flags, config)?;
             // D.2-D.4: node and apogee are computed together; keep the requested half.
             let (node_out, apog_out) =
                 crate::calc::lunar_osc_elem(jd_tt, flags, models, &samples, istart, speed_intv);
@@ -1868,6 +1876,7 @@ impl Ephemeris {
                 EphemerisSource::Swiss => {
                     match crate::calc::calc_fictitious_sweph(
                         jd_tt,
+                        jd_calc,
                         body,
                         catalog,
                         ipl,
@@ -1963,11 +1972,12 @@ impl Ephemeris {
         let parent_raw = body.to_raw_id();
         #[cfg(feature = "swisseph-files")]
         if let Some(moon_id) = moon_raw.filter(|_| (4..=9).contains(&parent_raw)) {
-            let (moon_file, parent) = self.planet_moon_file_for(body, moon_id, jd_tt)?;
+            let (moon_file, parent) = self.planet_moon_file_for(body, moon_id, jd_tt, jd_calc)?;
             return match config.ephemeris_source {
                 EphemerisSource::Swiss => {
                     let (xr, x2000) = crate::calc::calc_plmoon_sweph(
                         jd_tt,
+                        jd_calc,
                         body,
                         moon_file,
                         moon_id,
@@ -2010,12 +2020,14 @@ impl Ephemeris {
         match config.ephemeris_source {
             #[cfg(feature = "swisseph-files")]
             EphemerisSource::Swiss => {
-                match self.calc_body_sweph(jd_tt, body, &eps_j2000, flags, models, config) {
+                match self.calc_body_sweph(jd_tt, jd_calc, body, &eps_j2000, flags, models, config)
+                {
                     Ok((xr, x2000)) => Ok((xr, x2000, flags)),
                     Err(Error::BeyondEphemerisLimits { .. }) => {
                         let fallback_flags = (flags & !CalcFlags::SWIEPH) | CalcFlags::MOSEPH;
                         let (xr, x2000) = self.calc_body_moshier(
                             jd_tt,
+                            jd_calc,
                             body,
                             &eps_j2000,
                             fallback_flags,
@@ -2034,14 +2046,14 @@ impl Ephemeris {
             #[cfg(feature = "jpl")]
             EphemerisSource::Jpl => {
                 let (xr, x2000) =
-                    self.calc_body_jpl(jd_tt, body, &eps_j2000, flags, models, config)?;
+                    self.calc_body_jpl(jd_tt, jd_calc, body, &eps_j2000, flags, models, config)?;
                 Ok((xr, x2000, flags))
             }
             #[cfg(not(feature = "jpl"))]
             EphemerisSource::Jpl => unreachable!("JPL support not compiled into swisseph-rs"),
             EphemerisSource::Moshier => {
-                let (xr, x2000) =
-                    self.calc_body_moshier(jd_tt, body, &eps_j2000, flags, models, config)?;
+                let (xr, x2000) = self
+                    .calc_body_moshier(jd_tt, jd_calc, body, &eps_j2000, flags, models, config)?;
                 Ok((xr, x2000, flags))
             }
         }
@@ -2053,12 +2065,14 @@ impl Ephemeris {
         body: Body,
         moon_id: i32,
         jd: f64,
+        jd_calc: f64,
     ) -> Result<(&crate::sweph_file::SwissEphFile, Body), Error> {
-        let file = crate::sweph_file::find_file_for_jd(&self.planet_moon_files, moon_id, jd)
-            .ok_or(Error::EphemerisNotAvailable {
-                body,
-                source: self.config.ephemeris_source,
-            })?;
+        let file =
+            crate::sweph_file::find_file_for_jd(&self.planet_moon_files, moon_id, jd, jd_calc)
+                .ok_or(Error::EphemerisNotAvailable {
+                    body,
+                    source: self.config.ephemeris_source,
+                })?;
         let parent_raw = (moon_id - 9000) / 100;
         let parent = Body::try_from(parent_raw).expect("parent planet is valid");
         Ok((file, parent))
@@ -2069,6 +2083,7 @@ impl Ephemeris {
         &self,
         body: Body,
         jd: f64,
+        jd_calc: f64,
     ) -> Result<(&crate::sweph_file::SwissEphFile, i32), Error> {
         let sei_id = crate::sweph_file::body_file_id(body).ok_or(Error::EphemerisNotAvailable {
             body,
@@ -2086,7 +2101,7 @@ impl Ephemeris {
                 });
             }
         };
-        let file = crate::sweph_file::find_file_for_jd(files, sei_id, jd).ok_or(
+        let file = crate::sweph_file::find_file_for_jd(files, sei_id, jd, jd_calc).ok_or(
             Error::EphemerisNotAvailable {
                 body,
                 source: self.config.ephemeris_source,
@@ -2098,6 +2113,7 @@ impl Ephemeris {
     fn calc_body_moshier(
         &self,
         jd_tt: f64,
+        jd_calc: f64,
         body: Body,
         eps_j2000: &crate::types::Epsilon,
         flags: CalcFlags,
@@ -2130,7 +2146,7 @@ impl Ephemeris {
             | Body::Juno
             | Body::Vesta
             | Body::Asteroid(_) => {
-                let (f, id) = self.asteroid_file_for(body, jd_tt)?;
+                let (f, id) = self.asteroid_file_for(body, jd_tt, jd_calc)?;
                 crate::calc::calc_asteroid_moshier(
                     jd_tt, body, f, id, eps_j2000, flags, config, models,
                 )
@@ -2157,6 +2173,7 @@ impl Ephemeris {
     fn calc_body_sweph(
         &self,
         jd_tt: f64,
+        jd_calc: f64,
         body: Body,
         eps_j2000: &crate::types::Epsilon,
         flags: CalcFlags,
@@ -2166,6 +2183,7 @@ impl Ephemeris {
         match body {
             Body::Sun | Body::Earth => crate::calc::calc_sun_sweph(
                 jd_tt,
+                jd_calc,
                 &self.planet_files,
                 &self.moon_files,
                 flags,
@@ -2175,6 +2193,7 @@ impl Ephemeris {
             ),
             Body::Moon => crate::calc::calc_moon_sweph(
                 jd_tt,
+                jd_calc,
                 &self.planet_files,
                 &self.moon_files,
                 flags,
@@ -2190,6 +2209,7 @@ impl Ephemeris {
             | Body::Neptune
             | Body::Pluto => crate::calc::calc_planet_sweph(
                 jd_tt,
+                jd_calc,
                 body,
                 &self.planet_files,
                 &self.moon_files,
@@ -2205,9 +2225,10 @@ impl Ephemeris {
             | Body::Juno
             | Body::Vesta
             | Body::Asteroid(_) => {
-                let (f, id) = self.asteroid_file_for(body, jd_tt)?;
+                let (f, id) = self.asteroid_file_for(body, jd_tt, jd_calc)?;
                 crate::calc::calc_asteroid_sweph(
                     jd_tt,
+                    jd_calc,
                     body,
                     f,
                     id,
@@ -2230,6 +2251,7 @@ impl Ephemeris {
     fn calc_body_jpl(
         &self,
         jd_tt: f64,
+        jd_calc: f64,
         body: Body,
         eps_j2000: &crate::types::Epsilon,
         flags: CalcFlags,
@@ -2263,7 +2285,7 @@ impl Ephemeris {
             | Body::Juno
             | Body::Vesta
             | Body::Asteroid(_) => {
-                let (f, id) = self.asteroid_file_for(body, jd_tt)?;
+                let (f, id) = self.asteroid_file_for(body, jd_tt, jd_calc)?;
                 crate::calc::calc_asteroid_jpl(
                     jd_tt, body, f, id, file, eps_j2000, flags, config, models,
                 )
@@ -2292,12 +2314,13 @@ impl Ephemeris {
         &self,
         source: EphemerisSource,
         t: f64,
+        jd_calc: f64,
         eps_j2000: &crate::types::Epsilon,
     ) -> Result<[f64; 6], Error> {
         match source {
             EphemerisSource::Moshier => crate::calc::raw_osc_moon_moshier(t, eps_j2000),
             #[cfg(feature = "swisseph-files")]
-            EphemerisSource::Swiss => crate::calc::raw_osc_moon_sweph(&self.moon_files, t),
+            EphemerisSource::Swiss => crate::calc::raw_osc_moon_sweph(&self.moon_files, t, jd_calc),
             #[cfg(not(feature = "swisseph-files"))]
             EphemerisSource::Swiss => {
                 unreachable!(".se1 file support not compiled into swisseph-rs")
@@ -2320,6 +2343,7 @@ impl Ephemeris {
         &self,
         source: EphemerisSource,
         tjd: f64,
+        jd_calc: f64,
         istart: usize,
         speed_intv: f64,
         truepos: bool,
@@ -2332,7 +2356,7 @@ impl Ephemeris {
                 1 => tjd + speed_intv,
                 _ => tjd,
             };
-            let mut m = self.raw_moon_at(source, t, eps_j2000)?;
+            let mut m = self.raw_moon_at(source, t, jd_calc, eps_j2000)?;
             // Light-time-corrected moon for the apparent node (full re-evaluation
             // at t-dt, NOT the cheap `x -= dt*speed`; C insists on this). C ONLY
             // does this for the JPL and Swiss branches — the Moshier branch
@@ -2341,7 +2365,7 @@ impl Ephemeris {
             if !truepos && source != EphemerisSource::Moshier {
                 let dist = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt();
                 let dt = dist * crate::constants::AUNIT / crate::constants::CLIGHT / 86400.0;
-                m = self.raw_moon_at(source, t - dt, eps_j2000)?;
+                m = self.raw_moon_at(source, t - dt, jd_calc, eps_j2000)?;
             }
             *slot = m;
         }
@@ -2355,6 +2379,7 @@ impl Ephemeris {
     fn osc_moon_samples(
         &self,
         tjd: f64,
+        jd_calc: f64,
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<OscMoonSamples, Error> {
@@ -2375,6 +2400,7 @@ impl Ephemeris {
                 match self.fetch_osc_samples(
                     EphemerisSource::Swiss,
                     tjd,
+                    jd_calc,
                     istart,
                     si,
                     truepos,
@@ -2386,6 +2412,7 @@ impl Ephemeris {
                         let s = self.fetch_osc_samples(
                             EphemerisSource::Moshier,
                             tjd,
+                            jd_calc,
                             istart,
                             sim,
                             truepos,
@@ -2406,6 +2433,7 @@ impl Ephemeris {
                 let s = self.fetch_osc_samples(
                     EphemerisSource::Jpl,
                     tjd,
+                    jd_calc,
                     istart,
                     si,
                     truepos,
@@ -2420,6 +2448,7 @@ impl Ephemeris {
                 let s = self.fetch_osc_samples(
                     EphemerisSource::Moshier,
                     tjd,
+                    jd_calc,
                     istart,
                     si,
                     truepos,
@@ -2440,9 +2469,10 @@ impl Ephemeris {
         let dt = crate::calc::speed3_interval(body);
         let inner_flags = flags & !CalcFlags::SPEED3;
 
-        let (mut x0, x2000_0, _) = self.calc_inner(jd_tt - dt, body, inner_flags, config)?;
-        let (mut x2, x2000_2, _) = self.calc_inner(jd_tt + dt, body, inner_flags, config)?;
-        let (mut x1, x2000_1, flags_used) = self.calc_inner(jd_tt, body, inner_flags, config)?;
+        let (mut x0, x2000_0, _) = self.calc_inner(jd_tt - dt, jd_tt, body, inner_flags, config)?;
+        let (mut x2, x2000_2, _) = self.calc_inner(jd_tt + dt, jd_tt, body, inner_flags, config)?;
+        let (mut x1, x2000_1, flags_used) =
+            self.calc_inner(jd_tt, jd_tt, body, inner_flags, config)?;
 
         // Sidereal projection must be applied to each of the three points
         // BEFORE the 3-point derivative, matching C's `use_speed3`, which calls
@@ -2730,14 +2760,14 @@ impl Ephemeris {
         use crate::constants::FIXSTAR_DT;
         use crate::sweph_file::types::{SEI_EMB, SEI_MOON};
 
-        let planet_file = find_file_or_nearest(&self.planet_files, SEI_EMB, jd).ok_or(
+        let planet_file = find_file_or_nearest(&self.planet_files, SEI_EMB, jd, jd).ok_or(
             Error::BeyondEphemerisLimits {
                 jd_tt: jd,
                 start: 0.0,
                 end: 0.0,
             },
         )?;
-        let moon_file = find_file_or_nearest(&self.moon_files, SEI_MOON, jd).ok_or(
+        let moon_file = find_file_or_nearest(&self.moon_files, SEI_MOON, jd, jd).ok_or(
             Error::BeyondEphemerisLimits {
                 jd_tt: jd,
                 start: 0.0,
@@ -2750,14 +2780,13 @@ impl Ephemeris {
         let sun_bary = pp.sun_bary;
 
         let jd_dt = jd - FIXSTAR_DT;
-        let planet_file_dt = find_file_or_nearest(&self.planet_files, SEI_EMB, jd_dt).ok_or(
-            Error::BeyondEphemerisLimits {
+        let planet_file_dt = find_file_or_nearest(&self.planet_files, SEI_EMB, jd_dt, jd_dt)
+            .ok_or(Error::BeyondEphemerisLimits {
                 jd_tt: jd_dt,
                 start: 0.0,
                 end: 0.0,
-            },
-        )?;
-        let moon_file_dt = find_file_or_nearest(&self.moon_files, SEI_MOON, jd_dt).ok_or(
+            })?;
+        let moon_file_dt = find_file_or_nearest(&self.moon_files, SEI_MOON, jd_dt, jd_dt).ok_or(
             Error::BeyondEphemerisLimits {
                 jd_tt: jd_dt,
                 start: 0.0,
@@ -3340,7 +3369,7 @@ impl Ephemeris {
 
     #[cfg(feature = "swisseph-files")]
     fn file_data_asteroid(&self, body: Body, jd: f64) -> Option<crate::types::FileData> {
-        self.asteroid_file_for(body, jd).ok().map(|(f, _)| {
+        self.asteroid_file_for(body, jd, jd).ok().map(|(f, _)| {
             let h = f.header();
             crate::types::FileData {
                 path: f.path().to_path_buf(),
@@ -3363,7 +3392,7 @@ impl Ephemeris {
             _ => return None,
         };
         let moon_id = crate::constants::PLMOON_OFFSET + id.encoded();
-        self.planet_moon_file_for(body, moon_id, jd)
+        self.planet_moon_file_for(body, moon_id, jd, jd)
             .ok()
             .map(|(f, _)| {
                 let h = f.header();

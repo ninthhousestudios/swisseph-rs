@@ -111,24 +111,12 @@ fn golden_calc_topo() {
         );
 
         // TOPOCTR + SPEED + !NOABERR forces SPEED3 internally (calc.rs
-        // plaus_iflag, sweph.c:402-410). At the sepl_18 file-boundary epoch,
-        // C's stateful file caching picks a different .se1 file for the three
-        // internal SPEED3 evaluations than stateless Rust does — a documented
-        // C-state artifact (CLAUDE.md <stateless_tolerance> §2), not a bug.
-        // Moshier has no file I/O and JPL uses a single continuous file, so
-        // only the sweph backend needs the widened boundary tolerance.
-        let is_forced_speed3 = c.flag_name == "speed";
-        let is_boundary = c.ephemeris == "sweph" && is_forced_speed3 && c.jd == 2378496.5;
-
+        // plaus_iflag, sweph.c:402-410). The sepl_18 file-boundary epoch
+        // (2378496.5) needs no relaxation: since C 2.10.04 all three SPEED3
+        // evaluations choose their .se1 file by the calc date (swisseph-rs/168).
         for k in 0..6 {
             let diff = (c.output[k] - result.data[k]).abs();
-            let eps = if is_boundary {
-                if k < 3 { 1e-4 } else { 1.0 }
-            } else if k < 3 {
-                1e-9
-            } else {
-                1e-7
-            };
+            let eps = if k < 3 { 1e-9 } else { 1e-7 };
             if diff > eps {
                 failures.push(format!(
                     "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",
