@@ -1,0 +1,19 @@
+diff --git a/swecl.c b/swecl.c
+index e3bc757..461d7e8 100644
+--- a/swecl.c
++++ b/swecl.c
+@@ -896,6 +896,14 @@ static int32 calc_planet_star(double tjd_et, int32 ipl, char *starname, int32 if
+   return retc;
+ }
+ 
++/* swisseph-rs test-only hook (tests/c-gen/gen_eclipse.c): forwards the full dcore[0..9]
++ * array out of the static eclipse_where(). Not part of the public API. */
++int32 swi_test_eclipse_where_dcore(double tjd_ut, int32 ipl, char *starname, int32 ifl,
++                                   double *geopos, double *dcore, char *serr)
++{
++  return eclipse_where(tjd_ut, ipl, starname, ifl, geopos, dcore, serr);
++}
++
+ /* Computes attributes of a solar eclipse for given tjd, geo. longitude, 
+  * geo. latitude, and geo. height.
+  * 

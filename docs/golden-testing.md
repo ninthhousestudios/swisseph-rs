@@ -39,9 +39,22 @@ tests/
 Requires the C library built at `../swisseph/`:
 
 ```sh
-cd ../swisseph && make libswe.a   # if not already built
-cd ../swisseph.rs/tools && make generate
+cd ../swisseph && git apply ../swisseph-rs/tests/c-gen/swecl-test-hook.patch && make libswe.a
+cd ../swisseph-rs && tools/regen-golden.sh            # all generators
+tools/regen-golden.sh houses eclipse                  # or a subset
 ```
+
+`swecl-test-hook.patch` adds `swi_test_eclipse_where_dcore` (needed by `gen_eclipse`); the
+script refuses to run without it. Generators run from `tests/c-gen/` and read
+`swisseph-rs/ephe` (`../../ephe`); build/run logs go to `/tmp/swisseph-rs-regen-golden/`.
+
+**Two ephe directories.** The C generators read `swisseph-rs/ephe`, but most Rust golden tests
+read `../swisseph/ephe`. Both must hold the same data. In particular `sefstars.txt` is the
+4248-line `alfCMa`-style catalog, not upstream git's ~1600-line `alCMa` file. Also, `de441.eph`
+and the `ast*/` directories must be reachable from `../swisseph/ephe` (symlinks into
+`swisseph-rs/ephe` are fine). Without them, several Rust tests skip silently.
+
+Current oracle: upstream C v2.10.04 (+ post-tag sweph.c fixes up to 6cf69dd).
 
 Golden data files are checked into git so CI doesn't need the C toolchain. Regenerate when:
 - Adding new test vectors or a new module
