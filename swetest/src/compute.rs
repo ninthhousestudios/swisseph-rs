@@ -79,12 +79,28 @@ fn parse_time_string(s: &str) -> f64 {
 pub(crate) struct EpochInfo {
     pub(crate) tjd_ut: f64,
     pub(crate) tjd_tt: f64,
+    /// Delta T in days, as evaluated by C swetest (not `tjd_tt - tjd_ut`, which loses
+    /// ~4e-5 s to the JD ULP).
+    pub(crate) delta_t: f64,
     pub(crate) year: i32,
     pub(crate) month: i32,
     pub(crate) day: i32,
     pub(crate) hour: f64,
     pub(crate) cal: CalendarType,
     pub(crate) is_ut: bool,
+}
+
+/// Resolve `(tjd_ut, tjd_tt, delta_t)` from an input instant `t` that is UT when `is_ut`,
+/// else TT. Mirrors C swetest.c:1546-1549: for TT input delta T is re-evaluated at
+/// `t - delt` (the approximate UT), not at `t` itself.
+fn ut_tt_from(t: f64, is_ut: bool, config: &EphemerisConfig) -> (f64, f64, f64) {
+    let mut delt = swisseph::deltat::calc_deltat(t, config);
+    if is_ut {
+        (t, t + delt, delt)
+    } else {
+        delt = swisseph::deltat::calc_deltat(t - delt, config);
+        (t - delt, t, delt)
+    }
 }
 
 pub(crate) fn resolve_start_jd(args: &SweTestArgs, config: &EphemerisConfig) -> EpochInfo {
@@ -118,29 +134,17 @@ pub(crate) fn resolve_start_jd(args: &SweTestArgs, config: &EphemerisConfig) -> 
     let cal = calendar_for_date(year, month, day);
     let tjd = jd_input + thour / 24.0;
 
-    let (tjd_ut, tjd_tt) = match args.time_mode {
-        TimeMode::ET => {
-            let dt = swisseph::deltat::calc_deltat(tjd, config);
-            (tjd - dt, tjd)
-        }
-        TimeMode::UT => {
-            let dt = swisseph::deltat::calc_deltat(tjd, config);
-            (tjd, tjd + dt)
-        }
-        TimeMode::LMT => {
-            let tjd_lmt_ut = tjd - args.geo_longitude / 360.0;
-            let dt = swisseph::deltat::calc_deltat(tjd_lmt_ut, config);
-            (tjd_lmt_ut, tjd_lmt_ut + dt)
-        }
-        TimeMode::UTC | TimeMode::LAT => {
-            let dt = swisseph::deltat::calc_deltat(tjd, config);
-            (tjd, tjd + dt)
-        }
+    let t = if args.time_mode == TimeMode::LMT {
+        tjd - args.geo_longitude / 360.0
+    } else {
+        tjd
     };
+    let (tjd_ut, tjd_tt, delta_t) = ut_tt_from(t, is_ut, config);
 
     EpochInfo {
         tjd_ut,
         tjd_tt,
+        delta_t,
         year,
         month,
         day,
@@ -226,7 +230,7 @@ fn print_header(args: &SweTestArgs, eph: &Ephemeris, info: &EpochInfo, iflag: Ca
         let tjd_lmt = info.tjd_ut + args.geo_longitude / 360.0;
         println!("LMT: {:.7}", tjd_lmt);
     }
-    let dt_sec = (info.tjd_tt - info.tjd_ut) * 86400.0;
+    let dt_sec = info.delta_t * 86400.0;
     println!("UT: {:.7}     delta t: {:.6} sec", info.tjd_ut, dt_sec);
     println!("TT: {:.7}", info.tjd_tt);
 
@@ -951,24 +955,7 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
             },
         );
 
-        let (tjd_ut, tjd_tt) = match args.time_mode {
-            TimeMode::ET => {
-                let dt = swisseph::deltat::calc_deltat(tjd_step, config);
-                (tjd_step - dt, tjd_step)
-            }
-            TimeMode::UT | TimeMode::UTC => {
-                let dt = swisseph::deltat::calc_deltat(tjd_step, config);
-                (tjd_step, tjd_step + dt)
-            }
-            TimeMode::LMT => {
-                let dt = swisseph::deltat::calc_deltat(tjd_step, config);
-                (tjd_step, tjd_step + dt)
-            }
-            TimeMode::LAT => {
-                let dt = swisseph::deltat::calc_deltat(tjd_step, config);
-                (tjd_step, tjd_step + dt)
-            }
-        };
+        let (tjd_ut, tjd_tt, delta_t) = ut_tt_from(tjd_step, start.is_ut, config);
 
         let display_jd = if start.is_ut { tjd_ut } else { tjd_tt };
         let cal = calendar_for_jd(display_jd);
@@ -977,6 +964,7 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
         let info = EpochInfo {
             tjd_ut,
             tjd_tt,
+            delta_t,
             year: y,
             month: m,
             day: d,
