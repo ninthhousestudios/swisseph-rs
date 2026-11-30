@@ -839,12 +839,13 @@ name = "swisseph-ffi"
 version = "0.2.0"
 dependencies = [
  "cbindgen",
+ "serde_json",
  "swisseph-rs",
 ]
 
 [[package]]
 name = "swisseph-rs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bitflags",
  "clap",

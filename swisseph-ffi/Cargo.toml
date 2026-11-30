@@ -13,5 +13,6 @@ swisseph = { path = "..", package = "swisseph-rs" }
 
 [dev-dependencies]
 cbindgen = "0.29"
+serde_json = "1"
 
 [build-dependencies]
