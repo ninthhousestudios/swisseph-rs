@@ -1230,7 +1230,7 @@ impl Ephemeris {
                     main_asteroid_files: &self.main_asteroid_files,
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
-                    jd_calc: t,
+                    jd_calc: t, // each pctr sample is its own C swe_calc(t) (sweph.c:8455)
                 };
                 self.pctr_bary_from_provider(&provider, t, body, &eps_j2000)
             }
@@ -1328,7 +1328,7 @@ impl Ephemeris {
                     main_asteroid_files: &self.main_asteroid_files,
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
-                    jd_calc: t,
+                    jd_calc: t, // C nod_aps: own swe_calc at t and at t-dt (swecl.c:5406, 5511)
                 };
                 let pos = provider.positions(Body::Sun, t, true)?;
                 Ok(crate::nodaps::ObsFrame {
@@ -1413,7 +1413,7 @@ impl Ephemeris {
                     main_asteroid_files: &self.main_asteroid_files,
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
-                    jd_calc: t,
+                    jd_calc: t, // each nod_aps sample is its own C swe_calc(t) (swecl.c:5286)
                 };
                 let query = if ipli == Body::Earth { Body::Sun } else { ipli };
                 let pos = provider.positions(query, t, true)?;
@@ -2760,6 +2760,11 @@ impl Ephemeris {
         use crate::constants::FIXSTAR_DT;
         use crate::sweph_file::types::{SEI_EMB, SEI_MOON};
 
+        // jd_calc = own date: C's fixstar_calc_from_struct calls main_planet_bary
+        // directly, so a direct swe_fixstar has no tjd_calc. Known gap: a star-based
+        // sidereal ayanamsa (True Citra etc.) calls swe_fixstar from INSIDE swe_calc,
+        // where C's tsel is the calc date; it is not threaded here. That only matters
+        // when an evaluation and the calc date straddle a sepl tfstart+1 (swisseph-rs/181).
         let planet_file = find_file_or_nearest(&self.planet_files, SEI_EMB, jd, jd).ok_or(
             Error::BeyondEphemerisLimits {
                 jd_tt: jd,

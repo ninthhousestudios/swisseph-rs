@@ -308,9 +308,12 @@ fn file_covers(f: &SwissEphFile, body_id: i32, jd: f64) -> bool {
 ///
 /// C 2.10.04 keeps an open file only while `tsel` stays in the range a fresh
 /// search would choose it for, so its file choice is history-independent and
-/// this stateless function reproduces it exactly. Pass `jd_calc = jd` for
-/// evaluations outside a `swe_calc` call (C's `have_tjd_calc == FALSE`, e.g.
-/// `swe_fixstar`), which reduces `tsel` to `jd`.
+/// this stateless function reproduces it exactly. Pass `jd_calc = jd` (which
+/// reduces `tsel` to `jd`) in two cases: evaluations outside any `swe_calc`
+/// call (C's `have_tjd_calc == FALSE`, e.g. a direct `swe_fixstar`), and
+/// evaluations that are each their own C `swe_calc` (every `swe_calc_pctr` and
+/// `swe_nod_aps` sample, sweph.c:8455, swecl.c:5286), where `tjd_calc` is the
+/// sample's own date.
 pub fn find_file_for_jd(
     files: &[SwissEphFile],
     body_id: i32,
