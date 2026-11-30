@@ -180,11 +180,13 @@ fn crossings() {
     );
 }
 
-/// swisseph-rs/156: with DE441 Moon files the Newton refinement enters a stable 2-cycle
-/// straddling the crossing (C's `swe_mooncross_ut` hangs forever on these inputs). The
-/// bisection fallback must converge to the crossing at the midpoint of the cycle.
+/// Real-data convergence check at the swisseph-rs/156 input. Under the pre-2.10.04 ephe files
+/// Newton entered a 2-cycle here; with the current files it converges normally, so the
+/// cycle/bisection path is covered by the synthetic unit tests in `src/crossings.rs`
+/// (swisseph-rs/172). Asserted in TT so the expected value does not depend on the
+/// delta-T model.
 #[test]
-fn mooncross_ut_de441_newton_cycle() {
+fn mooncross_de441_semo_convergence() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
         ephe_path: Some(crate::ephe_dir()),
@@ -194,17 +196,15 @@ fn mooncross_ut_de441_newton_cycle() {
     let x2cross = 353.29103440827396;
     let jd_start = 2283500.8126717205;
     let jd = eph
-        .mooncross_ut(x2cross, jd_start, CalcFlags::SWIEPH)
-        .expect("mooncross_ut should converge via bisection fallback");
-    // The 2-cycle oscillated between jd=2283528.074218570 and jd=2283528.074227818;
-    // the true crossing sits between them.
-    assert!((jd - 2283528.0742232).abs() < 1e-6, "jd = {jd}");
+        .mooncross(x2cross, jd_start, CalcFlags::SWIEPH)
+        .expect("mooncross should converge");
+    assert!((jd - 2283528.076590618).abs() < 1e-6, "jd = {jd}");
     let r = eph
-        .calc_ut(jd, Body::Moon, CalcFlags::SWIEPH)
-        .expect("calc_ut at crossing");
+        .calc(jd, Body::Moon, CalcFlags::SWIEPH)
+        .expect("calc at crossing");
     let dist = (x2cross - r.data[0] + 180.0).rem_euclid(360.0) - 180.0;
-    // The cycle stems from a ~0.43" longitude jump between Chebyshev segments in the
-    // DE441 semo file, so the residual cannot go below the jump size — only the crossing
-    // TIME is exact. Assert the residual is bounded by the discontinuity magnitude.
-    assert!(dist.abs() < 1.5e-4, "residual dist = {dist:.3e} deg");
+    assert!(
+        dist.abs() < 1.0 / 3_600_000.0,
+        "residual dist = {dist:.3e} deg"
+    );
 }

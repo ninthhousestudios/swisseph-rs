@@ -351,3 +351,80 @@ pub fn helio_cross_ut(
         Ok((r.data[0], r.data[3]))
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Crossing instant of the synthetic body, chosen near the swisseph-rs/156 input.
+    const JD_CROSS: f64 = 2283528.0742232;
+    const SPEED: f64 = 13.2;
+    /// Half the longitude jump at `JD_CROSS`. The original DE441 jump was ~0.43"; anything
+    /// above `CROSS_PRECISION / 2` keeps Newton from ever meeting the tolerance.
+    const HALF_JUMP: f64 = 0.43 / 3600.0 / 2.0;
+
+    /// Linear motion with a jump of `2 * HALF_JUMP` exactly at `JD_CROSS`, straddling
+    /// `target`: below it on the left of the discontinuity, above it on the right. Newton
+    /// from either side lands at `JD_CROSS ∓ HALF_JUMP / SPEED` — a stable 2-cycle.
+    fn jumpy(target: f64, jd: f64) -> f64 {
+        let side = if jd < JD_CROSS { -HALF_JUMP } else { HALF_JUMP };
+        target + SPEED * (jd - JD_CROSS) + side
+    }
+
+    #[test]
+    fn lon_cross_newton_cycle_falls_back_to_bisection() {
+        let x2cross = 353.29103440827396;
+        let mut evals = 0u32;
+        let jd = refine_lon_cross(x2cross, JD_CROSS - 0.3, |jd| {
+            evals += 1;
+            Ok((normalize_degrees(jumpy(x2cross, jd)), SPEED))
+        })
+        .expect("bisection fallback should converge");
+        assert!(
+            evals > MAX_NEWTON_ITERATIONS,
+            "Newton converged without the fallback ({evals} evals) — the synthetic jump no longer \
+             exercises the 2-cycle path"
+        );
+        // The bracket collapses onto the discontinuity: the result is within an ulp or two
+        // of the jump instant (JD ulp here is ~4.7e-10).
+        assert!(
+            (jd - JD_CROSS).abs() < 2e-9,
+            "jd = {jd}, expected {JD_CROSS}"
+        );
+    }
+
+    #[test]
+    fn node_cross_newton_cycle_falls_back_to_bisection() {
+        let eval = |jd: f64| -> Result<[f64; 6], Error> {
+            Ok([0.0, jumpy(0.0, jd), 0.0, 0.0, SPEED, 0.0])
+        };
+        let jd0 = JD_CROSS - 0.3;
+        let x0 = eval(jd0).expect("synthetic eval");
+        let mut evals = 0u32;
+        let c = refine_node_cross(jd0, x0, |jd| {
+            evals += 1;
+            eval(jd)
+        })
+        .expect("bisection fallback should converge");
+        assert!(
+            evals > MAX_NEWTON_ITERATIONS,
+            "Newton converged without the fallback"
+        );
+        assert!(
+            (c.jd - JD_CROSS).abs() < 2e-9,
+            "jd = {}, expected {JD_CROSS}",
+            c.jd
+        );
+        assert!(c.latitude.abs() <= HALF_JUMP * 1.01);
+    }
+
+    #[test]
+    fn bisect_cross_returns_on_tolerance_for_continuous_input() {
+        // No discontinuity: bisection must terminate by tolerance, not bracket collapse.
+        let jd = bisect_cross(JD_CROSS - 0.2, 0.2 * SPEED, JD_CROSS + 0.2, |jd| {
+            Ok(-SPEED * (jd - JD_CROSS))
+        })
+        .expect("continuous bisection converges");
+        assert!((SPEED * (jd - JD_CROSS)).abs() < CROSS_PRECISION);
+    }
+}
