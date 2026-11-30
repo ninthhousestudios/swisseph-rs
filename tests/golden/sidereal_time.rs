@@ -35,7 +35,7 @@ fn parse_model(name: &str) -> SiderealTimeModel {
 }
 
 // C's swe_sidtime uses swe_deltat_ex(tjd, -1, NULL) which defaults to
-// SEFLG_SWIEPH tidal acceleration (TIDAL_DE431). Our EphemerisConfig defaults
+// SE_TIDAL_DEFAULT (TIDAL_DE441 since C 2.10.04). Our EphemerisConfig defaults
 // to Moshier (TIDAL_DE404). Pin tidal_acceleration to match C's golden data.
 fn config_for_model(model: SiderealTimeModel) -> EphemerisConfig {
     EphemerisConfig {

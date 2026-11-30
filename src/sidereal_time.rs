@@ -186,7 +186,11 @@ fn sidtime_long_term(tjd_ut: f64, eps: f64, nut: f64, config: &EphemerisConfig) 
     let mut xs = polar_to_cartesian([dlon * DEGTORAD, 0.0, 1.0]);
 
     let eps_j2000 = obliquity::obliquity(J2000 + calc_deltat(J2000, &deltat_config), flags, models);
-    xs = rotate_x(xs, -eps_j2000.eps);
+    // C stores the obliquity in degrees (xobl[1] = swi_epsiln(..) * RADTODEG) and converts
+    // back with `* DEGTORAD` for swi_coortrf; the deg->rad round trip is not bit-neutral
+    // (surfaced as a 1-ULP sidtime mismatch at 1000 AD once delta-T moved, swisseph-rs/167).
+    let eps_j2000_deg = eps_j2000.eps * RADTODEG;
+    xs = rotate_x(xs, -eps_j2000_deg * DEGTORAD);
 
     precession::precess(
         &mut xs,
@@ -199,14 +203,15 @@ fn sidtime_long_term(tjd_ut: f64, eps: f64, nut: f64, config: &EphemerisConfig) 
     let eps_date = obliquity::obliquity(tjd_et, flags, models);
     let nut_date = nutation::nutation(tjd_et, flags, models);
 
-    xs = rotate_x(xs, eps_date.eps);
+    let eps_date_deg = eps_date.eps * RADTODEG;
+    xs = rotate_x(xs, eps_date_deg * DEGTORAD);
     let mut pol = cartesian_to_polar(xs);
     pol[0] *= RADTODEG;
 
     let dhour = ((tjd_ut - 0.5) % 1.0) * 360.0;
 
     if eps == 0.0 {
-        let eps_true_deg = eps_date.eps * RADTODEG + nut_date.deps * RADTODEG;
+        let eps_true_deg = eps_date_deg + nut_date.deps * RADTODEG;
         let dpsi_deg = nut_date.dpsi * RADTODEG;
         pol[0] += dpsi_deg * (eps_true_deg * DEGTORAD).cos();
     } else {
