@@ -210,26 +210,31 @@ fn deltat_stephenson_etc_2016(tjd: f64, tid_acc: f64) -> f64 {
 // ---------------------------------------------------------------------------
 
 fn deltat_stephenson_etc_2020(tjd: f64, tid_acc: f64) -> f64 {
-    let cal = if tjd < 2299160.5 {
-        CalendarType::Julian
-    } else {
-        CalendarType::Gregorian
-    };
-    let (iyear, _, _, _) = crate::date::revjul(tjd, cal);
     let dyear = 2000.0 + (tjd - J2000) / 365.25;
 
     let dt = match eval_dt_spline(tjd, &DTCF20) {
         Some(v) => v,
-        // Horizons long-term parabola, T in centuries since 1825 Jan 1.0.
-        None if iyear < -720 => {
-            let t = (tjd - 2387627.5) / 36525.0;
-            65.62 + 31.351922682 * t * t
-        }
-        // C's future branch: unreachable in practice (only called before 1962),
-        // kept for parity with the C function.
         None => {
-            let t = (dyear - 1825.0) / 100.0;
-            -320.0 + 32.5 * t * t
+            // C (swephlib.c v2.10.04:3049-3051) calls swe_revjul unconditionally
+            // at function entry; its year is only read here, on the spline-miss
+            // path. revjul is pure, so deferring it is bit-exact and spares the
+            // default (2020) model a calendar conversion on every pre-1962 call.
+            let cal = if tjd < 2299160.5 {
+                CalendarType::Julian
+            } else {
+                CalendarType::Gregorian
+            };
+            let (iyear, _, _, _) = crate::date::revjul(tjd, cal);
+            if iyear < -720 {
+                // Horizons long-term parabola, T in centuries since 1825 Jan 1.0.
+                let t = (tjd - 2387627.5) / 36525.0;
+                65.62 + 31.351922682 * t * t
+            } else {
+                // C's future branch: unreachable in practice (only called before
+                // 1962), kept for parity with the C function.
+                let t = (dyear - 1825.0) / 100.0;
+                -320.0 + 32.5 * t * t
+            }
         }
     };
 
