@@ -30,8 +30,8 @@ src/
 ├── precession.rs       — swi_precess port: 3 algorithm families, 11 models, JPLHOR paths
 ├── deltat/
 │   ├── mod.rs          — calc_deltat dispatcher (delta_t_userdef short-circuit at top,
-│   │                       swisseph-rs/124), 5 historical models, Bessel interpolation, future extrapolation, tidal correction
-│   └── data.rs         — static tables: DT (409 entries 1620–2028), DT97 (43), DT2 (27), DTCF16 (54×6 spline)
+│   │                       swisseph-rs/124), 6 delta-T models (StephensonEtc2020 default since C 2.10.04; its <1962 branch precedes the 2016 branch, with a 1000-day blend into the tables), Bessel interpolation, future extrapolation, tidal correction
+│   └── data.rs         — static tables: DT (414 entries 1620–2033), DT97 (43), DT2 (27), DTCF16 (54×6 spline), DTCF20 (58×6 spline, JD-indexed)
 ├── nutation/
 │   ├── mod.rs          — router + 5 algorithms: IAU 1980, Herring 1987, IAU 2000A/B, Woolard
 │   └── data.rs         — generated nutation term tables (IAU 2000A, 2000B, 1980)

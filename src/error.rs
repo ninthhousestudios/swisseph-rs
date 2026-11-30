@@ -22,6 +22,8 @@ pub enum Error {
     InvalidSiderealMode(i32),
     /// The integer does not map to a known [`CalendarType`](crate::types::CalendarType).
     InvalidCalendarType(i32),
+    /// The integer does not map to a known [`DeltaTModel`](crate::types::DeltaTModel).
+    InvalidDeltaTModel(i32),
     /// The year/month/day combination is not a valid calendar date.
     InvalidDate {
         /// Calendar year.
@@ -89,6 +91,7 @@ impl fmt::Display for Error {
             Self::InvalidHouseSystem(c) => write!(f, "invalid house system: '{}'", *c as char),
             Self::InvalidSiderealMode(id) => write!(f, "invalid sidereal mode: {id}"),
             Self::InvalidCalendarType(id) => write!(f, "invalid calendar type: {id}"),
+            Self::InvalidDeltaTModel(id) => write!(f, "invalid delta-T model: {id}"),
             Self::InvalidDate { year, month, day } => {
                 write!(f, "invalid date: {year}-{month}-{day}")
             }

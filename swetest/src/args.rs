@@ -337,14 +337,7 @@ fn parse_astro_models(s: &str) -> AstroModels {
     if let Some(&v) = vals.first()
         && v > 0
     {
-        m.delta_t = match v {
-            1 => DeltaTModel::StephensonMorrison1984,
-            2 => DeltaTModel::Stephenson1997,
-            3 => DeltaTModel::StephensonMorrison2004,
-            4 => DeltaTModel::EspenakMeeus2006,
-            5 => DeltaTModel::StephensonEtc2016,
-            _ => m.delta_t,
-        };
+        m.delta_t = DeltaTModel::try_from(v).unwrap_or(m.delta_t);
     }
     if let Some(&v) = vals.get(1)
         && v > 0

@@ -58,6 +58,7 @@ pub fn error_code(err: &Error) -> i32 {
         Error::InvalidHouseSystem(_) => SweErrorCode::InvalidHouseSystem,
         Error::InvalidSiderealMode(_) => SweErrorCode::InvalidSiderealMode,
         Error::InvalidCalendarType(_) => SweErrorCode::InvalidCalendarType,
+        Error::InvalidDeltaTModel(_) => SweErrorCode::InvalidArg,
         Error::InvalidDate { .. } => SweErrorCode::InvalidDate,
         Error::EphemerisNotAvailable { .. } => SweErrorCode::EphemerisNotAvailable,
         Error::BeyondEphemerisLimits { .. } => SweErrorCode::BeyondEphemerisLimits,

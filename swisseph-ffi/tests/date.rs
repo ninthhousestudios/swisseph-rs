@@ -357,7 +357,7 @@ fn deltat_ex_sentinel_minus_one() {
             err_buf.len(),
         );
         assert_eq!(ret, 0);
-        // For default Moshier config, TIDAL_DEFAULT == TIDAL_DE431, config has
+        // For default Moshier config, TIDAL_DEFAULT == TIDAL_DE441, config has
         // TIDAL_DE404. At J2000 the difference is tiny but nonzero at far epochs.
         // At minimum, verify it doesn't crash and returns a valid value.
         assert!(dt_sentinel > 0.0005 && dt_sentinel < 0.001);

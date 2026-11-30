@@ -868,8 +868,27 @@ pub enum DeltaTModel {
     StephensonMorrison2004 = 3,
     /// Espenak & Meeus 2006.
     EspenakMeeus2006 = 4,
-    /// Stephenson, Morrison & Hohenkerk 2016. Default.
+    /// Stephenson, Morrison & Hohenkerk 2016.
     StephensonEtc2016 = 5,
+    /// Morrison, Stephenson, Hohenkerk & Zawilski 2020 (before 1962). Default
+    /// since C 2.10.04.
+    StephensonEtc2020 = 6,
+}
+
+impl TryFrom<i32> for DeltaTModel {
+    type Error = crate::Error;
+
+    fn try_from(v: i32) -> std::result::Result<Self, Self::Error> {
+        match v {
+            1 => Ok(Self::StephensonMorrison1984),
+            2 => Ok(Self::Stephenson1997),
+            3 => Ok(Self::StephensonMorrison2004),
+            4 => Ok(Self::EspenakMeeus2006),
+            5 => Ok(Self::StephensonEtc2016),
+            6 => Ok(Self::StephensonEtc2020),
+            _ => Err(crate::Error::InvalidDeltaTModel(v)),
+        }
+    }
 }
 
 /// Sidereal time (GMST) model selection. C: `swe_set_astro_models` slot 7.
@@ -1115,7 +1134,7 @@ pub struct DegreeParts {
 impl Default for AstroModels {
     fn default() -> Self {
         Self {
-            delta_t: DeltaTModel::StephensonEtc2016,
+            delta_t: DeltaTModel::StephensonEtc2020,
             prec_longterm: PrecessionModel::Vondrak2011,
             prec_shortterm: PrecessionModel::Vondrak2011,
             nutation: NutationModel::IAU2000B,
@@ -1130,6 +1149,36 @@ impl Default for AstroModels {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// C 2.10.04 `swe_set_astro_models("")` resolves to `AMODELS_SE_2_1004`
+    /// ("6,9,9,4,3,0,0,4", slot order D,P,P,N,B,J,J,S; 0 = C default).
+    #[test]
+    fn default_astro_models_match_se_2_1004_preset() {
+        let m = AstroModels::default();
+        assert_eq!(m.delta_t as i32, 6);
+        assert_eq!(m.prec_longterm as i32, 9);
+        assert_eq!(m.prec_shortterm as i32, 9);
+        assert_eq!(m.nutation as i32, 4);
+        assert_eq!(m.bias as i32, 3);
+        assert_eq!(m.sidereal_time as i32, 4);
+    }
+
+    #[test]
+    fn delta_t_model_try_from() {
+        assert_eq!(
+            DeltaTModel::try_from(6).ok(),
+            Some(DeltaTModel::StephensonEtc2020)
+        );
+        assert_eq!(
+            DeltaTModel::try_from(5).ok(),
+            Some(DeltaTModel::StephensonEtc2016)
+        );
+        for v in 1..=6 {
+            assert_eq!(DeltaTModel::try_from(v).map(|m| m as i32).ok(), Some(v));
+        }
+        assert!(DeltaTModel::try_from(0).is_err());
+        assert!(DeltaTModel::try_from(7).is_err());
+    }
 
     #[test]
     fn fictitious_id_valid_range() {

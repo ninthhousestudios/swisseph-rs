@@ -29,6 +29,7 @@ static struct model_info dt_models[] = {
     {"StephensonMorrison2004", 3},
     {"EspenakMeeus2006", 4},
     {"StephensonEtc2016", 5},
+    {"StephensonEtc2020", 6},
 };
 static int n_dt_models = sizeof(dt_models) / sizeof(dt_models[0]);
 
@@ -92,6 +93,28 @@ static double test_epochs[] = {
     2634370.0,          /* ~2500 */
     2670895.0,          /* ~2600 */
 
+    /* Stephenson 2020: -720 junction (dtcf20 start / Horizons parabola) */
+    1458070.5,          /* just before table start, iyear -721 */
+    1458077.5,          /* dtcf20 start */
+    1458078.5,          /* just after */
+
+    /* adjust_for_tidacc pivot: Julian year 1955.5 */
+    2435290.375,        /* 1 day before */
+    2435291.375,        /* exactly 1955.5 */
+    2435292.375,        /* 1 day after */
+
+    /* Stephenson 2020 blend zone before 1 Jan 1962 (JD 2437665.5) */
+    2436665.5,          /* blend start */
+    2437165.5,          /* mid-blend */
+    2437665.0,          /* just before switch */
+    2437665.5,          /* switch to tables */
+    2437666.5,          /* just past */
+
+    /* TABEND 2033 and transition window */
+    2463598.5,          /* ~2033.0 */
+    2463963.5,          /* ~2034.0 */
+    2500124.5,          /* ~2133 (end of 100-year blend) */
+
     /* Espenak-Meeus boundary */
     2317746.13090277789, /* exact EM2006 boundary */
     2317740.5,          /* just before */
@@ -108,15 +131,23 @@ int main(void) {
     printf("{\n");
     printf("  \"deltat\": [\n");
 
-    for (m = 0; m < n_dt_models; m++) {
-        set_deltat_model(dt_models[m].id);
-        for (i = 0; i < n_epochs; i++) {
-            double tjd = test_epochs[i];
-            dt = swe_deltat_ex(tjd, SEFLG_MOSEPH, serr);
-            if (!first) printf(",\n");
-            first = 0;
-            printf("    {\"model\": \"%s\", \"tjd\": %.20e, \"expected\": %.20e}",
-                   dt_models[m].name, tjd, dt);
+    /* Pass 0: SEFLG_MOSEPH (tid_acc DE404).
+     * Pass 1: iflag -1 sentinel -> SE_TIDAL_DEFAULT (DE441 since 2.10.04),
+     * the path the sidereal-time / houses forced-default call sites take. */
+    int pass;
+    for (pass = 0; pass < 2; pass++) {
+        int32 iflag = pass == 0 ? SEFLG_MOSEPH : -1;
+        const char *tidal = pass == 0 ? "moseph" : "default";
+        for (m = 0; m < n_dt_models; m++) {
+            set_deltat_model(dt_models[m].id);
+            for (i = 0; i < n_epochs; i++) {
+                double tjd = test_epochs[i];
+                dt = swe_deltat_ex(tjd, iflag, serr);
+                if (!first) printf(",\n");
+                first = 0;
+                printf("    {\"model\": \"%s\", \"tidal\": \"%s\", \"tjd\": %.20e, \"expected\": %.20e}",
+                       dt_models[m].name, tidal, tjd, dt);
+            }
         }
     }
 

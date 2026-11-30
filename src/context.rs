@@ -225,7 +225,7 @@ impl Ephemeris {
         // DE number, mirroring C's `swi_get_tid_acc` (swephlib.c:3211–3221): JPL
         // uses the JPL file's denum, SWIEPH the moon (SEI_FILE_MOON) file's. This
         // is what makes ΔT — and therefore the topocentric observer offset — match
-        // C away from J2000 (DE441 tid_acc differs from the DE431 default). Only
+        // C away from J2000 (the file's tid_acc can differ from the library default). Only
         // fill in when the caller hasn't pinned tid_acc explicitly (C's
         // `is_tid_acc_manual` short-circuit).
         if config.tidal_acceleration.is_none() {

@@ -239,14 +239,16 @@ pub const TIDAL_DE430: f64 = -25.82;
 pub const TIDAL_DE431: f64 = -25.80;
 /// Tidal acceleration of the Moon per the JPL DE441 ephemeris (arcsec/century^2).
 pub const TIDAL_DE441: f64 = -25.936;
-/// Default tidal acceleration value, currently [`TIDAL_DE431`] (arcsec/century^2).
-pub const TIDAL_DEFAULT: f64 = TIDAL_DE431;
+/// Default tidal acceleration value, currently [`TIDAL_DE441`] (arcsec/century^2).
+pub const TIDAL_DEFAULT: f64 = TIDAL_DE441;
 /// Sentinel requesting automatic tidal-acceleration selection based on the active ephemeris.
 pub const TIDAL_AUTOMATIC: f64 = 999999.0;
 /// Fixed tidal acceleration value of -26.0 arcsec/century^2 (older convention).
 pub const TIDAL_26: f64 = -26.0;
 /// Tidal acceleration of the Moon per Stephenson et al. (2016) (arcsec/century^2).
 pub const TIDAL_STEPHENSON_2016: f64 = -25.85;
+/// Tidal acceleration of the Moon per Morrison, Stephenson et al. (2020) (arcsec/century^2).
+pub const TIDAL_STEPHENSON_2020: f64 = -25.82;
 /// Sentinel requesting automatic Delta T computation.
 pub const DELTAT_AUTOMATIC: f64 = -1e-10;
 

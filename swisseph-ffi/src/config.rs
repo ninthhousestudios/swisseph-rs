@@ -286,15 +286,7 @@ fn sidereal_time_model_from_i32(v: i32) -> Option<swisseph::SiderealTimeModel> {
 }
 
 fn delta_t_model_from_i32(v: i32) -> Option<swisseph::DeltaTModel> {
-    use swisseph::DeltaTModel;
-    match v {
-        1 => Some(DeltaTModel::StephensonMorrison1984),
-        2 => Some(DeltaTModel::Stephenson1997),
-        3 => Some(DeltaTModel::StephensonMorrison2004),
-        4 => Some(DeltaTModel::EspenakMeeus2006),
-        5 => Some(DeltaTModel::StephensonEtc2016),
-        _ => None,
-    }
+    swisseph::DeltaTModel::try_from(v).ok()
 }
 
 unsafe fn nullable_cstr_to_pathbuf(ptr: *const c_char) -> Result<Option<PathBuf>, &'static str> {

@@ -14,9 +14,11 @@ use crate::types::*;
 use data::*;
 
 // ---------------------------------------------------------------------------
-// Tidal acceleration correction (swephlib.c:3143–3151)
+// Tidal acceleration correction (swephlib.c v2.10.04:3316–3334)
 // ---------------------------------------------------------------------------
 
+/// Since C 2.10.04: pivot 1955.5 and coefficient 0.000091072 (was 1955.0 / 0.000091,
+/// the "simplified AA version"). Affects every model that calls it.
 fn adjust_for_tidacc(
     ans: f64,
     y: f64,
@@ -24,9 +26,9 @@ fn adjust_for_tidacc(
     tid_acc0: f64,
     adjust_after_1955: bool,
 ) -> f64 {
-    if y < 1955.0 || adjust_after_1955 {
-        let b = y - 1955.0;
-        ans + (-0.000091) * (tid_acc - tid_acc0) * b * b
+    if y < 1955.5 || adjust_after_1955 {
+        let b = y - 1955.5;
+        ans + (-0.000091072) * (tid_acc - tid_acc0) * b * b
     } else {
         ans
     }
@@ -49,14 +51,14 @@ fn resolve_tidal_acceleration(config: &EphemerisConfig) -> f64 {
         // (so the branch above returns it). This fallback only fires for configs
         // built without going through `Ephemeris::new` (e.g. standalone deltaT
         // tests), where C's `swi_get_tid_acc` has no open file and lands on the
-        // `default:` case → DE431.
+        // `default:` case → SE_TIDAL_DEFAULT (DE441 since C 2.10.04).
         EphemerisSource::Jpl | EphemerisSource::Swiss => TIDAL_DEFAULT,
     }
 }
 
 /// Map an ephemeris DE number to its tidal-acceleration constant, mirroring the
 /// `swi_get_tid_acc` switch (swephlib.c:3223–3236). Unknown denums fall to the
-/// library default (DE431).
+/// library default (DE441 since C 2.10.04).
 pub(crate) fn denum_to_tid_acc(denum: i32) -> f64 {
     match denum {
         200 => TIDAL_DE200,
@@ -162,25 +164,32 @@ fn deltat_stephenson_morrison_2004(tjd: f64, tid_acc: f64) -> f64 {
 }
 
 // ---------------------------------------------------------------------------
+// Cubic spline lookup shared by the 2016 and 2020 models
+// ---------------------------------------------------------------------------
+
+/// Evaluate a `[jd_beg, jd_end, c0, c1, c2, c3]` delta-T spline (seconds). `None` when
+/// `tjd` lies outside the table (C's `irec == -1`).
+fn eval_dt_spline(tjd: f64, table: &[[f64; 6]]) -> Option<f64> {
+    for row in table {
+        if tjd < row[0] {
+            break;
+        }
+        if tjd < row[1] {
+            let t = (tjd - row[0]) / (row[1] - row[0]);
+            return Some(row[2] + row[3] * t + row[4] * t * t + row[5] * t * t * t);
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
 // Stephenson et al. 2016 (swephlib.c:3001–3036)
 // ---------------------------------------------------------------------------
 
 fn deltat_stephenson_etc_2016(tjd: f64, tid_acc: f64) -> f64 {
     let y = 2000.0 + (tjd - J2000) / 365.2425;
 
-    let mut dt = None;
-    for row in &DTCF16 {
-        if tjd < row[0] {
-            break;
-        }
-        if tjd < row[1] {
-            let t = (tjd - row[0]) / (row[1] - row[0]);
-            dt = Some(row[2] + row[3] * t + row[4] * t * t + row[5] * t * t * t);
-            break;
-        }
-    }
-
-    let dt = match dt {
+    let dt = match eval_dt_spline(tjd, &DTCF16) {
         Some(v) => v,
         None if y < -720.0 => {
             let t = (y - 1825.0) / 100.0;
@@ -193,6 +202,38 @@ fn deltat_stephenson_etc_2016(tjd: f64, tid_acc: f64) -> f64 {
     };
 
     let dt = adjust_for_tidacc(dt, y, tid_acc, TIDAL_STEPHENSON_2016, true);
+    dt / 86400.0
+}
+
+// ---------------------------------------------------------------------------
+// Morrison, Stephenson, Hohenkerk & Zawilski 2020 (swephlib.c v2.10.04:3044–3093)
+// ---------------------------------------------------------------------------
+
+fn deltat_stephenson_etc_2020(tjd: f64, tid_acc: f64) -> f64 {
+    let cal = if tjd < 2299160.5 {
+        CalendarType::Julian
+    } else {
+        CalendarType::Gregorian
+    };
+    let (iyear, _, _, _) = crate::date::revjul(tjd, cal);
+    let dyear = 2000.0 + (tjd - J2000) / 365.25;
+
+    let dt = match eval_dt_spline(tjd, &DTCF20) {
+        Some(v) => v,
+        // Horizons long-term parabola, T in centuries since 1825 Jan 1.0.
+        None if iyear < -720 => {
+            let t = (tjd - 2387627.5) / 36525.0;
+            65.62 + 31.351922682 * t * t
+        }
+        // C's future branch: unreachable in practice (only called before 1962),
+        // kept for parity with the C function.
+        None => {
+            let t = (dyear - 1825.0) / 100.0;
+            -320.0 + 32.5 * t * t
+        }
+    };
+
+    let dt = adjust_for_tidacc(dt, dyear, tid_acc, TIDAL_STEPHENSON_2020, true);
     dt / 86400.0
 }
 
@@ -346,13 +387,17 @@ fn bessel_interpolation(y: f64, tid_acc: f64) -> f64 {
 }
 
 fn future_extrapolation(y: f64, tabend: f64, tabsiz: usize, model: DeltaTModel) -> f64 {
-    let (mut ans, ans2) = if model == DeltaTModel::StephensonEtc2016 && y < 2500.0 {
+    let stephenson = matches!(
+        model,
+        DeltaTModel::StephensonEtc2016 | DeltaTModel::StephensonEtc2020
+    );
+    let (mut ans, ans2) = if stephenson && y < 2500.0 {
         let b = y - 2000.0;
         let a = b * b * b * 121.0 / 30000000.0 + b * b / 1250.0 + b * 521.0 / 3000.0 + 64.0;
         let b2 = tabend - 2000.0;
         let a2 = b2 * b2 * b2 * 121.0 / 30000000.0 + b2 * b2 / 1250.0 + b2 * 521.0 / 3000.0 + 64.0;
         (a, a2)
-    } else if model == DeltaTModel::StephensonEtc2016 {
+    } else if stephenson {
         let b = 0.01 * (y - 2000.0);
         (b * b * 32.5 + 42.5, 0.0)
     } else {
@@ -364,7 +409,7 @@ fn future_extrapolation(y: f64, tabend: f64, tabsiz: usize, model: DeltaTModel) 
     };
 
     // 100-year transition blend
-    if y <= tabend + 100.0 && !(model == DeltaTModel::StephensonEtc2016 && y >= 2500.0) {
+    if y <= tabend + 100.0 && !(stephenson && y >= 2500.0) {
         let ans3 = DT[tabsiz - 1];
         let dd = ans2 - ans3;
         ans += dd * (y - (tabend + 100.0)) * 0.01;
@@ -390,6 +435,13 @@ pub fn calc_deltat(tjd: f64, config: &EphemerisConfig) -> f64 {
     let y_greg = 2000.0 + (tjd - J2000) / 365.2425;
 
     match model {
+        DeltaTModel::StephensonEtc2020 if tjd < 2437665.5 => {
+            let mut dt = deltat_stephenson_etc_2020(tjd, tid_acc);
+            if tjd >= 2436665.5 {
+                dt += (1.0 - (2437665.5 - tjd) / 1000.0) * 0.379071 / 86400.0;
+            }
+            dt
+        }
         DeltaTModel::StephensonEtc2016 if tjd < 2435108.5 => {
             let mut dt = deltat_stephenson_etc_2016(tjd, tid_acc);
             if tjd >= 2434108.5 {
