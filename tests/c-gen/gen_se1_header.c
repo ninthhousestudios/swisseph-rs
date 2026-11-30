@@ -215,9 +215,9 @@ static void parse_se1(const char *path, const char *file_type_str, int num_text_
 int main(void) {
     printf("{\n");
     printf("  \"files\": [\n");
-    parse_se1("../../../swisseph/ephe/sepl_18.se1", "planet", 3, 0, 0);
-    parse_se1("../../../swisseph/ephe/semo_18.se1", "moon", 3, 0, 0);
-    parse_se1("../../../swisseph/ephe/sat/sepm9401.se1", "planetary_moon", 4, 1, 1);
+    parse_se1("../../ephe/sepl_18.se1", "planet", 3, 0, 0);
+    parse_se1("../../ephe/semo_18.se1", "moon", 3, 0, 0);
+    parse_se1("../../ephe/sat/sepm9401.se1", "planetary_moon", 4, 1, 1);
     printf("  ]\n");
     printf("}\n");
     return 0;

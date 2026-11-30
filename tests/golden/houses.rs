@@ -717,7 +717,7 @@ fn gauquelin_sector() {
 fn gauquelin_riseset() {
     let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
     let eph_star = Ephemeris::new(EphemerisConfig {
-        ephe_path: Some("../swisseph/ephe".into()),
+        ephe_path: Some(crate::ephe_dir()),
         ..Default::default()
     })
     .unwrap();

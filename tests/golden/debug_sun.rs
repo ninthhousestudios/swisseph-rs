@@ -1,15 +1,11 @@
 // Quick debug: run from project root with cargo test
 #[test]
 fn debug_sun_positions() {
-    use std::path::PathBuf;
     use swisseph::constants::EARTH_MOON_MRAT;
     use swisseph::sweph_file::types::SEI_MOON;
     use swisseph::sweph_file::{SEI_SUNBARY, SwissEphFile, evaluate_body};
 
-    let ephe = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe");
+    let ephe = crate::ephe_dir();
     let pf = SwissEphFile::open(&ephe.join("sepl_18.se1")).unwrap();
     let mf = SwissEphFile::open(&ephe.join("semo_18.se1")).unwrap();
 

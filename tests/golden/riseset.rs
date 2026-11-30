@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, Error, RiseSetFlags};
 
 #[derive(Deserialize)]
@@ -262,7 +261,7 @@ fn asteroid() {
     let data = load();
     let ephe = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")),
+        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: vec![433],
         ..EphemerisConfig::default()
     })

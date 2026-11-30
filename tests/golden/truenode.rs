@@ -1,6 +1,5 @@
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
 #[derive(Deserialize)]
@@ -26,13 +25,6 @@ fn load() -> Vec<NodeCase> {
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
 }
 
-fn ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe")
-}
-
 fn body_from_c_id(id: i32) -> Body {
     match id {
         11 => Body::TrueNode,
@@ -48,7 +40,7 @@ fn make_eph(eph_name: &str, sid_mode: i32) -> Ephemeris {
     let mut cfg = if eph_name == "SWIEPH" {
         EphemerisConfig {
             ephemeris_source: EphemerisSource::Swiss,
-            ephe_path: Some(ephe_path()),
+            ephe_path: Some(crate::ephe_dir()),
             ..EphemerisConfig::default()
         }
     } else {

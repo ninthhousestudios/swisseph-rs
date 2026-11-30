@@ -48,11 +48,10 @@ tools/regen-golden.sh houses eclipse                  # or a subset
 script refuses to run without it. Generators run from `tests/c-gen/` and read
 `swisseph-rs/ephe` (`../../ephe`); build/run logs go to `/tmp/swisseph-rs-regen-golden/`.
 
-**Two ephe directories.** The C generators read `swisseph-rs/ephe`, but most Rust golden tests
-read `../swisseph/ephe`. Both must hold the same data. In particular `sefstars.txt` is the
-4248-line `alfCMa`-style catalog, not upstream git's ~1600-line `alCMa` file. Also, `de441.eph`
-and the `ast*/` directories must be reachable from `../swisseph/ephe` (symlinks into
-`swisseph-rs/ephe` are fine). Without them, several Rust tests skip silently.
+**One ephe directory.** Rust tests read the same `swisseph-rs/ephe` through `ephe_dir()` in
+`tests/golden/main.rs`. Unit tests, benches and `tools/bench_c` use `CARGO_MANIFEST_DIR/ephe`.
+Don't point a test at `../swisseph/ephe`: its upstream `sefstars.txt` (~1600-line `alCMa`) is
+not the port's 4248-line `alfCMa` catalog.
 
 Current oracle: upstream C v2.10.04 (+ post-tag sweph.c fixes up to 6cf69dd).
 

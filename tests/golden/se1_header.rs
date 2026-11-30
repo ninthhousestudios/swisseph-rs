@@ -44,11 +44,7 @@ struct GoldenData {
 }
 
 fn ephe_path(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe")
-        .join(name)
+    crate::ephe_dir().join(name)
 }
 
 #[test]
@@ -132,10 +128,7 @@ fn header_fields_match_c() {
 
 #[test]
 fn byte_order_detection_all_files() {
-    let ephe_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe");
+    let ephe_dir = crate::ephe_dir();
     let mut count = 0;
     let mut stack = vec![ephe_dir.clone()];
     while let Some(dir) = stack.pop() {

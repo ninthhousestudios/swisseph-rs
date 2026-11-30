@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::sweph_file::{SwissEphFile, evaluate_body, find_file_for_jd, open_ephemeris_files};
 
 #[derive(Deserialize)]
@@ -20,13 +19,6 @@ struct GoldenData {
     cases: Vec<EvalCase>,
 }
 
-fn ephe_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe")
-}
-
 #[test]
 fn evaluate_body_matches_c() {
     let data: GoldenData = serde_json::from_str(
@@ -34,7 +26,7 @@ fn evaluate_body_matches_c() {
     )
     .unwrap();
 
-    let dir = ephe_dir();
+    let dir = crate::ephe_dir();
     let planet_files = open_ephemeris_files(&dir, "sepl").unwrap();
     let moon_files = open_ephemeris_files(&dir, "semo").unwrap();
 

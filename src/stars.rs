@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn test_load_real_catalog() {
-        let cat = load_catalog(Some(Path::new("../swisseph/ephe")));
+        let cat = load_catalog(Some(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ephe")));
         assert!(
             cat.n_real() > 1000,
             "expected >1000 bayer records, got {}",
@@ -463,21 +463,21 @@ mod tests {
 
     #[test]
     fn test_search_by_name() {
-        let cat = load_catalog(Some(Path::new("../swisseph/ephe")));
+        let cat = load_catalog(Some(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ephe")));
         let s = cat.search("Sirius").unwrap();
         assert_eq!(s.bayer, "alfCMa");
     }
 
     #[test]
     fn test_search_by_bayer() {
-        let cat = load_catalog(Some(Path::new("../swisseph/ephe")));
+        let cat = load_catalog(Some(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ephe")));
         let s = cat.search(",alfCMa").unwrap();
         assert_eq!(s.bayer, "alfCMa");
     }
 
     #[test]
     fn test_search_sequential() {
-        let cat = load_catalog(Some(Path::new("../swisseph/ephe")));
+        let cat = load_catalog(Some(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ephe")));
         let s = cat.search("1").unwrap();
         // Sequential lookup returns a bayer record (comma-prefixed skey, sorted)
         assert!(

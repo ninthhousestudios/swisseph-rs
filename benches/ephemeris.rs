@@ -29,7 +29,7 @@ fn moshier_eph() -> Ephemeris {
 
 fn swiss_eph() -> Option<Ephemeris> {
     use swisseph::types::EphemerisSource;
-    let ephe_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../swisseph/ephe");
+    let ephe_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe");
     if !ephe_path.exists() {
         return None;
     }
@@ -54,7 +54,7 @@ fn bench_calc_moshier(c: &mut Criterion) {
 
 fn bench_calc_swiss(c: &mut Criterion) {
     let Some(eph) = swiss_eph() else {
-        eprintln!("SKIP: calc_swiss — Swiss Ephemeris files not found at ../swisseph/ephe");
+        eprintln!("SKIP: calc_swiss — Swiss Ephemeris files not found at ephe/");
         return;
     };
     c.bench_function("calc_swiss_full_chart", |b| {

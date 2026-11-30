@@ -118,6 +118,6 @@ construction than stateless Rust. The difference is astronomically meaningless. 
 - Original C repo: `../swisseph/`
 - C catalogues: `../swisseph/claude/catalogue-{public,internal}.md`
 - C reference docs: `docs/c-ref-*.md` (per-module porting references — use these, not the raw C)
-- Ephemeris data: `../swisseph/ephe/`
+- Ephemeris data: `ephe/` (in this repo; tests read it via `ephe_dir()`)
 - C test suite: `../swisseph/setest/`
 </c_source_reference>

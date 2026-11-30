@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{
     Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, Error, NodApsMethod, TopoPosition,
 };
@@ -60,10 +59,6 @@ fn load_moseph() -> MosephGoldenData {
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
 }
 
-fn ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
-}
-
 fn all_plmoon_ids() -> Vec<i32> {
     vec![
         9401, 9402, 9501, 9502, 9503, 9504, 9599, 9601, 9602, 9603, 9604, 9605, 9606, 9607, 9608,
@@ -103,7 +98,7 @@ fn golden_plmoon() {
 
     let eph_sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
         planet_moon_numbers: all_plmoon_ids(),
         ..EphemerisConfig::default()
@@ -112,7 +107,7 @@ fn golden_plmoon() {
 
     let eph_jpl = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
         planet_moon_numbers: all_plmoon_ids(),
         ..EphemerisConfig::default()
@@ -300,7 +295,7 @@ fn golden_plmoon_moseph() {
     let data = load_moseph();
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         planet_moon_numbers: vec![9401, 9501, 9599, 9699, 9901],
         ..EphemerisConfig::default()
     })
@@ -434,7 +429,7 @@ fn golden_plmoon_quirks() {
 fn plmoon_outside_time_range_errors() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         planet_moon_numbers: vec![9599],
         ..EphemerisConfig::default()
     })
@@ -466,7 +461,7 @@ fn plmoon_outside_time_range_errors() {
 fn plmoon_phobos_outside_mars_range_errors() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         planet_moon_numbers: vec![9401],
         ..EphemerisConfig::default()
     })
@@ -494,7 +489,7 @@ fn plmoon_unlisted_moon_id_errors() {
     // Moon id not in planet_moon_numbers → should error.
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         planet_moon_numbers: vec![9501], // only Io
         ..EphemerisConfig::default()
     })
@@ -518,7 +513,7 @@ fn plmoon_center_body_on_unlisted_planet_errors() {
     // CENTER_BODY on Jupiter without 9599 configured
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         planet_moon_numbers: vec![9501], // Io but NOT 9599
         ..EphemerisConfig::default()
     })
@@ -587,7 +582,7 @@ fn golden_plmoon_pheno() {
     let data = load_moseph();
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         planet_moon_numbers: vec![9501, 9599],
         ..EphemerisConfig::default()
     })
@@ -640,7 +635,7 @@ fn golden_plmoon_orbital_elements() {
     let data = load_moseph();
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         planet_moon_numbers: vec![9501],
         ..EphemerisConfig::default()
     })

@@ -1,17 +1,9 @@
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
-fn ephe_path() -> std::path::PathBuf {
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join("swisseph")
-        .join("ephe")
-}
-
 fn eph() -> Ephemeris {
     Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .expect("Ephemeris::new")

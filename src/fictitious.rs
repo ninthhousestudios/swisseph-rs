@@ -997,10 +997,7 @@ mod tests {
 
     #[test]
     fn test_parse_seorbel_file() {
-        let ephe_path = std::path::Path::new("../swisseph/ephe");
-        if !ephe_path.join(FICTFILE).exists() {
-            return;
-        }
+        let ephe_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ephe");
         let contents = std::fs::read_to_string(ephe_path.join(FICTFILE)).unwrap();
         let catalog = parse_orbel_file(&contents).unwrap();
         // Should have at least 19 rows (the standard set)

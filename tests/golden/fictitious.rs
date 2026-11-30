@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
 #[derive(Deserialize)]
@@ -22,22 +21,18 @@ fn load() -> Vec<CalcCase> {
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
 }
 
-fn ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
-}
-
 #[test]
 fn golden_fictitious() {
     let eph_moshier = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .unwrap();
 
     let eph_sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .unwrap();

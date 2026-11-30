@@ -30,25 +30,17 @@ fn load() -> GoldenData {
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
 }
 
-fn ephe_path() -> std::path::PathBuf {
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join("swisseph")
-        .join("ephe")
-}
-
 fn eph_moshier() -> Ephemeris {
     Ephemeris::new(EphemerisConfig::default()).expect("Ephemeris::new moshier")
 }
 
 /// Swiss ephemeris, optionally with a sidereal mode set. Built unconditionally
-/// (like tests/golden/calc_sweph.rs) — a missing ../swisseph/ephe fixture is a
+/// (like tests/golden/calc_sweph.rs) — a missing ephe/ fixture is a
 /// hard failure, not a silent skip, so the numeric cases can never pass vacuously.
 fn eph_sweph(sidereal: Option<(i32, f64, f64)>) -> Ephemeris {
     let mut config = EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     };
     if let Some((sid_mode, t0, ayan)) = sidereal {

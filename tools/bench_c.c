@@ -63,7 +63,7 @@ static long bench_calc_swiss(void) {
     int nbodies = 10;
     int iflag = SEFLG_SPEED | SEFLG_SWIEPH;
 
-    swe_set_ephe_path("../swisseph/ephe");
+    swe_set_ephe_path("ephe");
 
     /* test if files are available */
     int rc = swe_calc_ut(J2000, SE_SUN, iflag, xx, serr);

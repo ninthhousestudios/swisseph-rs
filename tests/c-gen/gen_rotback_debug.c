@@ -26,12 +26,12 @@ int main(void) {
     for (int ib = 0; ib < 10; ib++) {
         /* Track the file BEFORE the computation */
         const char *file_before = swed.fidat[SEI_FILE_PLANET].fptr ?
-            swed.fidat[SEI_FILE_PLANET].fnam + strlen("../../../swisseph/ephe/") : "NULL";
+            swed.fidat[SEI_FILE_PLANET].fnam + strlen("../../ephe/") : "NULL";
 
         swe_calc(jd, bodies[ib], SEFLG_SWIEPH | SEFLG_SPEED, xx, serr);
 
         const char *file_after = swed.fidat[SEI_FILE_PLANET].fptr ?
-            swed.fidat[SEI_FILE_PLANET].fnam + strlen("../../../swisseph/ephe/") : "NULL";
+            swed.fidat[SEI_FILE_PLANET].fnam + strlen("../../ephe/") : "NULL";
 
         printf("body%d (%d->%s): lon=%.15e lat=%.15e dist=%.15e\n",
                ib, 0, file_after, xx[0], xx[1], xx[2]);

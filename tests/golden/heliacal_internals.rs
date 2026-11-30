@@ -485,7 +485,7 @@ fn golden_brightness() {
 fn make_eph() -> Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: swisseph::EphemerisSource::Swiss,
-        ephe_path: Some("../swisseph/ephe".into()),
+        ephe_path: Some(crate::ephe_dir()),
         topographic: Some(swisseph::config::TopoPosition {
             longitude: 31.25,
             latitude: 30.1,

@@ -92,7 +92,7 @@ fn load() -> GoldenData {
 fn make_eph() -> Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: swisseph::types::EphemerisSource::Swiss,
-        ephe_path: Some(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     };
     Ephemeris::new(config).expect("Ephemeris::new")

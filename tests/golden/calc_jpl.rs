@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
 #[derive(Deserialize)]
@@ -20,12 +19,8 @@ fn load() -> Vec<CalcCase> {
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
 }
 
-fn ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
-}
-
 fn jpl_file_exists() -> bool {
-    ephe_path().join("de441.eph").exists()
+    crate::ephe_dir().join("de441.eph").exists()
 }
 
 fn body_from_c_id(id: i32) -> swisseph::Body {
@@ -54,7 +49,7 @@ fn golden_calc_jpl() {
 
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         jpl_filename: Some("de441.eph".to_string()),
         ..EphemerisConfig::default()
     })

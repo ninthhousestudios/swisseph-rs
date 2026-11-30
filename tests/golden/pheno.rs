@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
 #[derive(Deserialize)]
@@ -19,10 +18,6 @@ fn load() -> Vec<PhenoCase> {
         .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
     serde_json::from_str(&data)
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
-}
-
-fn ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
 }
 
 fn body_from_c_id(id: i32) -> Body {
@@ -58,7 +53,7 @@ fn golden_pheno() {
     let moshier = Ephemeris::new(EphemerisConfig::default()).unwrap();
     let sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: vec![433, 7066, 136199],
         ..EphemerisConfig::default()
     })

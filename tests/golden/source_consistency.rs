@@ -8,11 +8,7 @@ fn make_moshier() -> Ephemeris {
 }
 
 fn make_swiss() -> Ephemeris {
-    let ephe = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join("swisseph")
-        .join("ephe");
+    let ephe = crate::ephe_dir();
     Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
         ephe_path: Some(ephe),

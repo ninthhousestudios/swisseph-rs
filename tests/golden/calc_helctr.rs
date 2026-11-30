@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
 #[derive(Deserialize)]
@@ -19,18 +18,6 @@ fn load() -> Vec<CalcCase> {
         .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
     serde_json::from_str(&data)
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
-}
-
-/// Swiss (.se1) files live in the sibling C repo; the JPL DE file lives in this crate's ephe/.
-fn sweph_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe")
-}
-
-fn jpl_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
 }
 
 fn body_from_c_id(id: i32) -> Body {
@@ -67,17 +54,17 @@ fn golden_calc_helctr() {
     let moshier = Ephemeris::new(EphemerisConfig::default()).unwrap();
     let sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(sweph_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .unwrap();
 
-    let jpl_file = jpl_path().join("de441.eph");
+    let jpl_file = crate::ephe_dir().join("de441.eph");
     let jpl = if jpl_file.exists() {
         Some(
             Ephemeris::new(EphemerisConfig {
                 ephemeris_source: EphemerisSource::Jpl,
-                ephe_path: Some(jpl_path()),
+                ephe_path: Some(crate::ephe_dir()),
                 jpl_filename: Some("de441.eph".to_string()),
                 ..EphemerisConfig::default()
             })

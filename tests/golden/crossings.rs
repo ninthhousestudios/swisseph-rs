@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
 #[derive(Deserialize)]
@@ -188,12 +187,7 @@ fn crossings() {
 fn mooncross_ut_de441_newton_cycle() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("..")
-                .join("swisseph")
-                .join("ephe"),
-        ),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .expect("Ephemeris::new");

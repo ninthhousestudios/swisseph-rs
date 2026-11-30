@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use serde::Deserialize;
 use swisseph::{Body, CalcFlags, EclipseFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
@@ -136,7 +134,7 @@ fn load() -> GoldenData {
 /// `tests/golden/fixstar.rs`).
 fn make_eph() -> Ephemeris {
     let config = EphemerisConfig {
-        ephe_path: Some("../swisseph/ephe".into()),
+        ephe_path: Some(crate::ephe_dir()),
         ..Default::default()
     };
     Ephemeris::new(config).unwrap()
@@ -1184,7 +1182,7 @@ fn occ_where_asteroid() {
     let data = load();
     let ephe = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")),
+        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: vec![433],
         ..Default::default()
     })

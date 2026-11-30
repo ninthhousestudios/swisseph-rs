@@ -36,7 +36,7 @@ fn load() -> GoldenData {
 fn make_eph() -> swisseph::Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some("../swisseph/ephe".into()),
+        ephe_path: Some(crate::ephe_dir()),
         ..Default::default()
     };
     swisseph::Ephemeris::new(config).unwrap()
@@ -45,7 +45,7 @@ fn make_eph() -> swisseph::Ephemeris {
 fn make_eph_sweph() -> swisseph::Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some("../swisseph/ephe".into()),
+        ephe_path: Some(crate::ephe_dir()),
         ..Default::default()
     };
     swisseph::Ephemeris::new(config).unwrap()
@@ -54,7 +54,7 @@ fn make_eph_sweph() -> swisseph::Ephemeris {
 fn make_eph_jpl() -> swisseph::Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
-        ephe_path: Some("../swisseph/ephe".into()),
+        ephe_path: Some(crate::ephe_dir()),
         jpl_filename: Some("de441.eph".into()),
         ..Default::default()
     };

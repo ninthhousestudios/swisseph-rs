@@ -45,6 +45,12 @@ mod utilities;
 
 use std::path::PathBuf;
 
+/// The crate-local ephemeris directory (`swisseph-rs/ephe`) — the same directory the C
+/// generators read (`tests/c-gen` → `../../ephe`). Every golden test reads ephe data from here.
+fn ephe_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
+}
+
 fn golden_data_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")

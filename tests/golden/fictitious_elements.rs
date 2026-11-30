@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::fictitious::{
     FictitiousCatalog, load_fictitious_catalog, osc_el_plan, resolve_elements,
 };
@@ -38,13 +37,6 @@ fn load() -> Vec<Case> {
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
 }
 
-fn ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe")
-}
-
 /// Golden test for resolved elements (bitwise-exact for pure arithmetic)
 /// and osc_el_plan output (1e-9 position, 1e-7 velocity).
 #[test]
@@ -56,7 +48,7 @@ fn golden_fictitious_elements() {
         cases.len()
     );
 
-    let path = ephe_path();
+    let path = crate::ephe_dir();
     if !path.join("seorbel.txt").exists() {
         eprintln!("Skipping: seorbel.txt not found at {}", path.display());
         return;

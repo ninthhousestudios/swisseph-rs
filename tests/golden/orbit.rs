@@ -1,6 +1,5 @@
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
 #[derive(Deserialize)]
@@ -35,13 +34,6 @@ struct GoldenData {
     maxmin: Vec<MaxMinCase>,
 }
 
-fn sweph_ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe")
-}
-
 fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFlags) -> &Ephemeris {
     let source = if flags.contains(CalcFlags::SWIEPH) {
         EphemerisSource::Swiss
@@ -53,7 +45,7 @@ fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFla
             EphemerisSource::Moshier => EphemerisConfig::default(),
             EphemerisSource::Swiss => EphemerisConfig {
                 ephemeris_source: EphemerisSource::Swiss,
-                ephe_path: Some(sweph_ephe_path()),
+                ephe_path: Some(crate::ephe_dir()),
                 ..Default::default()
             },
             EphemerisSource::Jpl => unreachable!("orbit golden data has no JPL cases"),

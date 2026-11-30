@@ -1,15 +1,9 @@
-use std::path::PathBuf;
-
 use swisseph::config::EphemerisConfig;
 use swisseph::context::Ephemeris;
 use swisseph::types::{EphemerisSource, FileDataKind};
 
-fn ephe_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
-}
-
 fn make_swiss_eph() -> Option<Ephemeris> {
-    let dir = ephe_dir();
+    let dir = crate::ephe_dir();
     if !dir.join("sepl_18.se1").exists() {
         return None;
     }
@@ -136,7 +130,7 @@ fn file_data_kind_try_from_invalid() {
 #[cfg(feature = "jpl")]
 #[test]
 fn jpl_planet_file_data() {
-    let dir = ephe_dir();
+    let dir = crate::ephe_dir();
     let jpl_path = dir.join("de441.eph");
     if !jpl_path.exists() {
         return;

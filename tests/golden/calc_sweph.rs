@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
 
 #[derive(Deserialize)]
@@ -18,13 +17,6 @@ fn load() -> Vec<CalcCase> {
         .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
     serde_json::from_str(&data)
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
-}
-
-fn ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe")
 }
 
 fn body_from_c_id(id: i32) -> swisseph::Body {
@@ -48,7 +40,7 @@ fn body_from_c_id(id: i32) -> swisseph::Body {
 fn golden_calc_sweph() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .unwrap();

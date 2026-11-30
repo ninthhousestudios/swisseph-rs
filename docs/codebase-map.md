@@ -1253,7 +1253,7 @@ swisseph-ffi/
 
 - C repo: `../swisseph/`
 - C catalogues: `../swisseph/claude/catalogue-{public,internal}.md`
-- Ephemeris data: `../swisseph/ephe/`
+- Ephemeris data: `ephe/` (in this repo; tests read it via `ephe_dir()`)
 - Pre-built library: `../swisseph/libswe.a`
 - Key headers: `swephexp.h` (public API, model enums), `swephlib.h` (internal functions, PREC constants), `sweph.h` (internal constants)
 - `swe_set_astro_models(char *samod, ...)` — comma-separated string: "delta_t,prec_long,prec_short,nutation,bias,jplhor_mode,jplhora_mode,sidt"

@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, TopoPosition};
 
 #[derive(Deserialize)]
@@ -24,19 +23,8 @@ fn load() -> Vec<CalcTopoCase> {
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
 }
 
-fn sweph_ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe")
-}
-
-fn jpl_ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
-}
-
 fn jpl_file_exists() -> bool {
-    jpl_ephe_path().join("de441.eph").exists()
+    crate::ephe_dir().join("de441.eph").exists()
 }
 
 fn body_from_c_id(id: i32) -> swisseph::Body {
@@ -59,13 +47,13 @@ fn build_ephemeris(ephemeris: &str, topo: TopoPosition) -> Ephemeris {
         },
         "sweph" => EphemerisConfig {
             ephemeris_source: EphemerisSource::Swiss,
-            ephe_path: Some(sweph_ephe_path()),
+            ephe_path: Some(crate::ephe_dir()),
             topographic: Some(topo),
             ..Default::default()
         },
         "jpl" => EphemerisConfig {
             ephemeris_source: EphemerisSource::Jpl,
-            ephe_path: Some(jpl_ephe_path()),
+            ephe_path: Some(crate::ephe_dir()),
             jpl_filename: Some("de441.eph".to_string()),
             topographic: Some(topo),
             ..Default::default()

@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::jpl::JplFile;
 
 #[derive(Deserialize)]
@@ -16,9 +15,7 @@ struct GoldenData {
 
 #[test]
 fn jpl_header_matches_c() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("ephe")
-        .join("de441.eph");
+    let path = crate::ephe_dir().join("de441.eph");
     if !path.exists() {
         return;
     }

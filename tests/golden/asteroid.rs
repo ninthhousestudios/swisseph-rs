@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use std::path::PathBuf;
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, TopoPosition};
 
 #[derive(Deserialize)]
@@ -21,10 +20,6 @@ fn load(name: &str) -> Vec<CalcCase> {
         .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
     serde_json::from_str(&data)
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
-}
-
-fn ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
 }
 
 fn body_from_c_id(id: i32) -> Body {
@@ -115,7 +110,7 @@ fn golden_asteroid() {
 
     let eph_sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
         ..EphemerisConfig::default()
     })
@@ -123,7 +118,7 @@ fn golden_asteroid() {
 
     let eph_jpl = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
         ..EphemerisConfig::default()
     })
@@ -157,7 +152,7 @@ fn golden_asteroid_numbered() {
 
     let eph_sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: ast_numbers.clone(),
         ..EphemerisConfig::default()
     })
@@ -165,7 +160,7 @@ fn golden_asteroid_numbered() {
 
     let eph_jpl = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: ast_numbers,
         ..EphemerisConfig::default()
     })
@@ -196,7 +191,7 @@ fn golden_asteroid_numbered() {
 fn golden_asteroid_moseph() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: vec![433],
         ..EphemerisConfig::default()
     })
@@ -275,14 +270,14 @@ fn asteroid_error_chiron_beyond_limits() {
 
     let eph_swiss = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .unwrap();
 
     let eph_moshier = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .unwrap();
@@ -302,14 +297,14 @@ fn asteroid_error_pholus_beyond_limits() {
 
     let eph_swiss = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .unwrap();
 
     let eph_moshier = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .unwrap();
@@ -327,7 +322,7 @@ fn asteroid_error_pholus_beyond_limits() {
 fn asteroid_error_not_in_numbers() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: vec![433],
         ..EphemerisConfig::default()
     })
@@ -345,7 +340,7 @@ fn asteroid_error_not_in_numbers() {
 fn asteroid_error_outside_file_range() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: vec![433],
         ..EphemerisConfig::default()
     })
@@ -364,7 +359,7 @@ fn asteroid_error_outside_file_range() {
 fn asteroid_alias_identities() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(ephe_path()),
+        ephe_path: Some(crate::ephe_dir()),
         ..EphemerisConfig::default()
     })
     .unwrap();

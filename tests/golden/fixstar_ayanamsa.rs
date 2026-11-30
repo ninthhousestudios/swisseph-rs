@@ -35,7 +35,7 @@ fn load() -> GoldenData {
 fn make_eph(idx: i32) -> swisseph::Ephemeris {
     let mut cfg = EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some("../swisseph/ephe".into()),
+        ephe_path: Some(crate::ephe_dir()),
         ..Default::default()
     };
     cfg.set_sidereal_mode(idx, 0.0, 0.0);

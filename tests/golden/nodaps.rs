@@ -1,6 +1,5 @@
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use swisseph::{
     Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, NodApsMethod, NodesApsides,
 };
@@ -30,13 +29,6 @@ struct GoldenData {
     helctr_bary_osc: Vec<MeanCase>,
 }
 
-fn sweph_ephe_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("swisseph")
-        .join("ephe")
-}
-
 /// Ephemeris cache keyed by backend, shared across the osculating batteries
 /// (which mix `SEFLG_MOSEPH`/`SEFLG_SWIEPH` cases in the same JSON file).
 fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFlags) -> &Ephemeris {
@@ -50,7 +42,7 @@ fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFla
             EphemerisSource::Moshier => EphemerisConfig::default(),
             EphemerisSource::Swiss => EphemerisConfig {
                 ephemeris_source: EphemerisSource::Swiss,
-                ephe_path: Some(sweph_ephe_path()),
+                ephe_path: Some(crate::ephe_dir()),
                 ..Default::default()
             },
             EphemerisSource::Jpl => unreachable!("nodaps golden data has no JPL cases"),
