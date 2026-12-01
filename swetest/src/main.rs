@@ -163,6 +163,13 @@ fn main() {
 
     match Ephemeris::new(config) {
         Ok(eph) => {
+            // C swetest.c:1352 echoes argv, each followed by a space, before any
+            // dispatch; the header's leading "\n" (or a special event's) ends the line.
+            if parsed.with_header {
+                for a in &args {
+                    print!("{a} ");
+                }
+            }
             if parsed.astpos.is_some() {
                 astpos::run(&parsed, &eph);
             } else if parsed.special_event.is_some() {

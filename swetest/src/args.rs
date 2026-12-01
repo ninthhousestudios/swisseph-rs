@@ -773,12 +773,10 @@ pub fn parse_args(args: &[String]) -> Result<SweTestArgs, String> {
         } else if arg == "-swefixstar2" {
             a.use_fixstar2 = true;
         } else if let Some(rest) = arg.strip_prefix("-s") {
+            // C: `tstep = atof(argv[i]+2)`, unit from the LAST char only — so
+            // `-s2mo` is 2 months (atof stops at 'm'), not a parse of "2m".
             let last_char = rest.chars().last();
-            let numeric_part = match last_char {
-                Some('m' | 's' | 'y' | 'o') => &rest[..rest.len() - 1],
-                _ => rest,
-            };
-            a.step_size = numeric_part.parse::<f64>().unwrap_or(1.0);
+            a.step_size = c_atof(rest);
             match last_char {
                 Some('m') => a.step_unit = StepUnit::Minutes,
                 Some('s') => a.step_unit = StepUnit::Seconds,
@@ -1050,10 +1048,58 @@ impl SweTestArgs {
     }
 }
 
+/// C `atof`: parse the longest leading decimal-float prefix (after leading
+/// whitespace), returning 0.0 when there is none.
+fn c_atof(s: &str) -> f64 {
+    let s = s.trim_start();
+    let b = s.as_bytes();
+    let digits_from = |mut i: usize| {
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+        i
+    };
+    let mut end = usize::from(matches!(b.first(), Some(b'+' | b'-')));
+    let int_end = digits_from(end);
+    let mut has_digits = int_end > end;
+    end = int_end;
+    if b.get(end) == Some(&b'.') {
+        let frac_end = digits_from(end + 1);
+        has_digits |= frac_end > end + 1;
+        end = frac_end;
+    }
+    if !has_digits {
+        return 0.0;
+    }
+    if matches!(b.get(end), Some(b'e' | b'E')) {
+        let exp_start = end + 1 + usize::from(matches!(b.get(end + 1), Some(b'+' | b'-')));
+        let exp_end = digits_from(exp_start);
+        if exp_end > exp_start {
+            end = exp_end;
+        }
+    }
+    s[..end].parse().unwrap_or(0.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::parse_args;
     use swisseph::{AstroModels, DeltaTModel, NutationModel, PrecessionModel};
+
+    #[test]
+    fn step_size_uses_atof_prefix() {
+        use super::{StepUnit, c_atof};
+        let a = parse_args(&argv(&["-s2mo"])).unwrap();
+        assert_eq!((a.step_size, a.step_unit), (2.0, StepUnit::Months));
+        let a = parse_args(&argv(&["-s30m"])).unwrap();
+        assert_eq!((a.step_size, a.step_unit), (30.0, StepUnit::Minutes));
+        let a = parse_args(&argv(&["-s0.5"])).unwrap();
+        assert_eq!((a.step_size, a.step_unit), (0.5, StepUnit::Days));
+        assert_eq!(c_atof(" -1.5e2x"), -150.0);
+        assert_eq!(c_atof("1e"), 1.0);
+        assert_eq!(c_atof(".5"), 0.5);
+        assert_eq!(c_atof("mo"), 0.0);
+    }
 
     fn argv(rest: &[&str]) -> Vec<String> {
         std::iter::once("swetest")

@@ -3,7 +3,7 @@ use swisseph::flags::CalcFlags;
 use swisseph::math::normalize_degrees;
 use swisseph::types::{Body, CalendarType};
 
-use crate::args::SweTestArgs;
+use crate::args::{StepUnit, SweTestArgs};
 
 const ZODIAC_NAMES: [&str; 12] = [
     "ar", "ta", "ge", "cn", "le", "vi", "li", "sc", "sa", "cp", "aq", "pi",
@@ -206,7 +206,7 @@ fn insert_negative_sign(s: &mut String) {
     }
 }
 
-fn round_flag(args: &SweTestArgs) -> DmsFlags {
+pub(crate) fn round_flag(args: &SweTestArgs) -> DmsFlags {
     let mut f = DmsFlags::empty();
     if args.round_sec {
         f |= DmsFlags::ROUND_SEC;
@@ -217,28 +217,41 @@ fn round_flag(args: &SweTestArgs) -> DmsFlags {
     f
 }
 
+/// C `printf("%# W.Pf")` as swetest uses it: the space flag puts a blank where a
+/// non-negative value's sign would go, so `280.6023561` at width 11 is 12 chars.
+pub(crate) fn c_space_f(val: f64, width: usize, prec: usize) -> String {
+    let body = if val.is_sign_negative() {
+        format!("{val:.prec$}")
+    } else {
+        format!(" {val:.prec$}")
+    };
+    format!("{body:>width$}")
+}
+
 fn fmt_decimal(val: f64, extra_prec: bool) -> String {
     if extra_prec {
-        format!("{:>11.11}", val)
+        c_space_f(val, 11, 11)
     } else {
-        format!("{:>11.7}", val)
+        c_space_f(val, 11, 7)
     }
 }
 
 fn fmt_decimal_dist(val: f64, extra_prec: bool) -> String {
     if extra_prec {
-        format!("{:>18.16}", val)
+        c_space_f(val, 18, 16)
     } else {
-        format!("{:>14.9}", val)
+        c_space_f(val, 14, 9)
     }
 }
 
-fn fmt_cartesian(val: f64, extra_prec: bool) -> String {
-    if extra_prec {
-        format!("{:.17}", val)
-    } else {
-        format!("{:>14.9}", val)
-    }
+/// Speed columns of the `ss`/cartesian block: C `%# 11.9f` under -ep (swetest.c:2348).
+fn speed_decimal(val: f64, extra_prec: bool) -> String {
+    c_space_f(val, 11, if extra_prec { 9 } else { 7 })
+}
+
+/// Cartesian columns: C `%# 14.9f` regardless of -ep (swetest.c:2557).
+fn cartesian(val: f64) -> String {
+    c_space_f(val, 14, 9)
 }
 
 pub fn format_line(ctx: &FormatContext, eph: &Ephemeris) -> String {
@@ -334,24 +347,26 @@ fn format_char(
             if ctx.cal == CalendarType::Julian {
                 s.push('j');
             }
-            if ctx.hour != 0.0 {
+            // C swetest.c:2273: the time shows for any nonzero hour and for every
+            // minute/second step, rounded to the second unless the step is sub-second.
+            let unit = ctx.args.step_unit;
+            if ctx.hour != 0.0 || matches!(unit, StepUnit::Minutes | StepUnit::Seconds) {
+                let sub_second = unit == StepUnit::Seconds && ctx.args.step_size.abs() < 1.0;
                 let parts = swisseph::math::split_degrees(
                     ctx.hour,
-                    if ctx.args.round_sec {
-                        swisseph::flags::SplitDegFlags::ROUND_SEC
-                    } else {
+                    if sub_second {
                         swisseph::flags::SplitDegFlags::empty()
+                    } else {
+                        swisseph::flags::SplitDegFlags::ROUND_SEC
                     },
                 );
-                if ctx.args.step_unit == crate::args::StepUnit::Seconds
-                    && ctx.args.step_size.abs() < 1.0
-                {
+                if sub_second {
+                    // C `%02.2lf` of (s + dsecfr).
                     s.push_str(&format!(
-                        " {}:{:02}:{:02}.{:.0}",
+                        " {}:{:02}:{:02.2}",
                         parts.degrees,
                         parts.minutes,
-                        parts.seconds,
-                        parts.second_fraction * 100.0,
+                        f64::from(parts.seconds) + parts.second_fraction,
                     ));
                 } else {
                     s.push_str(&format!(
@@ -376,7 +391,7 @@ fn format_char(
         'L' => Some(dms(ctx.data[0], rflag, ep)),
         'l' => {
             if rflag.contains(DmsFlags::ROUND_MIN) {
-                Some(format!("{:>6.2}", ctx.data[0]))
+                Some(c_space_f(ctx.data[0], 6, 2))
             } else {
                 Some(fmt_decimal(ctx.data[0], ep))
             }
@@ -389,7 +404,10 @@ fn format_char(
         'r' => {
             if ctx.body == Some(Body::Moon) {
                 if let Ok(pheno) = eph.pheno(ctx.tjd_tt, Body::Moon, ctx.args.build_iflag()) {
-                    Some(format!("{:>13.5}\"", pheno.0.horizontal_parallax * 3600.0))
+                    Some(format!(
+                        "{}\"",
+                        c_space_f(pheno.0.horizontal_parallax * 3600.0, 13, 5)
+                    ))
                 } else {
                     Some(fmt_decimal_dist(ctx.data[2], ep))
                 }
@@ -397,8 +415,8 @@ fn format_char(
                 Some(fmt_decimal_dist(ctx.data[2], ep))
             }
         }
-        'W' => Some(format!("{:>14.9}", ctx.data[2] * AUNIT_TO_LIGHTYEAR)),
-        'w' => Some(format!("{:>14.9}", ctx.data[2] * AUNIT_TO_KM)),
+        'W' => Some(c_space_f(ctx.data[2] * AUNIT_TO_LIGHTYEAR, 14, 9)),
+        'w' => Some(c_space_f(ctx.data[2] * AUNIT_TO_KM, 14, 9)),
         'q' => {
             if ctx.is_label {
                 return Some("reldist".into());
@@ -501,11 +519,11 @@ fn format_char(
                 };
                 Some(format!(
                     "{}{}{}{}{}",
-                    fmt_cartesian(xcart[0] / ar, ep),
+                    cartesian(xcart[0] / ar),
                     gap,
-                    fmt_cartesian(xcart[1] / ar, ep),
+                    cartesian(xcart[1] / ar),
                     gap,
-                    fmt_cartesian(xcart[2] / ar, ep),
+                    cartesian(xcart[2] / ar),
                 ))
             } else {
                 Some("  --cart--".into())
@@ -518,13 +536,21 @@ fn format_char(
                 } else {
                     1.0
                 };
+                // C: `%# .17f` under -ep for x/u only (swetest.c:2576); X/U stay 14.9.
+                let col = |v: f64| {
+                    if ep {
+                        c_space_f(v, 0, 17)
+                    } else {
+                        cartesian(v)
+                    }
+                };
                 Some(format!(
                     "{}{}{}{}{}",
-                    fmt_cartesian(xecart[0] / ar, ep),
+                    col(xecart[0] / ar),
                     gap,
-                    fmt_cartesian(xecart[1] / ar, ep),
+                    col(xecart[1] / ar),
                     gap,
-                    fmt_cartesian(xecart[2] / ar, ep),
+                    col(xecart[2] / ar),
                 ))
             } else {
                 Some("  --ecart--".into())
@@ -555,10 +581,10 @@ fn format_char(
             let mut s = format!("{:<15}", ctx.name);
             s.push_str(&dms(ctx.data[0], rflag, ep));
             s.push_str(&dms(ctx.data[1], rflag, ep));
-            s.push_str(&format!("  {:>14.9}", ctx.data[2]));
+            s.push_str(&format!("  {}", c_space_f(ctx.data[2], 14, 9)));
             s.push_str(&dms(ctx.data[3], rflag, ep));
             s.push_str(&dms(ctx.data[4], rflag, ep));
-            s.push_str(&format!("  {:>14.9}\n", ctx.data[5]));
+            s.push_str(&format!("  {}\n", c_space_f(ctx.data[5], 14, 9)));
             if let Some(ref xequ) = ctx.xequ {
                 s.push_str(&format!("               {}", dms(xequ[0], rflag, ep)));
                 s.push_str(&dms(xequ[1], rflag, ep));
@@ -580,7 +606,7 @@ fn format_char(
         }
         '-' => {
             if let Some(ref attr) = ctx.attr {
-                Some(format!("  {:>14.9}", attr[1]))
+                Some(format!("  {}", c_space_f(attr[1], 14, 9)))
             } else {
                 Some("  --phase--".into())
             }
@@ -605,7 +631,7 @@ fn format_char(
         }
         '=' => {
             if let Some(ref attr) = ctx.attr {
-                Some(format!("  {:>6.3}m", attr[4]))
+                Some(format!("  {}m", c_space_f(attr[4], 6, 3)))
             } else {
                 Some("  --magn--".into())
             }
@@ -723,7 +749,7 @@ fn format_speed(
                     if ctx.is_label {
                         "lon/day".into()
                     } else {
-                        fmt_decimal(ctx.data[3], ep)
+                        speed_decimal(ctx.data[3], ep)
                     }
                 }
                 'B' => {
@@ -737,7 +763,7 @@ fn format_speed(
                     if ctx.is_label {
                         "lat/day".into()
                     } else {
-                        fmt_decimal(ctx.data[4], ep)
+                        speed_decimal(ctx.data[4], ep)
                     }
                 }
                 'A' => {
@@ -757,7 +783,7 @@ fn format_speed(
                     if ctx.is_label {
                         "RA/day".into()
                     } else if let Some(ref xequ) = ctx.xequ {
-                        fmt_decimal(xequ[3], ep)
+                        speed_decimal(xequ[3], ep)
                     } else {
                         "  --RA--".into()
                     }
@@ -775,7 +801,7 @@ fn format_speed(
                     if ctx.is_label {
                         "dcl/day".into()
                     } else if let Some(ref xequ) = ctx.xequ {
-                        fmt_decimal(xequ[4], ep)
+                        speed_decimal(xequ[4], ep)
                     } else {
                         "  --dec--".into()
                     }
@@ -787,20 +813,17 @@ fn format_speed(
                         fmt_decimal_dist(ctx.data[5], ep)
                     }
                 }
+                // C tests `*sp == 'U'` here, where sp is the outer 's'/'S', so the
+                // U/u unit-vector scaling never applies to speeds (swetest.c:2402).
                 'U' | 'X' => {
                     if let Some(ref xcart) = ctx.xcart {
-                        let ar = if fc == 'U' {
-                            (xcart[0] * xcart[0] + xcart[1] * xcart[1] + xcart[2] * xcart[2]).sqrt()
-                        } else {
-                            1.0
-                        };
                         format!(
                             "{}{}{}{}{}",
-                            fmt_cartesian(xcart[3] / ar, ep),
+                            cartesian(xcart[3]),
                             gap,
-                            fmt_cartesian(xcart[4] / ar, ep),
+                            cartesian(xcart[4]),
                             gap,
-                            fmt_cartesian(xcart[5] / ar, ep),
+                            cartesian(xcart[5]),
                         )
                     } else {
                         "  --cart--".into()
@@ -808,25 +831,21 @@ fn format_speed(
                 }
                 'u' | 'x' => {
                     if let Some(ref xecart) = ctx.xecart {
-                        let ar = if fc == 'u' {
-                            (xecart[0] * xecart[0] + xecart[1] * xecart[1] + xecart[2] * xecart[2])
-                                .sqrt()
-                        } else {
-                            1.0
-                        };
                         format!(
                             "{}{}{}{}{}",
-                            fmt_cartesian(xecart[3] / ar, ep),
+                            cartesian(xecart[3]),
                             gap,
-                            fmt_cartesian(xecart[4] / ar, ep),
+                            cartesian(xecart[4]),
                             gap,
-                            fmt_cartesian(xecart[5] / ar, ep),
+                            cartesian(xecart[5]),
                         )
                     } else {
                         "  --ecart--".into()
                     }
                 }
-                _ => continue,
+                // C prints the gap between EVERY format char here, even those
+                // with no speed column (swetest.c:2338), so they become empty fields.
+                _ => String::new(),
             };
             parts.push(col);
         }
@@ -834,8 +853,8 @@ fn format_speed(
     } else if ch == 'S' {
         Some(dms(ctx.data[3], rflag | DmsFlags::ALLOW_361, ep))
     } else {
-        // 's'
-        Some(fmt_decimal(ctx.data[3], ep))
+        // 's': C `%# 11.17f` / `%# 11.7f` (swetest.c:2447)
+        Some(c_space_f(ctx.data[3], 11, if ep { 17 } else { 7 }))
     }
 }
 

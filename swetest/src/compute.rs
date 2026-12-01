@@ -160,35 +160,27 @@ pub(crate) fn resolve_start_jd(args: &SweTestArgs, config: &EphemerisConfig) -> 
     }
 }
 
-fn step_jd(
-    args: &SweTestArgs,
-    istep: i32,
-    base_year: i32,
-    base_month: i32,
-    base_day: i32,
-    base_hour: f64,
-    base_jd: f64,
-) -> f64 {
-    if istep <= 1 {
-        return base_jd;
-    }
-    let offset = (istep - 1) as f64 * args.step_size;
+/// Epoch of step `istep` (1-based), mirroring C swetest.c:1516-1535. `t` is C's loop
+/// variable after its `t += tstep` increment (day steps accumulate, exactly as C does);
+/// `jut` is C's `jut`, which `swe_revjul` overwrites with the previous step's hour.
+fn step_jd(args: &SweTestArgs, istep: i32, start: &EpochInfo, t: f64, jut: f64) -> f64 {
+    let n = f64::from(istep - 1);
     match args.step_unit {
-        StepUnit::Days => base_jd + offset,
+        StepUnit::Days => t,
+        StepUnit::Minutes => start.tjd_in + n * args.step_size / 1440.0,
+        StepUnit::Seconds => start.tjd_in + n * args.step_size / 86400.0,
         StepUnit::Years => {
-            let y = base_year + (istep - 1) * args.step_size as i32;
-            let cal = calendar_for_date(y, base_month, base_day);
-            swisseph::date::julday(y, base_month, base_day, base_hour, cal)
+            let y = start.year + (istep - 1) * args.step_size as i32;
+            let cal = calendar_for_date(y, start.month, start.day);
+            swisseph::date::julday(y, start.month, start.day, jut, cal)
         }
         StepUnit::Months => {
-            let total_months = base_month + (istep - 1) * args.step_size as i32;
-            let y = base_year + (total_months - 1) / 12;
+            let total_months = start.month + (istep - 1) * args.step_size as i32;
+            let y = start.year + (total_months - 1) / 12;
             let m = (total_months - 1) % 12 + 1;
-            let cal = calendar_for_date(y, m, base_day);
-            swisseph::date::julday(y, m, base_day, base_hour, cal)
+            let cal = calendar_for_date(y, m, start.day);
+            swisseph::date::julday(y, m, start.day, jut, cal)
         }
-        StepUnit::Minutes => base_jd + offset / (24.0 * 60.0),
-        StepUnit::Seconds => base_jd + offset / (24.0 * 3600.0),
     }
 }
 
@@ -203,6 +195,33 @@ pub(crate) fn format_time(hour: f64) -> String {
     format!("{h:>2}:{m:02}:{s:02}")
 }
 
+/// C `jd_to_time_string` (swetest.c:4124): `"  % 2d:%02d:%02d"` truncated after a
+/// half-millisecond rounding, with `.%03d` milliseconds appended only when nonzero.
+fn jd_to_time_string(jut: f64) -> String {
+    let mut t2 = jut + 0.5 / 3_600_000.0;
+    let h = t2 as i32;
+    let mut s = format!("  {}:", c_space_int(h, 2));
+    t2 = (t2 - f64::from(h)) * 60.0;
+    s.push_str(&format!("{:02}:", t2 as i32));
+    t2 = (t2 - f64::from(t2 as i32)) * 60.0;
+    s.push_str(&format!("{:02}", t2 as i32));
+    t2 = (t2 - f64::from(t2 as i32)) * 1000.0;
+    if t2 as i32 > 0 {
+        s.push_str(&format!(".{:03}", t2 as i32));
+    }
+    s
+}
+
+/// C `printf("% *d", width, v)`: a space replaces the sign of a non-negative value.
+fn c_space_int(v: i32, width: usize) -> String {
+    let body = if v < 0 {
+        v.to_string()
+    } else {
+        format!(" {v}")
+    };
+    format!("{body:>width$}")
+}
+
 fn sidereal_mode_name(sid_mode: i32) -> String {
     swisseph::types::SiderealMode::try_from(sid_mode)
         .ok()
@@ -210,67 +229,133 @@ fn sidereal_mode_name(sid_mode: i32) -> String {
         .unwrap_or_else(|| format!("mode {sid_mode}"))
 }
 
-fn print_header(args: &SweTestArgs, eph: &Ephemeris, info: &EpochInfo, iflag: CalcFlags) {
-    if !args.with_header {
-        return;
+/// Per-step epoch as C's loop sees it: UT/TT from the input-scale `t`, and the
+/// calendar fields from `swe_revjul(t)` (swetest.c:1546-1553).
+pub(crate) fn epoch_at(
+    t: f64,
+    args: &SweTestArgs,
+    config: &EphemerisConfig,
+    is_ut: bool,
+) -> EpochInfo {
+    let (tjd_ut, tjd_tt, delta_t) = ut_tt_from(t, args, config);
+    let cal = calendar_for_jd(t);
+    let (year, month, day, hour) = swisseph::date::revjul(t, cal);
+    EpochInfo {
+        tjd_in: t,
+        tjd_ut,
+        tjd_tt,
+        delta_t,
+        year,
+        month,
+        day,
+        hour,
+        cal,
+        is_ut,
     }
+}
 
+/// The `-head`-suppressible block of C swetest.c:1554-1645. Returns `false` when it
+/// printed C's "option -house requires option -ut" notice, which disables houses.
+pub(crate) fn print_header(
+    args: &SweTestArgs,
+    eph: &Ephemeris,
+    info: &EpochInfo,
+    iflag: CalcFlags,
+) -> bool {
+    let rflag = format::round_flag(args);
+    let ep = args.extra_precision;
+    let dms = |x: f64| format::dms(x, rflag, ep);
     let cal_str = if info.cal == CalendarType::Gregorian {
         "greg."
     } else {
         "jul."
     };
-    let time_str = format_time(info.hour);
+    // C labels only LMT specially; -lat/-utc are plain UT (swetest.c:1568-1574).
     let time_label = match args.time_mode {
         TimeMode::LMT => "LMT",
-        TimeMode::LAT => "LAT",
         _ if info.is_ut => "UT",
         _ => "TT",
     };
-    println!(
-        "date (dmy) {}.{}.{} {cal_str}   {time_str} {time_label}        version {VERSION}",
-        info.day, info.month, info.year,
+    print!(
+        "\ndate (dmy) {}.{}.{:04} {cal_str}{} {time_label}\t\tversion {VERSION}",
+        info.day,
+        info.month,
+        info.year,
+        jd_to_time_string(info.hour),
     );
-
-    if info.is_ut && args.time_mode == TimeMode::LMT {
-        println!("LMT: {:.9}", info.tjd_in);
+    if args.time_mode == TimeMode::LMT {
+        print!("\nLMT: {:.9}", info.tjd_in);
     }
-    let dt_sec = info.delta_t * 86400.0;
-    println!("UT:  {:.9}     delta t: {:.6} sec", info.tjd_ut, dt_sec);
-    println!("TT:  {:.9}", info.tjd_tt);
-
-    if let Ok(ecl_nut) = eph.calc(info.tjd_tt, Body::EclipticNutation, CalcFlags::empty()) {
-        let d = &ecl_nut.data;
-        let eps_t = format::dms(d[0], format::DmsFlags::empty(), false);
-        let eps_m = format::dms(d[1], format::DmsFlags::empty(), false);
-        let nut_d = format::dms(d[2], format::DmsFlags::empty(), false);
-        let nut_o = format::dms(d[3], format::DmsFlags::empty(), false);
-        println!("Epsilon (t/m)  {eps_t}  {eps_m}");
-        println!("Nutation       {nut_d}  {nut_o}");
+    print!(
+        "\nUT:  {:.9}     delta t: {:.6} sec",
+        info.tjd_ut,
+        info.delta_t * 86400.0
+    );
+    print!("\nTT:  {:.9}", info.tjd_tt);
+    if args.sidereal {
+        match eph.get_ayanamsa_ex(info.tjd_tt, iflag) {
+            Ok(aya) => print!(
+                "   ayanamsa = {} ({})",
+                dms(aya),
+                sidereal_mode_name(args.sid_mode)
+            ),
+            Err(e) => {
+                println!("   error in swe_get_ayanamsa_ex(): {e}");
+                std::process::exit(1);
+            }
+        }
     }
-
-    if args.sidereal
-        && let Ok(aya) = eph.get_ayanamsa_ex(info.tjd_tt, iflag)
-    {
-        let mode_name = sidereal_mode_name(args.sid_mode);
-        println!("Ayanamsa ({mode_name})   {aya:.7}");
-    }
-
-    if args.topocentric || args.have_geopos {
-        println!(
-            "geo. long {:.4}, lat {:.4}, alt {:.1} m",
+    if args.have_geopos {
+        print!(
+            "\ngeo. long {:.6}, lat {:.6}, alt {:.6}",
             args.geo_longitude, args.geo_latitude, args.geo_elevation,
         );
     }
-
+    let no_nut = args.sidereal || iflag.contains(CalcFlags::NONUT);
+    let ecl_nut = eph
+        .calc(info.tjd_tt, Body::EclipticNutation, iflag)
+        .map(|r| r.data)
+        .unwrap_or([0.0; 6]);
+    if !args.planet_selection.contains('o') {
+        if no_nut {
+            // C prints x[0] = eps + nutlo[1], but under NONUT `swi_check_nutation`
+            // never fills its nutation cache, so nutlo stays 0: the mean obliquity.
+            print!("\n{:<15} {}", "Epsilon (m)", dms(ecl_nut[1]));
+        } else {
+            print!(
+                "\n{:<15} {}{}{}",
+                "Epsilon (t/m)",
+                dms(ecl_nut[0]),
+                args.gap,
+                dms(ecl_nut[1])
+            );
+        }
+    }
+    if !args.planet_selection.contains('n') && !no_nut {
+        print!(
+            "\nNutation        {}{}{}",
+            dms(ecl_nut[2]),
+            args.gap,
+            dms(ecl_nut[3])
+        );
+    }
+    println!();
     if args.do_houses {
+        if !info.is_ut {
+            println!("option -house requires option -ut for Universal Time");
+            return false;
+        }
         let hsys = swisseph::types::HouseSystem::try_from(args.house_system as u8)
             .map(|h| h.name().to_owned())
-            .unwrap_or_else(|_| format!("{}", args.house_system));
-        println!("Houses system {hsys}");
+            .unwrap_or_default();
+        println!(
+            "Houses system {} ({hsys}) for long={}, lat={}",
+            args.house_system,
+            dms(args.geo_longitude),
+            dms(args.geo_latitude)
+        );
     }
-
-    println!();
+    true
 }
 
 pub(crate) fn parse_int_arg(s: &Option<String>) -> Option<i32> {
@@ -932,10 +1017,6 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     let start = resolve_start_jd(args, config);
     let needs = format::scan_format_needs(&args.format);
     let mut do_houses = args.do_houses;
-    if do_houses && !start.is_ut {
-        println!("option -house requires option -ut for Universal Time");
-        do_houses = false;
-    }
 
     let step_count = if args.step_count == 0 {
         20
@@ -945,37 +1026,26 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
 
     let mut show_file_limit = args.show_file_limit;
 
+    // C's loop variables: `t` accumulates `tstep` (swetest.c:1516) and `jut` holds
+    // the previous step's revjul hour, which the year/month steps reuse.
+    let mut t = start.tjd_in;
+    let mut jut = start.hour;
     for istep in 1..=step_count {
-        let tjd_step = step_jd(
-            args,
-            istep,
-            start.year,
-            start.month,
-            start.day,
-            start.hour,
-            start.tjd_in,
-        );
+        if istep > 1 {
+            t += args.step_size;
+        }
+        t = step_jd(args, istep, &start, t, jut);
+        let tjd_step = t;
 
-        let (tjd_ut, tjd_tt, delta_t) = ut_tt_from(tjd_step, args, config);
+        let info = epoch_at(tjd_step, args, config, start.is_ut);
+        let (tjd_ut, tjd_tt) = (info.tjd_ut, info.tjd_tt);
+        jut = info.hour;
 
-        let cal = calendar_for_jd(tjd_step);
-        let (y, m, d, h) = swisseph::date::revjul(tjd_step, cal);
-
-        let info = EpochInfo {
-            tjd_in: tjd_step,
-            tjd_ut,
-            tjd_tt,
-            delta_t,
-            year: y,
-            month: m,
-            day: d,
-            hour: h,
-            cal,
-            is_ut: start.is_ut,
-        };
-
-        if istep == 1 || args.with_header_always {
-            print_header(args, eph, &info, iflag);
+        if args.with_header
+            && (istep == 1 || args.with_header_always)
+            && !print_header(args, eph, &info, iflag)
+        {
+            do_houses = false;
         }
 
         if args.do_ayanamsa && !args.sidereal {
@@ -1040,10 +1110,6 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
 
         if do_houses {
             print_houses(args, eph, &info, iflag);
-        }
-
-        if istep < step_count {
-            println!();
         }
     }
 }
