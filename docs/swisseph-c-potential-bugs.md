@@ -230,71 +230,50 @@ xnd[2] = sema * (cos(ea) - ecce) / cos((180 - parg) * DEGTORAD);  /* descending 
 node comes out at a spurious **6.19 AU — larger than Jupiter's 5.45 AU aphelion**. The point is a
 mathematical artifact of the tangent-of-half-angle formula near its pole, not a physical location.
 
-**Impact:** The *raw geometry* is still well-defined and reproducible (a stateless port matches C
-bit-for-bit under `SEFLG_TRUEPOS` for every body and every point, descending node included). The
-problem only surfaces in the **apparent** output: `swe_nod_aps` then applies light deflection and
-aberration to this ill-conditioned vector. Deflection alone and aberration alone each remain
-bit-exact, but their *combination* amplifies a ~5e-10 floating-point-ordering difference (from the
-deflection speed branch) into a visible divergence — up to ~3.5e-4° in longitude and ~1.2e-2°/day
-in longitude speed for Jupiter's descending node. Because the seed is FP-ordering, C's own
-reference digits there are not reproducible across compilers/optimizers; the *value itself* is
-degraded, independent of any port.
+**Impact:** The point is geometrically meaningless, but deterministic: the port reproduces C's
+raw *and* apparent output for it (positions ~1e-13°, speeds ~1e-10°/day).
+
+*Correction (swisseph-rs/187):* this entry used to claim the apparent descending node diverged by
+up to ~3.5e-4° because deflection+aberration amplify an FP-ordering difference, so C's digits were
+"not reproducible". That was wrong. The divergence came from §12 (stale save area after the
+aberration-speed step), which hits the descending node because it is the first point after the
+ascending node's aberration step. Once §12 was ported, the residual went to 1e-13.
 
 **Cause:** The closed-form node-distance formula has an unguarded `1 / cos(θ)` singularity at
 θ → 90°. A distance clamp, or computing the node radius from the orbit's semi-latus rectum instead
 (`r = a(1−e²)/(1 + e·cos(ν_node))`), would be numerically stable; C does neither.
 
-**Our Rust code:** Ports the formula verbatim (`nodaps::mean_branch`), so it reproduces C's raw
-geometry bit-for-bit but inherits the same ill-conditioning in the apparent output. The
-`tests/golden/nodaps.rs` tolerances reflect this: `TRUEPOS` geometry is asserted tight (1e-9 / 1e-8),
-apparent ascending-node / perihelion / aphelion at 1e-6, and the apparent descending node relaxed
-to 1e-3° / 2e-2°/day. (swisseph-rs/85)
+**Our Rust code:** Ports the formula verbatim (`nodaps::mean_branch`). (swisseph-rs/85, 187)
 
-## 8. swe_nod_aps osculating branch: node-direction division amplifies backend FP noise (both nodes)
+## 8. swe_nod_aps osculating branch: J2000 samples are frame-biased twice
 
-**Location:** `swecl.c`, `swe_nod_aps()` osculating branch, tangent-line node construction (lines
-~5300–5309, "A.4.3" in `docs/c-ref-nodaps.md`).
+**Location:** `swecl.c` `swe_nod_aps()` osculating branch, lines ~5286-5295, together with
+`sweph.c` `swi_plan_for_osc_elem()` line 6049.
 
-**What:** The ascending-node *direction* is built from a linear extrapolation of the sampled
-position back to the ecliptic plane:
+**What:** Each osculating sample is `swe_calc(t, ipli, SEFLG_J2000|SEFLG_XYZ|SEFLG_TRUEPOS|...)`.
+That output has already gone through `swi_bias` (ICRS→J2000) in `app_pos_etc_*`
+(sweph.c:2999/4296/4476/4523). `swi_plan_for_osc_elem` then applies `swi_bias` **again**
+(sweph.c:6049). The frame bias (~23 mas) is therefore applied twice. `swi_plan_for_osc_elem` also
+receives `iflg0` (EPHMASK|NONUT plus SPEED|TRUEPOS), not the caller's flags, so `SEFLG_ICRS`
+never suppresses either bias.
 
-```c
-fac = xpos[i][2] / xpos[i][5];             /* z / dz — "time" to cross the ecliptic */
-xn[i][j] = (xpos[i][j] - fac * xpos[i][j+3]) * sgn;
-xs[i][j] = -xn[i][j];                       /* descending = antipode, same fac */
-```
+**Impact:** ~23 mas rotation of every sample. It is amplified by the tangent-line node
+construction (`fac = z/ż`): up to ~3e-4° on node longitudes.
 
-`fac = z / ż` amplifies whatever relative floating-point noise is present in `ż` (the sampled
-radial velocity) by `fac`'s own magnitude before it ever reaches the node/apsis geometry. Unlike
-bug §7 (mean branch), **both** the ascending and descending directions inherit this noise equally
-(they're literal antipodes of the same vector) — descending is empirically worse only because the
-downstream ellipse-distance rescale (`rn2/ro2`, A.4.4) tends to have a larger ratio there.
+**Our Rust code:** `nodaps::osculating_branch` applies `frame_bias` to the raw sample (standing
+in for `swe_calc`'s J2000 output) and then calls `plan_for_osc_elem`, both with an `iflg0`
+equivalent. Both biases are gated on denum >= 403, as in C.
 
-**Verified, not guessed:** feeding C's own dumped `xpos[1]` (the ecliptic-of-date sample at exactly
-`tjd_et`, read via temporary instrumentation of this function) directly into the Rust port's
-per-sample ellipse formula reproduces C's own `uu`/`cosnode`/`sinnode`/`sinincl` to ~12 significant
-digits — the formula itself is a faithful, bit-exact port. The measured divergence traces entirely
-to the raw position/velocity sample's ~1e-10..1e-11 relative backend noise (Moshier series
-evaluation order, or Swiss/JPL Chebyshev interpolation order), which the `fac` division then
-amplifies. Observed worst case in the golden battery: Jupiter's `SE_NODBIT_OSCU_BAR` descending
-node at ~1.2e-3° position / ~1.9e-2°/day speed.
-
-**Impact:** Same shape as §7 — the raw `SEFLG_TRUEPOS` sample-at-`tjd_et` position is unaffected
-(this is a construction *within* the already-sampled position, not a light-effect chain), but the
-node/apsis output as a whole (all four points, not just descending) carries more FP-ordering
-sensitivity than the mean branch's non-node points. Perihelion/aphelion are far less affected since
-they derive from `uu`/`ny`/`sema`/`ecce` directly, picking up node noise only secondhand through
-`uu`'s `cosnode`/`sinnode` term.
-
-**Cause:** Same class as §7 — a division (`z/ż` here, `1/cos(θ)` there) with no width/scale guard,
-applied to a already-tiny quantity subject to backend FP noise.
-
-**Our Rust code:** Ports the formula verbatim (`nodaps::osculating_branch`). Golden tolerances
-(`tests/golden/nodaps.rs::osc_tolerance`) are tiered by point: perihelion/aphelion at 5e-5°/1e-4°
-per day, ascending node at 1e-3°/1e-4° per day, descending node at 2e-3°/3e-2° per day. The "oscu"
-battery's pre-1900 epoch is additionally nudged off the sepl_18 `.se1` file boundary (see
-`osc_epochs` in `tests/c-gen/gen_nodaps.c`) — a separate, already-documented stateless-vs-stateful
-artifact (see `CLAUDE.md` `<stateless_tolerance>` §2), not this one. (swisseph-rs/86)
+*Correction (swisseph-rs/187):* this entry used to blame the osculating divergence on backend FP
+noise amplified by `fac = z/ż`, and claimed it had been "verified". That was wrong. The real
+causes were this double bias, the missing nutation-rate term in the "to mean equator"
+`swi_nutate` (Rust passed no `nutv`), and §12. With all three ported, OSCU
+positions match C to ~3e-11° on all three backends. Golden tolerances
+(`tests/golden/nodaps.rs::osc_tolerance`) are 1e-10° for positions, 5e-7°/day for speeds, and
+1e-5°/day for the descending-node speed. That last one covers one case: Jupiter 1950-Jan-1,
+where the node lies inside the solar disk (`meff` region). There, deflection *and* aberration
+together leave 6.6e-6°/day; with either one switched off the case matches exactly. Per
+`CLAUDE.md`, this deflection-speed residual is not chased further. (swisseph-rs/86, 187)
 
 ## 9. MOSEPH + asteroid output depends on process call history (stale SEI_SUNBARY)
 
@@ -422,3 +401,29 @@ different call granularity.
 sun_bary (sweplan batch-fetches both), JPL uses original-epoch sun_bary
 (swi_pleph only re-fetches earth). Both backends match C at standard golden
 tolerance (1e-9° position, 1e-7°/day speed). Found during swisseph-rs/96.
+
+## 12. swe_nod_aps: the "restore save area" call is a no-op for planets
+
+**Location:** `swecl.c` `swe_nod_aps()` output transform, aberration-speed step (lines
+~5511-5545).
+
+**What:** For the apparent speed, C calls `swe_calc(tjd_et - dt, ipli, iflg0)`, which overwrites
+the global save area (barycentric Earth `pedp->x`, barycentric Sun `psdp->x`). The C comment
+says the area is restored afterwards with `swe_calc(tjd_et, SE_SUN, iflg0)`. But for every
+`ipli != SE_MOON`, `iflg0` includes `SEFLG_HELCTR`, and the heliocentric Sun returns zeros at
+sweph.c:866 *before* touching the save area. Obliquity and nutation are refreshed, because
+`swi_check_ecliptic`/`swi_check_nutation` run earlier (sweph.c:672-676). `xsun`/`xear` are not.
+So every later point in the 4-point loop uses the Earth/Sun at the *previous* point's
+`tjd_et - dt`, both in "to barycenter" (`xp += xsun`) and inside `swi_deflect_light`.
+
+**Impact:** For planets, the descending node, perihelion and aphelion are computed with a Sun
+that is light-time stale (tens of seconds to minutes). This gives up to ~1e-4° when a point lies
+near the Sun, because of the deflection. The ascending node and the Moon are unaffected (the
+Moon's `iflg0` has no HELCTR, so its restore works). The same happens in the mean branch.
+
+**Our Rust code:** `nodaps::transform_nodaps_output` reproduces it deterministically. After a
+point's aberration-speed step it carries `frame_ret`'s Sun/Earth into the following points
+(`xsun`/`xear`), only for `ipli != Moon`. The deflection also ports C's light-time retardation
+of the Sun (`corrections::deflect_light_sun_retarded`), which `deflect_light` omits.
+(swisseph-rs/187)
+

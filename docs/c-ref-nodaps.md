@@ -356,7 +356,7 @@ for i in istart..=iend, t = tjd_et - dt (i=0), tjd_et (i=1 when istart==iend), t
     if ipli == SE_EARTH:
         swe_calc(t, SE_MOON, iflJ2000 & ~(SEFLG_BARYCTR|SEFLG_HELCTR), xposm, serr)
         xpos[i][j] += xposm[j] / (EARTH_MOON_MRAT + 1.0)   for j in 0..=5   // Earth -> EMB correction
-    swi_plan_for_osc_elem(iflg0, t, xpos[i])   // rotate J2000 -> ecliptic-of-date frame (see Part B)
+    swi_plan_for_osc_elem(iflg0, t, xpos[i])   // rotate J2000 -> ecliptic-of-date frame (see Part B). NB: xpos[i] from swe_calc(J2000) is ALREADY ICRS->J2000 biased; this biases it a 2nd time (swisseph-rs/187)
 ```
 The loop index arithmetic `t += dt` after each iteration means: i=0 → `tjd_et - dt`, i=1 →
 `tjd_et` (since `-dt+dt=tjd_et`), i=2 → `tjd_et + dt`. When `istart==iend==0` the `t = tjd_et`
@@ -506,7 +506,7 @@ for ij in 0..=3, xp = one of {xna, xnd, xpe, xap}:
     swi_coortrf2(xp+3, xp+3, -oe->seps, oe->ceps)
 
     if is_true_nodaps && !(iflag & SEFLG_NONUT):
-        swi_nutate(xp, iflag, TRUE)          // full nutation matrix, back=TRUE (removes nutation, mean->true... actually applies inverse direction)
+        swi_nutate(xp, iflag, TRUE)          // full nutation matrix, back=TRUE (removes nutation); with SPEED also adds the nutation-rate term from swed.nutv (swisseph-rs/187)
 
     // to J2000:
     swi_precess(xp, tjd_et, iflag, J_TO_J2000)
@@ -536,7 +536,7 @@ for ij in 0..=3, xp = one of {xna, xnd, xpe, xap}:
             swe_calc(tjd_et - dt, ipli, iflg0 | TOPOCTR?, x2, serr)   // side effect: repopulates swed.topd/global caches for t-dt
             xobs2 = (topocentric ? swed.topd.xobs : 0) or xsun or (xear + 0)   // same logic as A.5.1's xobs derivation, evaluated at t-dt
             xp[3..5] += xobs[3..5] - xobs2[3..5]
-            swe_calc(tjd_et, SE_SUN, iflg0 | TOPOCTR?, x2, serr)   // restore global save-area state clobbered by the t-dt call above
+            swe_calc(tjd_et, SE_SUN, iflg0 | TOPOCTR?, x2, serr)   // "restore" — a NO-OP for xsun/xear when iflg0 has HELCTR (every ipli != Moon); see the table row below (swisseph-rs/187)
 
     // precession back to date (unless J2000 requested):
     x2000 = xp   // save J2000-frame copy for sidereal use
@@ -889,7 +889,7 @@ computation (no caching across calls):
 | `ndp->teval` / `ndp->xflgs` cache-hit checks (D.0, and analogous in A via `swi_force_app_pos_etc`) | sweph.c:5206-5213 | Drop entirely — always recompute; no numerical difference, pure perf optimization in C |
 | `swed.pldat[SEI_MOON].teval = 0` forced-reset | sweph.c:5243 | N/A — Rust has no shared moon save-slot to invalidate; just call the moon backend fresh each time |
 | `swed.sidd` (sidereal mode/ayanamsa state) | scattered (SEFLG_SIDEREAL branches, A.5.2 and D.4) | Reuse whatever sidereal-mode plumbing already exists for planets (`AstroModels`/`swed.sidd`-equivalent in this Rust port) — this doc doesn't re-derive the sidereal math, see `c-ref-mean-elements.md` §8 for the shared 3-way branch pattern |
-| Save-area clobber/restore dance (A.5.2: `swe_calc(tjd_et - dt, ...)` then re-`swe_calc(tjd_et, SE_SUN, ...)` "to restore save area") | swecl.c:5514, 5545 | **Irrelevant in a stateless port** — this entire two-call dance exists purely to repair C's global save-area after a probing call clobbers it. A stateless `Ephemeris::calc` has no shared state to clobber, so just call it once at `tjd_et - dt` for the xobs2 values needed and move on; drop the "restore" call entirely. |
+| Save-area clobber/restore dance (A.5.2: `swe_calc(tjd_et - dt, ...)` then re-`swe_calc(tjd_et, SE_SUN, ...)` "to restore save area") | swecl.c:5514, 5545 | **NOT irrelevant (swisseph-rs/187).** For `ipli != SE_MOON`, `iflg0` has HELCTR, so the "restore" `swe_calc(tjd_et, SE_SUN, ..)` returns at sweph.c:866 (heliocentric Sun = zeros) without touching `xsun`/`xear`. Only obliquity/nutation are refreshed (sweph.c:672-676). Every later point therefore uses the Sun/Earth at the previous point's `tjd_et - dt`, both in "to barycenter" and in `swi_deflect_light`. The port carries those stale values forward (`transform_nodaps_output`). See docs/swisseph-c-potential-bugs.md §12. |
 | Cascading ephemeris-fallback `goto three_positions` / `goto sweph_moon` retries on `NOT_AVAILABLE`/`BEYOND_EPH_LIMITS` (D.1) | sweph.c:5251, 5358-5359 | Match this port's existing fallback-flag convention (`CalcResult.flags_used` per project's `<architecture>` conventions) rather than re-deriving C's retry-loop/goto structure — check how `main_planet`'s equivalent fallback is already handled elsewhere in this codebase (e.g. `src/moshier/`, `sweph_file.rs`) for the established pattern |
 | `SE_NODBIT_OSCU_BAR`'s `x[2] > 6` hardcoded AU threshold (A.4.1) | swecl.c:5256 | Just a literal constant, not global state — but flag it in code review since "6" isn't named/documented in C either; consider a named constant, e.g. `OSCU_BAR_DISTANCE_THRESHOLD_AU: f64 = 6.0` |
 

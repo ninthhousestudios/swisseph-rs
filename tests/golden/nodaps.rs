@@ -30,9 +30,11 @@ struct GoldenData {
 }
 
 /// Ephemeris cache keyed by backend, shared across the osculating batteries
-/// (which mix `SEFLG_MOSEPH`/`SEFLG_SWIEPH` cases in the same JSON file).
+/// (which mix `SEFLG_MOSEPH`/`SEFLG_SWIEPH`/`SEFLG_JPLEPH` cases in the same JSON file).
 fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFlags) -> &Ephemeris {
-    let source = if flags.contains(CalcFlags::SWIEPH) {
+    let source = if flags.contains(CalcFlags::JPLEPH) {
+        EphemerisSource::Jpl
+    } else if flags.contains(CalcFlags::SWIEPH) {
         EphemerisSource::Swiss
     } else {
         EphemerisSource::Moshier
@@ -45,59 +47,34 @@ fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFla
                 ephe_path: Some(crate::ephe_dir()),
                 ..Default::default()
             },
-            EphemerisSource::Jpl => unreachable!("nodaps golden data has no JPL cases"),
+            EphemerisSource::Jpl => EphemerisConfig {
+                ephemeris_source: EphemerisSource::Jpl,
+                ephe_path: Some(crate::ephe_dir()),
+                jpl_filename: Some("de441.eph".into()),
+                ..Default::default()
+            },
         };
         Ephemeris::new(config).expect("Ephemeris::new")
     })
 }
 
-/// Runs one `Ephemeris::nod_aps` case and records any component outside
-/// `eps_pos`/`eps_speed` into `failures`.
 /// Tolerance for one osculating-branch component `k` (0..2 = position, 3..5 =
 /// speed) of the given node/apsis `point`.
 ///
-/// **Root cause, verified (not guessed):** feeding C's own dumped `xpos[1]`
-/// (the ecliptic-of-date sample at exactly `tjd_et`) directly into this
-/// port's per-sample ellipse formula reproduces C's own `uu`/`cosnode`/
-/// `sinnode`/`sinincl` to ~12 significant digits — the formula is a faithful
-/// port. The remaining divergence comes entirely from the ~1e-10..1e-11
-/// relative backend noise in the raw position/velocity sample (Moshier series
-/// evaluation order, or Swiss/JPL file interpolation), amplified by the
-/// A.4.3 tangent-line construction's `fac = z / dz` division — near-singular
-/// whenever the sampled radial (z) speed is small relative to the position
-/// scale. Ascending AND descending directions share the same `xn`/`-xn`
-/// vector, so both inherit this noise (unlike the mean branch, where only
-/// the descending node has its own divide-by-near-zero formula); descending
-/// is empirically worse because `rn2/ro2`'s rescale ratio (A.4.4) tends to be
-/// larger there. Perihelion/aphelion are far less sensitive: they come from
-/// `uu`/`ny`/`sema`/`ecce` directly, only picking up node noise secondhand
-/// through `uu`'s `cosnode`/`sinnode` term. This is the same class of C-native
-/// ill-conditioning as the mean branch's descending-node singularity (see
-/// [`tolerance`]) — not a port defect.
+/// Positions match C to ~3e-11° on all three backends (swisseph-rs/187 fixed the
+/// double frame bias, the missing nutation-rate term and C's stale save area —
+/// docs/swisseph-c-potential-bugs.md §8, §12). Speeds are central differences of
+/// those positions (`dt` = 1e-4 d for the Moon), so a ~2e-11° position residual
+/// shows up as ~2.6e-7°/day on the Moon's perigee/apogee. The descending-node speed
+/// floor covers one case, Jupiter 1950-Jan-1 (SWIEPH; 2.4e-6 JPL), where the node
+/// is inside the solar disk: deflection and aberration together leave 6.6e-6°/day,
+/// and with either one off it matches exactly. Per CLAUDE.md, that deflection-speed
+/// residual is not chased further.
 fn osc_tolerance(point: &str, k: usize) -> f64 {
-    let is_speed = k >= 3;
-    match point {
-        "desc" => {
-            if is_speed {
-                3e-2
-            } else {
-                2e-3
-            }
-        }
-        "asc" => {
-            if is_speed {
-                1e-4
-            } else {
-                1e-3
-            }
-        }
-        _ => {
-            if is_speed {
-                1e-4
-            } else {
-                5e-5
-            }
-        } // peri / aphe
+    match (point, k >= 3) {
+        (_, false) => 1e-10,
+        ("desc", true) => 1e-5,
+        (_, true) => 5e-7,
     }
 }
 
@@ -152,66 +129,14 @@ fn load() -> GoldenData {
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
 }
 
-/// Tolerance for one component `k` (0..2 = position, 3..5 = speed) of the given
-/// node/apsis `point`, under the given `flag_name`.
+/// Tolerance for one mean-branch component `k` (0..2 = position, 3..5 = speed).
 ///
-/// **Geometry (`TRUEPOS*` combos) is asserted tight** — the raw mean node/apsis
-/// vectors are bit-for-bit identical to C for every body/point (positions 1e-9,
-/// speeds 1e-8), including the pathological descending node below.
-///
-/// **The apparent (light-deflection + aberration) combos relax the DESCENDING
-/// NODE** to 1e-3° position / 2e-2°/day speed. This is NOT a port defect — every
-/// stage was verified byte-identical to C in isolation (raw geometry, deflection
-/// alone, aberration alone, and C's `swi_aberr_light`/`swi_deflect_light` fed the
-/// Rust intermediates). The divergence appears ONLY when deflection AND aberration
-/// are combined, and only on the descending node, because C's node-distance
-/// formula (swecl.c:5230) divides by `cos((180-parg)·DEGTORAD)`, which is
-/// near-zero for the low-inclination planets (Jupiter: `cos(94°)≈0.067`, yielding
-/// a spurious node "distance" of 6.19 AU — larger than the 5.45 AU aphelion). That
-/// makes the point ill-conditioned: a ~5e-10 FP-ordering difference in the
-/// deflection speed branch amplifies through the aberration speed chain. C's own
-/// reference digits for that node are therefore FP-order-dependent. The other
-/// three points (ascending node, perihelion, aphelion) stay tight at 1e-6/1e-6.
-/// See docs/swisseph-c-potential-bugs.md § "swe_nod_aps mean descending-node
-/// distance singularity".
-fn tolerance(point: &str, k: usize, flag_name: &str) -> f64 {
-    let is_speed = k >= 3;
-    if flag_name.starts_with("TRUEPOS") {
-        // Pure geometry — no light effects — is bit-exact.
-        return if is_speed { 1e-8 } else { 1e-9 };
-    }
-    if point == "desc" {
-        // Ill-conditioned near-singular descending-node distance (see above).
-        return if is_speed { 2e-2 } else { 1e-3 };
-    }
-    // Apparent asc / peri / aphe carry only the sub-milliarcsecond
-    // deflection/aberration FP-conditioning noise (position and speed alike).
-    1e-6
-}
-
-/// Tolerance for the HELCTR/BARYCTR mean-branch cases: same as [`tolerance`]
-/// but with the peri/aphe longitude floor raised to 5e-6° for the
-/// heliocentric/barycentric observer branches.
-///
-/// **Root cause (order-of-magnitude verified):** C's `swi_deflect_light`
-/// (sweph.c:3771-3776) retards the barycentric Sun position by the light-time
-/// `dt` before building its `planethel` ("Q") vector; this port omits that
-/// 2nd-order refinement, matching the existing `calc_planet` convention
-/// elsewhere in this codebase (which never retards the Sun for deflection
-/// either, and stays within its own tolerance). The residual matches the
-/// expected order of `dt · xsun_speed` projected onto the node's ~0.4-5 AU
-/// distance (worst observed: 3.4e-6° for Mercury's heliocentric perihelion
-/// longitude) — noticeably below the mean branch's own descending-node
-/// ill-conditioning (see [`tolerance`]), and only surfaces on peri/aphe
-/// longitude because those points, unlike asc/desc, come directly from `uu`
-/// without the extra `fac=z/ż`-style division that would otherwise dominate.
-fn helctr_bary_tolerance(point: &str, k: usize, flag_name: &str) -> f64 {
-    let base = tolerance(point, k, flag_name);
-    if k < 3 && matches!(point, "peri" | "aphe") {
-        base.max(5e-6)
-    } else {
-        base
-    }
+/// Raw geometry and apparent output alike match C to ~2e-13° / ~4e-9°/day, for every
+/// point, including Jupiter's ill-conditioned descending node (docs/swisseph-c-potential-bugs.md §7).
+/// The apparent descending node used to need 1e-3°. That gap was C's no-op save-area
+/// restore (§12), not FP-ordering noise (swisseph-rs/187).
+fn tolerance(k: usize) -> f64 {
+    if k >= 3 { 1e-8 } else { 1e-9 }
 }
 
 /// Mean nodes & apsides via `Ephemeris::nod_aps` (`swe_nod_aps`, method
@@ -219,11 +144,8 @@ fn helctr_bary_tolerance(point: &str, k: usize, flag_name: &str) -> f64 {
 /// Mercury..Neptune, Earth} × 4 epochs (incl. pre-1900 1800-Jan-1) × 5 flag combos
 /// {SPEED, SPEED|EQUATORIAL, no_speed, SPEED|TRUEPOS, SPEED|EQUATORIAL|TRUEPOS}.
 ///
-/// Tolerances are per point/component/flag — see [`tolerance`]. In short: the raw
-/// geometry (`TRUEPOS`) is bit-exact; the apparent output is tight (1e-6) for the
-/// ascending node / perihelion / aphelion and relaxed for the ill-conditioned
-/// descending node. Sun/Earth nodes are exact zeros (no ecliptic node for Earth's
-/// orbit).
+/// Tolerances: see [`tolerance`] (1e-9 / 1e-8 for every point and flag combo).
+/// Sun/Earth nodes are exact zeros (no ecliptic node for Earth's orbit).
 #[test]
 fn golden_nodaps_mean() {
     let data = load();
@@ -267,7 +189,7 @@ fn golden_nodaps_mean() {
             ("aphe", &c.aphe, &aphelion),
         ] {
             for k in 0..6 {
-                let eps = tolerance(name, k, &c.flag_name);
+                let eps = tolerance(k);
                 let diff = (expected[k] - got[k]).abs();
                 if diff > eps {
                     failures.push(format!(
@@ -289,20 +211,22 @@ fn golden_nodaps_mean() {
 }
 
 /// Osculating nodes & apsides via `Ephemeris::nod_aps` (`swe_nod_aps`, method
-/// `SE_NODBIT_OSCU`): 72 cases — 9 bodies {Moon, Mercury..Neptune, Pluto} × 4
+/// `SE_NODBIT_OSCU`): 108 cases — 9 bodies {Moon, Mercury..Neptune, Pluto} × 4
 /// epochs (incl. a pre-1900 epoch nudged off the sepl_18 .se1 file boundary —
-/// see `osc_epochs` in `tests/c-gen/gen_nodaps.c`) × 2 backends {MOSEPH,
-/// SWIEPH}, all with `SEFLG_SPEED` (the 3-position central-difference speed is
-/// always exercised).
+/// see `osc_epochs` in `tests/c-gen/gen_nodaps.c`) × 3 backends {MOSEPH,
+/// SWIEPH, JPLEPH (de441)}, all with `SEFLG_SPEED` (the 3-position
+/// central-difference speed is always exercised).
 ///
-/// Tolerances are per point — see [`osc_tolerance`] for the verified root
-/// cause (a near-singular division in the node-direction construction, not a
-/// port defect).
+/// Tolerances: see [`osc_tolerance`].
 #[test]
 fn golden_nodaps_oscu() {
     let data = load();
     let cases = &data.oscu;
-    assert!(cases.len() >= 72, "expected 72+ cases, got {}", cases.len());
+    assert!(
+        cases.len() >= 108,
+        "expected 108+ cases, got {}",
+        cases.len()
+    );
 
     let mut ephemerides: HashMap<EphemerisSource, Ephemeris> = HashMap::new();
     let mut failures = Vec::new();
@@ -390,7 +314,7 @@ fn golden_nodaps_helctr_bary_mean() {
             ("aphe", &c.aphe, &aphelion),
         ] {
             for k in 0..6 {
-                let eps = helctr_bary_tolerance(name, k, &c.flag_name);
+                let eps = tolerance(k);
                 let diff = (expected[k] - got[k]).abs();
                 if diff > eps {
                     failures.push(format!(

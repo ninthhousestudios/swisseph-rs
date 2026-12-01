@@ -21,6 +21,7 @@
 
 use bitflags::bitflags;
 
+use crate::bias::frame_bias;
 use crate::calc::{app_pos_rest, extract_output, plan_for_osc_elem, precess_speed};
 use crate::constants::{
     AST_OFFSET, AUNIT, CLIGHT, DEGTORAD, EARTH_MOON_MRAT, GEOGCONST, HELGRAVCONST, IPL_TO_ELEM,
@@ -28,14 +29,14 @@ use crate::constants::{
     OSCU_BAR_DISTANCE_THRESHOLD_AU, PLMASS,
 };
 use crate::context::Ephemeris;
-use crate::corrections::{aberr_light, deflect_light};
+use crate::corrections::{aberr_light, deflect_light_sun_retarded};
 use crate::error::Error;
 use crate::flags::CalcFlags;
 use crate::math::{cotrans, polar_to_cartesian_with_speed, rotate_x_sincos};
 use crate::nutation::nutation;
 use crate::obliquity::obliquity;
 use crate::precession::precess;
-use crate::types::{AstroModels, Body, PrecessionDirection};
+use crate::types::{AstroModels, Body, FrameTransform, PrecessionDirection};
 
 bitflags! {
     /// Method selector for [`Ephemeris::nod_aps`](crate::Ephemeris::nod_aps),
@@ -448,23 +449,37 @@ fn osculating_branch(
     } else {
         (0usize, 0usize)
     };
-    // swi_plan_for_osc_elem's bias is gated on the call's ephemeris denum.
+    // Both biases below are gated on the call's ephemeris denum.
     let source = eph.effective_config(flags, eph.config()).ephemeris_source;
     let osc_models = eph.models_for_source(source, &eph.config().astro_models);
+    // C's `iflg0` (swecl.c:5131): what swi_plan_for_osc_elem actually sees —
+    // never ICRS/JPLHOR, always SPEED (xpos[5] feeds the node direction even
+    // without a speed request).
+    let iflg0 = (flags
+        & (CalcFlags::JPLEPH | CalcFlags::SWIEPH | CalcFlags::MOSEPH | CalcFlags::NONUT))
+        | CalcFlags::SPEED
+        | CalcFlags::TRUEPOS;
     let mut xpos = [[0.0f64; 6]; 3];
-    for (i, slot) in xpos.iter_mut().enumerate().take(iend + 1).skip(istart) {
-        let t = if istart == iend {
-            tjd_et
-        } else {
-            match i {
-                0 => tjd_et - dt,
-                2 => tjd_et + dt,
-                _ => tjd_et,
-            }
-        };
-        let mut raw = eph.nodaps_osc_body_j2000(t, ipli, ellipse_is_bary, flags)?;
-        plan_for_osc_elem(flags, t, &mut raw, &osc_models);
+    // C steps `t = tjd_et - dt; t += dt` (swecl.c:5283), so the middle sample
+    // is `(tjd_et - dt) + dt`, not `tjd_et`.
+    let mut t = tjd_et - dt;
+    for slot in xpos.iter_mut().take(iend + 1).skip(istart) {
+        let ts = if istart == iend { tjd_et } else { t };
+        let mut raw = eph.nodaps_osc_body_j2000(ts, ipli, ellipse_is_bary, flags)?;
+        // C's sample is `swe_calc(.., SEFLG_J2000 ..)`, whose output app_pos
+        // already ICRS->J2000-biased (sweph.c:2999/4296/4476/4523);
+        // swi_plan_for_osc_elem then biases it AGAIN (sweph.c:6049). The
+        // double bias is C's actual behaviour (swisseph-rs/187).
+        frame_bias(
+            &mut raw,
+            ts,
+            iflg0,
+            &osc_models,
+            FrameTransform::GcrsToJ2000,
+        );
+        plan_for_osc_elem(iflg0, ts, &mut raw, &osc_models);
         *slot = raw;
+        t += dt;
     }
 
     // A.4.3-A.4.4 — per-sample ellipse elements: perihelion/aphelion(-or-2nd-
@@ -633,18 +648,31 @@ pub(crate) fn transform_nodaps_output(
     // Observer frame at tjd_et (xsun / xear / topo), then A.5.1's xobs selection.
     let frame0 = eph.nodaps_observer(tjd_et, flags)?;
     let xobs = select_xobs(&frame0, flags, ipl, is_moseph);
-    // `swi_deflect_light` (sweph.c:3743) always reads the TRUE Earth/Sun
-    // globals for its geometry, independent of whatever `xobs` was
-    // reassigned to for HELCTR/BARYCTR output framing — only `swi_aberr_light`
-    // (and the position-shift step) use the reassigned `xobs`. `xear` is
+    // `swi_deflect_light` (sweph.c:3743) reads the save-area Earth/Sun, not
+    // whatever `xobs` was reassigned to for HELCTR/BARYCTR output framing —
+    // only `swi_aberr_light` (and the position-shift step) use `xobs`. `xear` is
     // already heliocentric for Moshier (`sun_bary` is zero there).
-    let mut earth_helio_true = frame0.xear;
-    for (v, s) in earth_helio_true.iter_mut().zip(frame0.sun_bary.iter()) {
-        *v -= s;
-    }
 
-    // Nutation of date, needed by is_true_nodaps steps and by the app_pos_rest tail.
+    // Nutation of date (+ C's `swed.nutv` at t - NUT_SPEED_INTV for the speed
+    // term), needed by is_true_nodaps steps and by the app_pos_rest tail.
     let nut_val = nutation(tjd_et, flags, models);
+    let nutv = if has_speed {
+        Some(nutation(tjd_et - NUT_SPEED_INTV, flags, models))
+    } else {
+        None
+    };
+
+    // C's `xsun` points at the barycentric-Sun save area. The aberration-speed
+    // step's `swe_calc(tjd_et - dt, ipli, iflg0)` overwrites it, and the
+    // "restore" `swe_calc(tjd_et, SE_SUN, iflg0)` is a no-op whenever `iflg0`
+    // carries HELCTR (every `ipli != Moon`): heliocentric Sun returns zeros
+    // before touching the save area (sweph.c:866; obliquity/nutation ARE
+    // refreshed, sweph.c:672-676). So points after the first add the Sun at the
+    // previous point's `tjd_et - dt` (swecl.c:5534-5545; swisseph-rs/187).
+    // `swi_deflect_light` reads the same save area (`pedp->x`, `psdp->x`), so
+    // the Earth used for deflection goes stale the same way.
+    let mut xsun = frame0.sun_bary;
+    let mut xear = frame0.xear;
 
     let mut out = [[0.0f64; 6]; 4];
 
@@ -672,7 +700,7 @@ pub(crate) fn transform_nodaps_output(
         xp[3..6].copy_from_slice(&v);
         if is_true_nodaps && !flags.contains(CalcFlags::NONUT) {
             // Remove the full nutation matrix (swi_nutate backward=true).
-            crate::calc::nutate(xp, &oe, &nut_val, None, has_speed, true);
+            crate::calc::nutate(xp, &oe, &nut_val, nutv.as_ref(), has_speed, true);
         }
 
         // --- to J2000 (always) ---
@@ -691,7 +719,7 @@ pub(crate) fn transform_nodaps_output(
                 *v += a;
             }
         } else if !is_moseph && !ellipse_is_bary {
-            for (v, a) in xp.iter_mut().zip(frame0.sun_bary.iter()) {
+            for (v, a) in xp.iter_mut().zip(xsun.iter()) {
                 *v += a;
             }
         }
@@ -710,17 +738,15 @@ pub(crate) fn transform_nodaps_output(
         let r = (xp[0] * xp[0] + xp[1] * xp[1] + xp[2] * xp[2]).sqrt();
         let dt = r * AUNIT / CLIGHT / 86400.0;
         if do_defl {
-            // The node's heliocentric position = geocentric node + heliocentric
-            // earth (mirrors calc_planet's planet_helio_retarded). Uses the
-            // TRUE Earth (`earth_helio_true`), not the HELCTR/BARYCTR-selected
-            // `xobs` (sweph.c:3743's `swi_deflect_light` ignores the caller's
-            // observer-frame choice and always reads the real Earth/Sun-bary
-            // globals).
-            let mut planet_helio = [0.0f64; 6];
+            // C's `swi_deflect_light` reads the save-area Earth/Sun (`xear`/
+            // `xsun`, possibly stale — see above), not the HELCTR/BARYCTR-selected
+            // `xobs`, and retards the Sun by `dt` (sweph.c:3743-3776).
+            let mut earth_helio = [0.0f64; 6];
             for i in 0..6 {
-                planet_helio[i] = xp[i] + earth_helio_true[i];
+                earth_helio[i] = xear[i] - xsun[i];
             }
-            deflect_light(xp, &earth_helio_true, &planet_helio, has_speed);
+            let sun_speed = [xsun[3], xsun[4], xsun[5]];
+            deflect_light_sun_retarded(xp, &earth_helio, &sun_speed, dt, has_speed);
         }
 
         // --- aberration ---
@@ -732,6 +758,10 @@ pub(crate) fn transform_nodaps_output(
                 let xobs_ret = select_xobs(&frame_ret, flags, ipl, is_moseph);
                 for i in 0..3 {
                     xp[i + 3] += xobs[i + 3] - xobs_ret[i + 3];
+                }
+                if ipli != Body::Moon {
+                    xsun = frame_ret.sun_bary;
+                    xear = frame_ret.xear;
                 }
             }
         }
@@ -761,11 +791,6 @@ pub(crate) fn transform_nodaps_output(
         };
 
         // --- app_pos_rest tail: nutation, equ save, ecliptic, polar, degrees ---
-        let nutv = if has_speed {
-            Some(nutation(tjd_et - NUT_SPEED_INTV, flags, models))
-        } else {
-            None
-        };
         let mut xreturn = app_pos_rest(xp, flags, &eps_tail, &nut_val, nutv.as_ref());
 
         // --- sidereal projection (ECL_T0 / SSY_PLANE rigorous, or ayanamsa) ---

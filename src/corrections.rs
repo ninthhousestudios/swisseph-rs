@@ -232,11 +232,50 @@ fn deflect_position(u_in: &[f64; 3], earth_pos: &[f64; 3], planet_pos: &[f64; 3]
 /// Apply relativistic gravitational deflection of light by the Sun to a geocentric position
 /// (and, if `has_speed`, speed) in place. `xx` is `[x, y, z, vx, vy, vz]` (AU, AU/day);
 /// `earth_helio`/`planet_helio` are Earth's/the target body's heliocentric state. Port of C
-/// `swi_deflect_light`.
+/// `swi_deflect_light`, without its light-time retardation of the Sun (see
+/// [`deflect_light_sun_retarded`]).
 pub fn deflect_light(
     xx: &mut [f64; 6],
     earth_helio: &[f64; 6],
     planet_helio: &[f64; 6],
+    has_speed: bool,
+) {
+    let q_offset = [earth_helio[0], earth_helio[1], earth_helio[2]];
+    deflect_light_inner(xx, earth_helio, planet_helio, &q_offset, has_speed);
+}
+
+/// [`deflect_light`] with C's full `swi_deflect_light` Q vector for Swiss/JPL:
+/// `planethel = xx + earthbary - (sunbary - dt * sunbary_speed)` (sweph.c:3771-3776),
+/// in both the position and the speed-perturbation evaluation. `sun_speed` is
+/// the barycentric Sun's velocity (zero for Moshier, where C skips the retard);
+/// `dt` the light-time of `xx`.
+pub(crate) fn deflect_light_sun_retarded(
+    xx: &mut [f64; 6],
+    earth_helio: &[f64; 6],
+    sun_speed: &[f64; 3],
+    dt: f64,
+    has_speed: bool,
+) {
+    let mut q_offset = [0.0; 3];
+    let mut planet_helio = [0.0; 6];
+    for (((q, p), (e, v)), x) in q_offset
+        .iter_mut()
+        .zip(planet_helio.iter_mut())
+        .zip(earth_helio.iter().zip(sun_speed))
+        .zip(xx.iter())
+    {
+        *q = e + dt * v;
+        *p = x + *q;
+    }
+    deflect_light_inner(xx, earth_helio, &planet_helio, &q_offset, has_speed);
+}
+
+/// `q_offset` is `planethel - planetgeo` for the speed-perturbed evaluation's Q.
+fn deflect_light_inner(
+    xx: &mut [f64; 6],
+    earth_helio: &[f64; 6],
+    planet_helio: &[f64; 6],
+    q_offset: &[f64; 3],
     has_speed: bool,
 ) {
     let u_in = [xx[0], xx[1], xx[2]];
@@ -253,7 +292,7 @@ pub fn deflect_light(
         for i in 0..3 {
             u_pert[i] = xx[i] - dtsp * xx[i + 3];
             e_pert[i] = earth_helio[i] - dtsp * earth_helio[i + 3];
-            q_pert[i] = u_pert[i] + earth_helio[i] - dtsp * earth_helio[i + 3];
+            q_pert[i] = u_pert[i] + q_offset[i] - dtsp * earth_helio[i + 3];
         }
         let out2 = deflect_position(&u_pert, &e_pert, &q_pert);
         for i in 0..3 {

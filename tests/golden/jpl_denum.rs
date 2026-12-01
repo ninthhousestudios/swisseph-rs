@@ -5,15 +5,12 @@
 //! the other gated paths: fixstar (FK5 path + step-10 bias with its BARYCTR
 //! exception), `swe_calc_pctr`, and osculating `swe_nod_aps`
 //! (`swi_plan_for_osc_elem`). Without the gate every value is off by ~23 mas.
-//!
-//! Skipped, pending an unrelated pre-existing gap that reproduces with de441
-//! too: JPL osculating nod_aps (swisseph-rs/187). The nod_aps denum gate is therefore unverified until 187.
 //! Generator: `tests/c-gen/gen_jpl_denum.c`.
 //!
 //! de200.eph is not shipped; copy it into `ephe/` (the test panics without it).
 
 use serde::Deserialize;
-use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
+use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, NodApsMethod};
 
 #[derive(Deserialize)]
 struct StarCase {
@@ -33,11 +30,19 @@ struct PctrCase {
 }
 
 #[derive(Deserialize)]
+struct NodApsCase {
+    body: i32,
+    jd: f64,
+    flags: u32,
+    /// asc, desc, peri, aphe.
+    outputs: [[f64; 6]; 4],
+}
+
+#[derive(Deserialize)]
 struct Data {
     fixstar: Vec<StarCase>,
     pctr: Vec<PctrCase>,
-    /// Consumed once swisseph-rs/187 lands: {body, jd, flags, retflag, outputs[4][6]}.
-    nodaps: Vec<serde::de::IgnoredAny>,
+    nodaps: Vec<NodApsCase>,
 }
 
 const POS_EPS: f64 = 1e-9;
@@ -46,6 +51,10 @@ const SPD_EPS: f64 = 1e-7;
 
 /// Planetocentric retarded-time class (tests/golden/pctr.rs, swisseph-rs/99).
 const PCTR_EPS: f64 = 3e-8;
+
+/// Osculating nod_aps class (tests/golden/nodaps.rs `osc_tolerance`).
+const NODAPS_POS_EPS: f64 = 1e-10;
+const NODAPS_SPD_EPS: f64 = 1e-5;
 
 fn check(
     label: &str,
@@ -113,13 +122,31 @@ fn jpl_denum_200_skips_frame_bias_like_c() {
             Err(e) => failures.push(format!("{label}: {e}")),
         }
     }
-    // data.nodaps: swisseph-rs/187.
-    assert!(!data.nodaps.is_empty());
+    for c in &data.nodaps {
+        let flags = CalcFlags::from_bits_truncate(c.flags);
+        let body = Body::try_from(c.body).unwrap();
+        let label = format!("nod_aps {body:?} jd={}", c.jd);
+        match eph.nod_aps(c.jd, body, flags, NodApsMethod::OSCU) {
+            Ok(r) => {
+                let got = [r.ascending, r.descending, r.perihelion, r.aphelion];
+                for (p, name) in ["asc", "desc", "peri", "aphe"].iter().enumerate() {
+                    check(
+                        &format!("{label} {name}"),
+                        &c.outputs[p],
+                        &got[p],
+                        (NODAPS_POS_EPS, NODAPS_SPD_EPS),
+                        &mut failures,
+                    );
+                }
+            }
+            Err(e) => failures.push(format!("{label}: {e}")),
+        }
+    }
     assert!(
         failures.is_empty(),
         "{} failures:\n{}",
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!((fixstars, data.pctr.len()), (27, 6));
+    assert_eq!((fixstars, data.pctr.len(), data.nodaps.len()), (27, 6, 9));
 }

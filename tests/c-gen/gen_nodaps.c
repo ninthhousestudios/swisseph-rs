@@ -18,10 +18,11 @@
  * "oscu" (SE_NODBIT_OSCU):
  *   Bodies: SE_MOON, SE_MERCURY, SE_VENUS, SE_MARS, SE_JUPITER, SE_SATURN,
  *           SE_URANUS, SE_NEPTUNE, SE_PLUTO (9 bodies).
- *   Flags:  MOSEPH|SPEED, SWIEPH|SPEED (2 — exercises both `nodaps_observer`/
- *           `nodaps_osc_body_j2000` backend arms).
+ *   Flags:  MOSEPH|SPEED, SWIEPH|SPEED, JPLEPH|SPEED (de441) (3 — exercises
+ *           all three `nodaps_observer`/`nodaps_osc_body_j2000` backend arms;
+ *           JPL added in swisseph-rs/187).
  *   Epochs: all 4 (same `epochs[]` as "mean").
- *   => 9 bodies * 4 epochs * 2 flags = 72 cases.
+ *   => 9 bodies * 4 epochs * 3 flags = 108 cases.
  *
  * "oscu_bar" (SE_NODBIT_OSCU_BAR): only meaningful for a backend with a real
  *   solar-system barycenter distinct from the Sun (SWIEPH) — Moshier has no
@@ -118,8 +119,9 @@ static const char *osc_body_names[] = {"Moon",    "Mercury", "Venus",  "Mars",  
 static struct flag_combo osc_flag_combos[] = {
     {SEFLG_MOSEPH | SEFLG_SPEED, "MOSEPH_SPEED"},
     {SEFLG_SWIEPH | SEFLG_SPEED, "SWIEPH_SPEED"},
+    {SEFLG_JPLEPH | SEFLG_SPEED, "JPLEPH_SPEED"},
 };
-#define NOSCFLAGS 2
+#define NOSCFLAGS 3
 
 /* "oscu_bar" battery — Jupiter/Saturn/Pluto (beyond the 6 AU threshold) and
  * Mercury (inside it), SWIEPH only (Moshier has no real barycenter). */
@@ -191,6 +193,7 @@ static void run_case(double jd, int body, const char *body_name, int flags,
 
 int main(void) {
     swe_set_ephe_path("../../ephe");
+    swe_set_jpl_file("de441.eph");
     printf("{\n\"mean\": [\n");
     for (int ib = 0; ib < NBODIES; ib++) {
         for (int ie = 0; ie < NEPOCHS; ie++) {
