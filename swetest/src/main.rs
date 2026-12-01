@@ -1,3 +1,4 @@
+mod amod;
 mod args;
 mod astpos;
 mod compute;
@@ -164,10 +165,19 @@ fn main() {
         Ok(eph) => {
             if parsed.astpos.is_some() {
                 astpos::run(&parsed, &eph);
-            } else if parsed.special_event.is_some() || parsed.orbital_elements {
+            } else if parsed.special_event.is_some() {
                 special::run(&parsed, &eph);
             } else {
-                compute::run(&parsed, &eph);
+                if parsed.orbital_elements {
+                    special::run(&parsed, &eph);
+                } else {
+                    compute::run(&parsed, &eph);
+                }
+                // C prints this at `end_main`, which the special-event and
+                // -astpos paths return before reaching.
+                if let Some(amod) = &parsed.amod {
+                    print!("{}", amod::report(amod, parsed.build_iflag()));
+                }
             }
         }
         Err(e) => {

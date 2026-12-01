@@ -197,7 +197,7 @@ pub struct SweTestArgs {
     pub backward: bool,
     pub direction: i32,
     pub tidal_acc: Option<f64>,
-    pub astro_models: Option<AstroModels>,
+    pub amod: Option<AmodArg>,
     pub show_file_limit: bool,
     pub chart_link: bool,
     pub use_fixstar2: bool,
@@ -304,7 +304,7 @@ impl Default for SweTestArgs {
             backward: false,
             direction: 1,
             tidal_acc: None,
-            astro_models: None,
+            amod: None,
             show_file_limit: false,
             chart_link: false,
             use_fixstar2: false,
@@ -331,33 +331,55 @@ fn parse_comma_f64s(s: &str, out: &mut [f64]) {
     }
 }
 
+/// Number of `-amod` model slots (C `NSE_MODELS`: D,P,P,N,B,J,J,S).
+pub const NSE_MODELS: usize = 8;
+
+/// The `-amod` argument as given: the raw text (echoed in C's end-of-output
+/// hint, and whose `+` asks for the full model listing) and the C model codes
+/// (`swed.astro_models[]` after `set_astro_models`: 0 = default, missing fields 0).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AmodArg {
+    pub text: String,
+    pub codes: [i32; NSE_MODELS],
+}
+
+impl AmodArg {
+    /// The models these codes select (unknown codes keep the default).
+    pub fn models(&self) -> AstroModels {
+        models_from_codes(&self.codes)
+    }
+}
+
 /// Parse the `-amod` model list (C `set_astro_models`: comma-separated model
 /// numbers, D,P,P,N,B,J,J,S). An empty string or empty field means "default"
 /// (C's `atoi("")` = 0). C's `swe_set_astro_models` also accepts SE-version
 /// presets (`SE2.06`); those are not supported here (swisseph-rs/173 wontfix),
 /// and any non-numeric field is rejected rather than silently becoming 0.
-/// A trailing `+` (C: "list all available models" in the header) is accepted
-/// and has no effect on the models themselves.
-fn parse_astro_models(s: &str) -> Result<AstroModels, String> {
+/// A trailing `+` (C: list all available models in the end-of-output report)
+/// has no effect on the models themselves. Fields past the eighth are ignored,
+/// as in C.
+fn parse_astro_models(s: &str) -> Result<AmodArg, String> {
+    let mut codes = [0_i32; NSE_MODELS];
+    let fields = s.strip_suffix('+').unwrap_or(s).split(',');
+    for (slot, p) in codes.iter_mut().zip(fields) {
+        let p = p.trim();
+        if !p.is_empty() {
+            *slot = p.parse::<i32>().map_err(|_| {
+                format!(
+                    "-amod{s}: SE version presets are not supported; \
+                     pass a numeric model list (e.g. -amod6,9,9,4,3,0,0,4)"
+                )
+            })?;
+        }
+    }
+    Ok(AmodArg {
+        text: s.to_string(),
+        codes,
+    })
+}
+
+fn models_from_codes(vals: &[i32; NSE_MODELS]) -> AstroModels {
     let mut m = AstroModels::default();
-    let vals = s
-        .strip_suffix('+')
-        .unwrap_or(s)
-        .split(',')
-        .map(|p| {
-            let p = p.trim();
-            if p.is_empty() {
-                Ok(0)
-            } else {
-                p.parse::<i32>().map_err(|_| {
-                    format!(
-                        "-amod{s}: SE version presets are not supported; \
-                         pass a numeric model list (e.g. -amod6,9,9,4,3,0,0,4)"
-                    )
-                })
-            }
-        })
-        .collect::<Result<Vec<i32>, String>>()?;
     if let Some(&v) = vals.first()
         && v > 0
     {
@@ -424,7 +446,7 @@ fn parse_astro_models(s: &str) -> Result<AstroModels, String> {
             _ => m.sidereal_time,
         };
     }
-    Ok(m)
+    m
 }
 
 fn prec_model(v: i32) -> Option<PrecessionModel> {
@@ -666,7 +688,7 @@ pub fn parse_args(args: &[String]) -> Result<SweTestArgs, String> {
             a.special_event = Some(SpecialEvent::MeridianTransit);
             a.have_geopos = true;
         } else if let Some(rest) = arg.strip_prefix("-amod") {
-            a.astro_models = Some(parse_astro_models(rest)?);
+            a.amod = Some(parse_astro_models(rest)?);
         } else if let Some(rest) = arg.strip_prefix("-tidacc") {
             a.tidal_acc = rest.parse::<f64>().ok();
         } else if let Some(rest) = arg.strip_prefix("-hev") {
@@ -1016,8 +1038,8 @@ impl SweTestArgs {
             config.tidal_acceleration = Some(tid_acc);
         }
 
-        if let Some(amod) = self.astro_models {
-            config.astro_models = amod;
+        if let Some(amod) = &self.amod {
+            config.astro_models = amod.models();
         }
 
         config
@@ -1065,7 +1087,7 @@ mod tests {
     #[test]
     fn amod_numeric_list_parses() {
         let a = parse_args(&argv(&["-amod5,9,9,4"])).unwrap();
-        let m = a.astro_models.expect("-amod sets astro_models");
+        let m = a.amod.expect("-amod sets amod").models();
         assert_eq!(m.delta_t, DeltaTModel::StephensonEtc2016);
         assert_eq!(m.prec_longterm, PrecessionModel::Vondrak2011);
         assert_eq!(m.prec_shortterm, PrecessionModel::Vondrak2011);
@@ -1076,9 +1098,9 @@ mod tests {
     fn amod_empty_string_and_empty_fields_mean_defaults() {
         // C: "" -> AMODELS_SE_2_1004 (all defaults); atoi("") = 0 per field.
         let a = parse_args(&argv(&["-amod"])).unwrap();
-        assert_eq!(a.astro_models, Some(AstroModels::default()));
+        assert_eq!(a.amod.map(|m| m.models()), Some(AstroModels::default()));
         let a = parse_args(&argv(&["-amod5,,"])).unwrap();
-        let m = a.astro_models.expect("-amod sets astro_models");
+        let m = a.amod.expect("-amod sets amod").models();
         assert_eq!(m.delta_t, DeltaTModel::StephensonEtc2016);
         assert_eq!(m.prec_longterm, AstroModels::default().prec_longterm);
     }
@@ -1095,10 +1117,10 @@ mod tests {
         // C's own hint suggests "-amod5,9,9,4+" and "-amod5,0,0,0,0,0,0,0,+".
         let a = parse_args(&argv(&["-amod5,9,9,4+"])).unwrap();
         let b = parse_args(&argv(&["-amod5,9,9,4"])).unwrap();
-        assert_eq!(a.astro_models, b.astro_models);
+        assert_eq!(a.amod.map(|m| m.codes), b.amod.map(|m| m.codes));
         let c = parse_args(&argv(&["-amod5,0,0,0,0,0,0,0,+"])).unwrap();
         assert_eq!(
-            c.astro_models.map(|m| m.delta_t),
+            c.amod.map(|m| m.models().delta_t),
             Some(DeltaTModel::StephensonEtc2016)
         );
     }

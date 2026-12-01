@@ -1,0 +1,52 @@
+JPL eph. 403; tidal acc. Moon used by SE: -25.9360
+Moshier semi-analytical approximation
+Delta T (long-term): Stephenson/Morrison 1984 (before 1600)
+Precession: Simon 1994
++ short-term model: IAU 2006 (Capitaine & alii)
+Nutation: IAU 1980 (Wahr)
+Frame bias: none
+Sid. time: none
+swetest parameters:      D P P N B J J S
+                    -amod1,5,8,1,1,0,2,9, -tidacc-25.936000
+DELTA T MODELS (D)
+  (0) (=6): Morrison/Stephenson/Hohenkerk/Zawilski 2020 (before 1962)
+  (1): Stephenson/Morrison 1984 (before 1600)
+  (2): Stephenson 1997 (before 1600)
+  (3): Stephenson/Morrison 2004 (before 1600)
+  (4): Espenak/Meeus 2006 (before 1633)
+  (5): Stephenson/Morrison/Hohenkerk 2016 (before 1955)
+PRECESSION MODELS (P P) (long-term/short-term)
+  (0) (=9): Vondrák 2011
+  (1): IAU 1976 (Lieske)
+  (2): Laskar 1986
+  (3): Williams 1994 / Epsilon Laskar 1986
+  (4): Williams 1994
+  (5): Simon 1994
+  (6): IAU 2000 (Lieske 1976, Mathews 2002)
+  (7): Bretagnon 2003
+  (8): IAU 2006 (Capitaine & alii)
+  (10): Owen 1990
+  (11): Newcomb 1895
+NUTATION MODELS (N)
+  (0) (=4): IAU 2000B (Mathews)
+  (1): IAU 1980 (Wahr)
+  (2): Herring 1986
+  (3): IAU 2000A (Mathews)
+  (5): Woolard 1953
+FRAME BIAS MODELS (B)
+  (0) (=3): IAU 2006
+  (1): none
+  (2): IAU 2000
+JPL HORIZONS MODELS (J) (with SEFLG_JPLEPH|SEFLG_JPLHOR).
+  IAU 1980 (Wahr) + daily corrections to dpsi/deps 1962-today.
+  (0 (=1): between 1799 and 1962, dpsi/deps of 20-jan-1962 are used.
+           For times beyond the dpsi/deps table, the last tabulated values are used.
+           Beyond 1799 and 2201, precession Owen 1990 is used..
+  Documentation in swephexp.h under 'methods of JPL Horizons'
+JPL HORIZONS APPROXIMATION (J) (with SEFLG_JPLEPH|SEFLG_JPLHORA)
+  Documentation in swephexp.h under 'methods of JPL Horizons'
+SIDEREAL TIME MODELS (S)
+  (0) (=4): IERS Convention 2010 + long-term extension by Astrodienst
+  (1): IAU 1976
+  (2): IAU 2006 (Capitaine 2003)
+  (3): IERS Convention 2010
