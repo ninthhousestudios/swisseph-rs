@@ -354,6 +354,64 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
     }
 
+    /// 2400-01-01 0h Gregorian: nominal start of the `sepl_24` block.
+    const JD_2400: f64 = 2_597_641.5;
+    /// Earth-Moon barycenter, present in every `sepl` file.
+    const EMB: i32 = 0;
+
+    fn open_sepl(names: &[&str]) -> Option<Vec<SwissEphFile>> {
+        names
+            .iter()
+            .map(|n| SwissEphFile::open(&ephe_dir().join(n)).ok())
+            .collect()
+    }
+
+    /// C's `goto reselect` (sweph.c:2459): the file chosen by `tsel` (the calc
+    /// date) does not contain `jd`, so the choice is repeated by `jd`. Real
+    /// files overlap their neighbours, which makes this unreachable with a full
+    /// install, so the coverage is doctored: `sepl_18` ends 5 days before its
+    /// nominal block end, and `sepl_24` starts a day before its own (real files
+    /// start exactly at the block start, so `jd` would fall in `sepl_24`'s first
+    /// day and the first-day rule would pick `sepl_18` again).
+    #[test]
+    fn find_file_for_jd_reselects_by_jd() {
+        let Some(mut files) = open_sepl(&["sepl_18.se1", "sepl_24.se1"]) else {
+            return;
+        };
+        let cut = JD_2400 - 5.0;
+        files[0].header.time_range.1 = cut;
+        for p in &mut files[0].planets {
+            p.tfend = cut;
+        }
+        let start = JD_2400 - 1.0;
+        files[1].header.time_range.0 = start;
+        for p in &mut files[1].planets {
+            p.tfstart = start;
+        }
+        let jd_calc = JD_2400 - 0.4; // names sepl_18
+        let jd = JD_2400 + 0.5; // within a day: tsel = jd_calc
+        let chosen =
+            find_file_for_jd(&files, EMB, jd, jd_calc).expect("reselect by jd finds sepl_24");
+        assert_eq!(chosen.nominal_block, Some(24));
+    }
+
+    /// C returns `NOT_AVAILABLE` when the file named for `tsel` is not
+    /// installed, even if an installed neighbour covers `jd` (sepl_18 runs ~10
+    /// days past 2400-01-01): no reselect, no covering-file fallback.
+    #[test]
+    fn find_file_for_jd_missing_named_file_is_none() {
+        let Some(files) = open_sepl(&["sepl_18.se1"]) else {
+            return;
+        };
+        let jd = JD_2400 + 2.0;
+        assert!(
+            file_covers(&files[0], EMB, jd),
+            "sepl_18 overlaps past 2400"
+        );
+        assert!(find_file_for_jd(&files, EMB, jd, jd).is_none());
+        assert!(crate::calc::find_file_or_nearest(&files, EMB, jd, jd).is_none());
+    }
+
     #[test]
     fn asteroid_eros_se1() {
         let path = ephe_dir().join("ast0/se00433s.se1");

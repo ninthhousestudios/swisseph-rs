@@ -1575,15 +1575,21 @@ pub(crate) struct SwephProvider<'a> {
 const BOUNDARY_SLOP: f64 = 0.3;
 
 /// Select the `.se1` file for `(body_id, jd)` within a calc for `jd_calc` (C
-/// 2.10.04 rule, [`find_file_for_jd`]). Falls back to the nearest covering file
-/// when that finds none but `jd` lies within `BOUNDARY_SLOP` of a file's
-/// per-body range.
+/// 2.10.04 rule, [`find_file_for_jd`]). Falls back to the nearest file whose
+/// per-body range ends within `BOUNDARY_SLOP` of `jd`, never to a file that
+/// covers `jd`.
 ///
-/// This restores the pre-refactor `find_file_for_jd(..).unwrap_or(primary_file)`
-/// behavior used for retarded light-time epochs: when `jd - dt` falls just past
-/// the absolute earliest ephemeris boundary, C extrapolates the cached segment
-/// rather than erroring. Genuine out-of-range epochs (more than a light-time off)
-/// still return `None`, preserving the `BeyondEphemerisLimits` contract.
+/// A covering file is excluded because `find_file_for_jd` returning `None` for
+/// a covered `jd` is C's `NOT_AVAILABLE`: the file named for the selection date
+/// is not installed (e.g. the ~10-day overlap past 2400-01-01 with only
+/// `sepl_18` installed), and C falls back to Moshier rather than reading the
+/// installed neighbour (swisseph-rs/181, `tests/golden/partial_install.rs`).
+///
+/// The out-of-range slop is the pre-refactor behaviour for retarded light-time
+/// epochs just past the outer coverage edge; C 2.10.04 `sweph()` does not
+/// extrapolate there, and no golden reaches this path (swisseph-rs/42).
+/// Epochs more than a light-time off still return `None`, preserving the
+/// `BeyondEphemerisLimits` contract.
 #[cfg(feature = "swisseph-files")]
 pub(crate) fn find_file_or_nearest(
     files: &[SwissEphFile],
@@ -1604,7 +1610,8 @@ pub(crate) fn find_file_or_nearest(
         } else if jd > pd.tfend {
             jd - pd.tfend
         } else {
-            0.0
+            // Covers jd, yet not selected: C NOT_AVAILABLE, no fallback.
+            continue;
         };
         if dist <= BOUNDARY_SLOP && best.is_none_or(|(_, d)| dist < d) {
             best = Some((f, dist));

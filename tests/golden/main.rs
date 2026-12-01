@@ -31,6 +31,7 @@ mod nodaps;
 mod nutation;
 mod obliquity_bias;
 mod orbit;
+mod partial_install;
 mod pctr;
 mod pctr_asteroid_smoke;
 mod pheno;
