@@ -147,8 +147,15 @@ src/
 │                          P/K/G Newton-iteration (Placidus/Koch/Gauquelin-36),
 │                          U/Y/L/Q closed-form misc (Krusinski cotrans chain, APC apc_sector,
 │                          Pullen SD/SR), I/i Sunshine (Treindl + Makransky, sunshine_init,
-│                          finite-diff cusp speeds, Porphyry fallback on Makransky ERR) —
-│                          B still stubbed Err);
+│                          Porphyry fallback on Makransky ERR), B Alcabitius);
+│                          CUSP SPEEDS are closed form for every system since C 2.10.04
+│                          (swisseph-rs/163, see c-ref-houses.md §4): plac_speed/plac_pole/
+│                          plac_pole_slope/asc_dash_pole (P/G), Koch ad3 chain, apc_sector_speed
+│                          (Y), pullen_sr_sectors/pullen_sr_slopes (Q), makransky_cusp_from_w/
+│                          makransky_slope_w (i), cotrans_with_speed chain (U), W/N zero;
+│                          houses_armc_ex returns C's retc<0 as `failed` (Gauquelin 13..36
+│                          cleared, sidereal ito clamped) and falls back to the 1-s central
+│                          difference only on a non-finite cusp/speed;
 │                          Asc1/Asc2/AscDash core trig, fix_asc_polar, mc_like (shared MC/equasc
 │                          projection), polar_shift_subset (shared C/H/J/R polar-circle 180° flip),
 │                          NewtonCusp/placidus_newton_cusp (shared P/G Newton-iteration skeleton),
@@ -156,7 +163,8 @@ src/
 │                          sidereal_houses_trad (traditional sidereal: houses_armc at tropical
 │                          armc/eps then subtract ayanamsa from cusps/ascmc except armc; W routed
 │                          through Equal + re-fixed to 30° multiples; N re-fixed to (i-1)*30
-│                          unconditionally) — ayanamsa is passed in, kept pure;
+│                          unconditionally; speeds minus ayanamsa_rate, W/N speeds zero) —
+│                          ayanamsa and its rate are passed in, kept pure;
 │                          sidereal_houses_ecl_t0/sidereal_houses_ssypl (geometric sidereal
 │                          projections onto the ecliptic-of-t0/solar-system-plane: build a vernal-
 │                          point-like moving vector, precess/nutate it to tjde's true equator,
@@ -166,7 +174,9 @@ src/
 │                          cusp/ascmc except armc) — t0/ayan_t0 passed in raw (unlike
 │                          ayanamsa::resolve_t0's callers, C's own sidereal_houses_ecl_t0/ssypl
 │                          never apply the t0_is_UT deltaT adjustment); shared helpers
-│                          rotate_to_true_equator, sidereal_houses_geom_core, apply_sidereal_shift;
+│                          rotate_to_true_equator, aux_frame, ecl_t0_frame/ssypl_frame,
+│                          sidereal_houses_geom, apply_sidereal_shift, sidereal_frame_speeds
+│                          (frame-motion speed terms, central difference over ±0.1 day);
 │                          house_pos (swe_house_pos port: planet ecl.[lon,lat] → continuous house
 │                          position 1.0..13.0, all 25 HouseSystem variants incl. Alcabitius which
 │                          calc_h doesn't implement yet — house_pos's Alcabitius branch is
@@ -880,16 +890,15 @@ tests/
 │   ├── jpl_pleph.rs   — golden tests for jpl_pleph (84 cases: 11 bodies × 7 epochs barycentric + 7 geocentric Moon, 1e-9 eps)
 │   └── houses.rs      — golden tests for houses_armc (angles_special: 30 cases system-independent special points;
 │                         equal_family: 150 cases, 5 systems A/D/N/V/W × 30 battery cases, bitwise-exact;
-│                         quad_arith: 150 cases, 5 systems O/S/X/M/F × 30 battery cases, eps 1e-9/1e-7;
+│                         quad_arith: 192 cases, 6 systems O/S/X/M/F/B, eps 1e-9 cusps, speeds exact;
 │                         great_circle: 150 cases, 5 systems R/C/T/H/J × 30 battery cases, eps 1e-9;
 │                         iterative: 84 cases, 2 systems P/K × 6 armc × 7 geolat (incl. ±78 polar) ×
-│                         1 eps, eps 1e-9 cusps/1e-7 speeds; gauquelin36: 42 cases, G × 6 armc × 7 geolat
-│                         × 1 eps, cusps[1..36], same eps; closed_form_misc: 120 cases, 4 systems
-│                         U/Y/L/Q × 30 battery cases, eps 1e-9 cusps/1e-7 speeds (U speeds eps 0 —
-│                         stale pre-switch values, asserted exactly per c-ref-houses.md §4.2e);
+│                         1 eps, eps 1e-9 cusps, speeds exact; gauquelin36: 42 cases, G × 6 armc × 7 geolat
+│                         × 1 eps, cusps[1..36], speeds 1e-12; closed_form_misc: 120 cases, 4 systems
+│                         U/Y/L/Q × 30 battery cases, eps 1e-9 cusps, speeds exact;
 │                         sunshine: 76 cases — 60: 2 systems I/i × 6 armc × 5 geolat (1 sundec per
 │                         case, rotated through {-23,-10,0,10,23}), eps 1e-9 cusps (1e-8 for
-│                         Makransky 'i')/1e-7 speeds (driver-level finite-diff); + 16: 2 systems ×
+│                         Makransky 'i'), speeds exact; + 16: 2 systems ×
 │                         2 armc × geolat {70,-70} × sundec {23,-23} (all four combinations satisfy
 │                         |tand(geolat)·tand(sundec)|≥1, triggering Makransky's circumpolar ERR →
 │                         Porphyry fallback; Treindl never short-circuits on it, included at the
@@ -920,7 +929,13 @@ tests/
 │                         circumpolar case (Moon at -64° latitude, 1600-Jan-1) asserts Err; + 6
 │                         star: Aldebaran × 2 ut_triples × imeth {0,1,2}, exercises the fixstar2
 │                         geometric branch + rise/set star path (swisseph-rs/97); star rise/set
-│                         eps 1e-5 for the known fixstar-TOPOCTR gap)
+│                         eps 1e-5 for the known fixstar-TOPOCTR gap); speed_edges (swisseph-rs/163):
+│                         325 cases, all 25 letters × 13 edge points (ecliptic-horizon tangency,
+│                         near-polar P/G incl. G failure, APC equator band, Sunshine exact landings
+│                         and 'I' NaN → interpolation fallback; C non-finite printed as null), 1e-12
+│                         relative; speed_edges_ut: 16 houses_ex2 cases (RADIANS speeds, trad
+│                         sidereal ayanamsa rate incl. W/N/G, ECL_T0 either side of t0 + NONUT,
+│                         SSY_PLANE), 1e-12 relative, Swiss ephemeris for the Sunshine Sun)
 ├── riseset.rs         — golden tests for rise_trans_true_hor + rise_trans (swisseph-rs/70,71;
 │                         full: 36 cases, 3 geopos (Zurich/Null Island/Tromso) × 2 bodies
 │                         (Sun/Moon) × 2 epochs × 3 rsmi (RISE/SET/MTRANSIT, all with FORCE_SLOW

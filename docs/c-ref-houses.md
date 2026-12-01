@@ -57,7 +57,7 @@ struct houses {
     double sundec;             // declination of Sun, only used by Sunshine houses ('I'/'i')
     AS_BOOL do_speed;          // compute ac/mc/armc/vertex/equasc/coasc1/coasc2/polasc speeds
     AS_BOOL do_hspeed;         // compute cusp_speed[1..12] (subset of do_speed)
-    AS_BOOL do_interpol;       // OUTPUT flag: this house system needs finite-diff cusp speeds
+    AS_BOOL do_interpol;       // 2.10.04: never set by CalcH; driver raises it on non-finite speeds (§4.3)
     char serr[AS_MAXCH];
 };
 ```
@@ -265,7 +265,7 @@ swe_houses_armc_ex2(armc, geolat, eps, hsys, cusp, ascmc, cusp_speed, ascmc_spee
   └─ CalcH(armc, geolat, eps, hsys, &h)             ← fills cusps, ac, mc, vertex, etc.
   └─ copy h.cusp[1..ito] → cusp[]; h.ac/mc/armc/vertex/equasc/coasc1/coasc2/polasc → ascmc[0..7]
   └─ ascmc[8] is unused (always 0); ascmc[9] = h.sundec if hsys=='I'
-  └─ if h.do_interpol: finite-difference cusp_speed via two extra CalcH(armc∓darmc,...) calls
+  └─ if any cusp/cusp_speed non-finite: finite-difference cusp_speed via two extra CalcH(armc∓darmc,...) calls (§4.3)
                         (see §4 Speed Mechanism)
   └─ return retc (OK or ERR, with serr set by CalcH on Placidus/Koch/Gauquelin polar failure)
 
@@ -325,92 +325,67 @@ swe_gauquelin_sector(t_ut, ipl, starname, iflag, imeth, geopos, atpress, attemp,
 
 ---
 
-## 4. THE SPEED MECHANISM
+## 4. THE SPEED MECHANISM (C 2.10.04)
 
-This is the most important structural fact for slicing the Rust port: **speed computation is not
-uniform.** There are three distinct mechanisms, and which one applies depends on the house system
-and even on which specific cusp.
+C 2.10.04 (Timothy van der Ham's rework, adopted upstream; ported in swisseph-rs/163) replaced
+the per-system mix of analytical / finite-difference / stale speeds with **closed-form
+derivatives for every system**. The authoritative source is the comment block at the top of
+`swehouse.c` 2.10.04 ("Units used by the cusp speed code" / "Where each house system's cusp
+speeds come from") and `git diff v2.10.3bfinal v2.10.04 -- swehouse.c` in `../swisseph`.
+Every speed is `d(cusp)/d(armc) · ARMCS`, obliquity (and Sunshine's sundec) held fixed.
 
 ### 4.1 Special-point speeds (`ascmc_speed[]`) — ALWAYS analytical, ALWAYS computed
 
-`ac_speed`, `mc_speed`, `armc_speed`, `vertex_speed`, `equasc_speed`, `coasc1_speed`,
-`coasc2_speed`, `polasc_speed` are computed unconditionally in `CalcH` (gated only by
-`hsp->do_speed`, never by house system) via `AscDash` calls with the exact same `(x, f)` argument
-pairs used for the corresponding position formula (§7). They are **never** subject to
-finite-difference fallback. `armc_speed` is simply the constant `ARMCS`.
+Unchanged: `AscDash` at the same `(x, f)` as each position; `armc_speed = ARMCS`.
 
-### 4.2 Cusp speeds (`cusp_speed[1..12]`) — per-system: analytical | finite-difference | neither
+### 4.2 Cusp speeds (`cusp_speed[]`) — per system
 
-**(a) Analytical via `AscDash`**, computed inline in the `switch` at the same `(x,f)` used for
-the position: `'C'` (Campanus), `'H'` (Horizon), `'J'` (Savard-A), `'K'` (Koch, closed-form, no
-iteration), `'R'` (Regiomontanus), `'T'` (Polich/Page), `'G'` (Gauquelin, **at the converged
-pole height `f` after Newton iteration** — speed is analytical-at-the-converged-point, not
-finite-differenced, despite the position itself being iteratively solved), and the default
-(`'P'` Placidus, same as Gauquelin — analytical at converged `f`).
-
-**(b) Analytical but NOT via `AscDash`** — `'O'` (Porphyry): cusp speeds are linear
-interpolations of the quadrant growth rate, not derivatives of `Asc1`:
-```c
-q1_speed = ac_speed - mc_speed;                       // rate of growth of quadrant 1
-cusp_speed[2]  = ac_speed - q1_speed / 3;
-cusp_speed[3]  = ac_speed - q1_speed / 3 * 2;
-cusp_speed[11] = ac_speed + q1_speed / 3;
-cusp_speed[12] = ac_speed + q1_speed / 3 * 2;
-```
-(swehouse.c:1326–1333)
-
-**(c) Equal/Vehlow/EqualMC families** — `'A'`/`'E'`/`'V'`: all 12 `cusp_speed[i] = ac_speed`.
-`'D'` (Equal-MC): all 12 `cusp_speed[i] = mc_speed`. These are exact (the houses are rigid
-30°-spaced rotations of a single moving point, so every cusp has the same angular speed).
-
-**(d) Finite-difference (central difference at the `swe_houses_armc_ex2` driver level)** — the
-house system sets `hsp->do_interpol = hsp->do_hspeed;` inside its `switch` case (NOT inside
-`CalcH`'s shared code) for: `'B'` (Alcabitius), `'I'`/`'i'` (Sunshine, both), `'L'` (Pullen SD),
-`'Q'` (Pullen SR), `'S'` (Sripati), `'X'` (Meridian), `'M'` (Morinus), `'F'` (Carter), `'Y'`
-(APC). For these,
-`CalcH` itself does NOT compute `cusp_speed` (leaves it zeroed); instead `swe_houses_armc_ex2`
-(swehouse.c:697–723), after seeing `h.do_interpol == TRUE`, makes **two additional full `CalcH`
-calls**:
-```c
-double dt = 1.0 / 86400;          // 1 second, in days
-double darmc = dt * ARMCS;        // the armc delta corresponding to that 1 second
-hm1 = CalcH(armc - darmc, geolat, eps, hsys, &hm1);   // do_speed=FALSE, do_hspeed=FALSE for these calls
-hp1 = CalcH(armc + darmc, geolat, eps, hsys, &hp1);
-if (both succeed) {
-  // 90°-wrap guard: if the Asc jumped >90° between hp1/hm1 and the center, the interval
-  // straddles a degenerate boundary (e.g. polar Asc flip). Fall back to one-sided difference
-  // and halve dt.
-  if (|difdeg2n(hp1.ac, h.ac)| > 90) { hp1 = h; dt /= 2; }
-  else if (|difdeg2n(hm1.ac, h.ac)| > 90) { hm1 = h; dt /= 2; }
-  for (i = 1; i <= 12; i++)
-    cusp_speed[i] = difdeg2n(hp1.cusp[i], hm1.cusp[i]) / 2 / dt;
-}
-```
-This is a genuine 3-point (or, with the wrap guard, 2-point one-sided) central-difference
-derivative of `CalcH`'s own cusp output w.r.t. armc, evaluated **only on `cusp[1..12]`** — never
-on `ascmc[]`. Note: this block runs only `if (h.do_interpol)`, and `do_interpol` itself is only
-ever set to `TRUE` when `do_hspeed` was already `TRUE` (it's assigned `= hsp->do_hspeed`), so it
-is a no-op pass-through when speeds weren't requested at all.
-
-**(e) NEITHER analytical NOR finite-difference — left at zero (or stale pre-switch value)** —
-this is a genuine quirk of the C source that golden tests must replicate bit-exactly:
-- `'N'` (Equal/1=Aries) and `'W'` (Whole Sign): neither sets `cusp_speed` nor `do_interpol`,
-  even though `cusp[1]` (and for `'N'`, every cusp) is reassigned to a value unrelated to `ac`.
-  Result: `cusp_speed[1]=ac_speed` (stale — semantically wrong, since whole-sign cusps are a step
-  function of `ac`, not `ac` itself), `cusp_speed[10]=mc_speed`, mirrored to `[4]` and `[7]`;
-  **all other `cusp_speed[i] = 0`**. Replicate exactly — do not "fix" this in the Rust port.
-
-### 4.3 Summary table
-
-| System | Cusp-speed mechanism |
+| System | Mechanism (Rust helper) |
 |---|---|
-| P (default), G | Analytical `AscDash` at converged pole height |
-| C, H, J, K, R, T | Analytical `AscDash`, closed-form pole height |
-| O | Analytical, linear quadrant-rate interpolation |
-| A, E, V | All cusps = `ac_speed` |
-| D | All cusps = `mc_speed` |
-| I, i, L, Q, S, X, M, F, Y | Finite difference (driver-level, 1-second armc step) |
-| B, N, W | `cusp_speed[1]`/`[10]`/(mirrored `[4]`/`[7]`) = stale ac/mc speed; rest = 0 |
+| A E D V | every cusp moves with the Ascendant (A/E/V) or MC (D) |
+| C R T H J | `AscDash`, closed-form pole height (unchanged) |
+| P G | `plac_speed`: `AscDash / (1 − AscDashPole · plac_pole_slope)` (implicit function theorem, pole height follows the cusp), after refining the fixed point to 1e-9° (≤ 20 steps). The `tant ≈ 0` equinox branch uses `AscDash(rectasc, atand(fac·tanfi))`, no longer `ARMCS`. `fac` is C's literal `1.0/3`, `2.0/3`, `ih2/9.0` — not `1/divisor` |
+| K | `AscDash · (1 ∓ n·kk)`, `kk = d(ad3)/dt / ARMCS`, `ad3` differentiated through the MC |
+| O | quadrant-rate split; **11/12 now grow from `mc_speed`** (2.10.03 used `ac_speed`) |
+| L S | chain rule from `ac_speed`/`mc_speed` through `acmc` (L keeps Pullen's ≤ 30° branch) |
+| Q | `pullen_sr_slopes`: implicit derivative of the sector-width quartic; `q < 1e-4` drops the width term |
+| X M | `ARMCS · (cos²λ + cos²ε·sin²λ)/cos ε` (X) / `ARMCS · (cos²ε·cos²λ + sin²λ)/cos ε` (M), all 12 cusps |
+| F | `ac_speed · w(cusp)/w(ac)`, `w(L) = cos²L + cos²ε·sin²L`, cusps 2 3 10 11 12 |
+| B | `AscDash · (1 + n·k)`, `k = d(sda)/dt / (3·ARMCS)`; dropped when `r` was clamped |
+| U | velocity carried through the two rotations by `swe_cotrans_sp` (`math::cotrans_with_speed`) |
+| Y | `apc_sector_speed` (closed form); 1/7 = `ac_speed`, 4/10 = `mc_speed`; no mirroring |
+| I | Treindl: `AscDash(a, pole)` (pole independent of armc) |
+| i | Makransky: `makransky_slope_w · ARMCS` |
+| W N | **zero** (sign-boundary cusps stand still between ingresses) |
+
+The post-switch opposite-cusp mirror copies speeds whenever positions are mirrored (G, Y, I/i
+excluded) — `do_interpol` is never set inside `CalcH` any more.
+
+### 4.3 Driver fallback — non-finite only
+
+`swe_houses_armc_ex2` raises `do_interpol` only if an analytic `cusp_speed[i]` **or** `cusp[i]`
+(i ≤ ito) is non-finite (`!(v > -1e300 && v < 1e300)`), then runs the old 1-second central
+difference over **`ito`** cusps (was 12), requiring both side `CalcH` calls to return OK (a
+Porphyry fallback there is ERR). Reachable: Sunshine `'I'` leaves NaN cusps at e.g. lat −70,
+sundec −20 — NaN positions give NaN speeds, the finite ones are re-differenced.
+
+### 4.4 Failure, sidereal and unit changes
+
+- **CalcH ERR (Porphyry fallback; K/P/G polar or non-converged, I/i)**: cusps and speeds 13..36
+  are cleared before `ito` is clamped to 12. Rust: `CalcH.failed`, `houses_armc_ex`.
+- **Invalid Sunshine sundec**: C zeroes all four arrays; Rust returns `Err` (unchanged API).
+- **`sidereal_houses_trad`**: speeds minus the ayanamsa rate `difdeg2n(ay(t+0.1), ay(t−0.1))/0.2`
+  (0 if either fails) on every cusp and ascmc point except armc; W/N cusp speeds zero.
+- **ECL_T0 / SSY_PLANE**: `sidereal_frame_speeds` — `speed·(1 − d(dvpx)/dt / ARMCS) − d(dvpxe)/dt`,
+  rates by central difference over 0.2 day with that date's own obliquity/nutation (NONUT
+  honoured); ECL_T0 goes one-sided within 0.1 day of t0. armc takes only the factor; N cusps stay 0.
+- **`SEFLG_RADIANS`**: speeds are scaled by `DEGTORAD` like the positions.
+
+### 4.5 Position changes that came with the rework
+
+- `apc_sector` uses `sin(kv)` instead of `tan(dasc)·tan(ph)` — differs only within 1e-10° of the equator.
+- Makransky (`makransky_cusp_from_w`): southern `w == 90/270` side fix, `w == 180` takes `>= 180`,
+  result normalised to `[0, 360)`.
 
 ---
 
@@ -495,7 +470,7 @@ if hsy=='I': retc = sunshine_solution_treindl(th, fi, ekl, hsp)
 else:        retc = sunshine_solution_makransky(th, fi, ekl, hsp)
 if retc==ERR (Makransky only — Treindl never returns ERR from this call site):
   serr = "within polar circle, switched to Porphyry"; hsy='O'; goto porphyry
-do_interpol = do_hspeed       // → finite-difference cusp speeds (§4.2d)
+// cusp speeds: §4.2 (Treindl AscDash / Makransky slope, C 2.10.04)
 ```
 See §"Sunshine Houses" below for the two solution algorithms in full.
 
@@ -541,7 +516,7 @@ else: cusp[11]=degnorm(mc+30+d); cusp[12]=degnorm(mc+60+3*d)
 d = (q1 - 90) / 4.0
 if q1 <= 30: cusp[2]=cusp[3] = degnorm(ac + q1/2)            // degenerate: zero-width house 2
 else: cusp[2]=degnorm(ac+30+d); cusp[3]=degnorm(ac+60+3*d)
-do_interpol = do_hspeed
+// cusp speeds: closed form since C 2.10.04 — see §4.2
 ```
 
 ### N — Equal, begin at 0° Aries (whole-sign zodiac) (swehouse.c:1301–1309)
@@ -549,7 +524,7 @@ do_interpol = do_hspeed
 acmc = difdeg2n(ac,mc); if <0: ac = degnorm(ac+180)   // ac flipped but NOT used for cusps
 for i=1..12: cusp[i] = (i-1) * 30.0                     // fixed: 0,30,60,...,330 — ignores ac/mc entirely
 ```
-No `cusp_speed` handling — see §4.2(e).
+Cusp speeds are zero since C 2.10.04 — see §4.2.
 
 ### O — Porphyry (swehouse.c:1310–1335, label `porphyry:`)
 Trisects each quadrant equally (the universal polar-circle fallback target for P/K/G/I).
@@ -560,7 +535,7 @@ cusp[2] = degnorm(ac + (180-acmc)/3)
 cusp[3] = degnorm(ac + (180-acmc)/3*2)
 cusp[11]= degnorm(mc + acmc/3)
 cusp[12]= degnorm(mc + acmc/3*2)
-// cusp_speed: see §4.2(b) — linear quadrant-rate interpolation, NOT AscDash
+// cusp_speed: see §4.2 — quadrant-rate split; 11/12 from mc_speed since C 2.10.04
 ```
 
 ### Q — Pullen SR "sinusoidal ratio" (swehouse.c:1336–1380)
@@ -585,7 +560,7 @@ if acmc > 90:
 else:
   cusp[11]=degnorm(mc+xr); cusp[12]=degnorm(cusp[11]+x)
   cusp[2] =degnorm(ac+xr3);cusp[3] =degnorm(cusp[2]+xr4)
-do_interpol = do_hspeed
+// cusp speeds: closed form since C 2.10.04 — see §4.2
 ```
 Note the `acmc > 90` branch swaps which of `{xr,x}` vs `{xr3,xr4}` apply to the MC-side vs
 AC-side houses — replicate exactly, including the multiplication-grouping order (`xr3 = xr*r*r`,
@@ -612,7 +587,7 @@ cusp[3] = degnorm(ac + s1*1.5)
 cusp[10]= degnorm(mc - s1*0.5)
 cusp[11]= degnorm(mc + s4*0.5)
 cusp[12]= degnorm(mc + s4*1.5)
-do_interpol = do_hspeed
+// cusp speeds: closed form since C 2.10.04 — see §4.2
 ```
 Note `cusp[1]` and `cusp[10]` are reassigned here (offset from `ac`/`mc` by half a sector), unlike
 most systems where `cusp[1]=ac, cusp[10]=mc` exactly.
@@ -645,7 +620,7 @@ acmc = difdeg2n(ac,mc); if <0: ac=degnorm(ac+180); cusp[1]=ac
 cusp[1] = ac - fmod(ac, 30)            // snap down to the sign boundary at/below ac
 for i=2..12: cusp[i] = degnorm(cusp[1] + (i-1)*30)
 ```
-No `cusp_speed` handling — see §4.2(e). Note `fmod(ac, 30)` (not `swe_degnorm`-wrapped) — `ac`
+Cusp speeds are zero since C 2.10.04 — see §4.2. Note `fmod(ac, 30)` (not `swe_degnorm`-wrapped) — `ac`
 is already in `[0,360)` from `Asc1`, so `fmod` here is just "distance past the last 30° boundary".
 
 ### X — Meridian / axial rotation (swehouse.c:1485–1516)
@@ -660,7 +635,7 @@ for i=1..12:
   else: cusp[j] = (|a-90|<=VERY_SMALL) ? 90 : 270
   cusp[j] = degnorm(cusp[j])
 acmc = difdeg2n(ac,mc); if <0: ac = degnorm(ac+180)
-do_interpol = do_hspeed
+// cusp speeds: closed form since C 2.10.04 — see §4.2
 ```
 This is literally `swi_armc_to_mc(a, eps)` applied 12 times at `a = th+30, th+60, ..., th+360`,
 with results placed into a rotated index `j` (cusp 11 gets the first iteration, cusp 12 the
@@ -677,7 +652,7 @@ for i=1..12:
   x = [a, 0]; swe_cotrans(x, x, ekl)         // equatorial (RA=a, Dec=0) → ecliptic
   cusp[j] = x[0]
 acmc = difdeg2n(ac,mc); if <0: ac = degnorm(ac+180)
-do_interpol = do_hspeed
+// cusp speeds: closed form since C 2.10.04 — see §4.2
 ```
 The `swe_cotrans` call here uses `+ekl` (vs. `-ekl` used elsewhere for ecliptic→equatorial) —
 confirm sign convention against the existing `swe_cotrans`/`cotrans` Rust port (`src/math.rs`).
@@ -696,7 +671,7 @@ for i=2..12:
     else: cusp[i] = (|ra-90|<=VERY_SMALL) ? 90 : 270
     cusp[i] = degnorm(cusp[i])
   // i in {4..9}: left unset here, filled by post-switch mirror
-do_interpol = do_hspeed
+// cusp speeds: closed form since C 2.10.04 — see §4.2
 ```
 Note: only `i ∈ {2,3,10,11,12}` are computed in the loop (the `if i<=3||i>=10` guard); `cusp[10]`
 was already `mc` from before the switch and is not recomputed. `cusp[1]` is `ac` (already set).
@@ -715,7 +690,7 @@ cusp[11] = Asc1(degnorm(th + sd3),       0, sine, cose)
 cusp[12] = Asc1(degnorm(th + 2*sd3),     0, sine, cose)
 cusp[2]  = Asc1(degnorm(th + 180 - 2*sn3), 0, sine, cose)
 cusp[3]  = Asc1(degnorm(th + 180 - sn3),   0, sine, cose)
-do_interpol = do_hspeed (swehouse.c:1621) — cusp speeds via driver finite-difference
+// cusp speeds: closed form since C 2.10.04 — see §4.2
 ```
 Pole height is always **0** here — the RA offsets are projected onto the ecliptic along the
 declination circle, not a latitude-dependent great circle.
@@ -795,10 +770,8 @@ for i = 0..5:                           // 6 iterations cover cusps 1,2,3,4,5,6 
 No iteration/Newton loop (despite the multi-step rotation chain, it is fully closed-form); no
 explicit polar-circle guard in `CalcH` itself (the C comment notes only the exact poles ±90° and
 points exactly on the arctic circle where horizon=ecliptic are singular, and that these are
-naturally excluded as limits). No `cusp_speed` analytic formula — `'U'` is not listed among the
-`do_interpol` systems either, so (like B/N/W) its `cusp_speed[2,3,5,6,8,9,11,12]` end up `0` and
-`[1,4,7,10]` carry the stale pre-switch `ac_speed`/`mc_speed`. Double-check this empirically
-against golden swetest output before committing the Rust port to this assumption.
+naturally excluded as limits). Cusp speeds: closed form through `swe_cotrans_sp` since C
+2.10.04 — see §4.2.
 
 ### Y — APC houses (swehouse.c:1806–1829, helper `apc_sector` at swehouse.c:782–825)
 ```
@@ -807,7 +780,7 @@ cusp[10] = mc                            // overwrites apc_sector's house-10 val
                                           // (comment: "MC provided by apc_sector() near lat 90 is not accurate")
 cusp[4] = degnorm(mc + 180)
 // polar shift on ALL i=1..12 (not a subset) when |fi| >= 90-ekl and difdeg2n(ac,mc)<0
-do_interpol = do_hspeed
+// cusp speeds: closed form since C 2.10.04 — see §4.2
 ```
 `apc_sector(n, ph, e, az)` (radians in, degrees out) — `ph`=lat, `e`=obliquity, `az`=armc:
 ```c
@@ -1255,11 +1228,9 @@ global/thread-local mutable state. Instead:
   so this only matters if a future caller relies on `swi_armc_to_mc`'s raw, possibly-unnormalized
   return value.
 
-### 2. `cusp_speed` for B / N / U / W — not analytically meaningful, replicate exactly
-See §4.2(e). These systems leave most `cusp_speed[]` entries at `0` (the pre-switch default) or
-carrying a stale `ac_speed`/`mc_speed` value unrelated to the actual (reassigned) cusp position.
-Do not attempt to derive "correct" speeds for these — golden tests compare against the literal C
-output, which is internally inconsistent for these four systems by construction.
+### 2. `cusp_speed` for B / N / U / W — resolved in C 2.10.04
+2.10.03 left stale or zero speeds on these systems. 2.10.04 gives B and U closed-form speeds
+and W/N zero speeds (§4.2); the port follows 2.10.04 (swisseph-rs/163).
 
 ### 3. `apc_sector` works in radians; everything else works in degrees
 `apc_sector(n, ph, e, az)` is called with `fi*DEGTORAD, ekl*DEGTORAD, th*DEGTORAD` and uses plain
