@@ -246,19 +246,7 @@ pub fn compute_pipeline(
 
     let planet_helio = match body {
         Body::Sun => [0.0; 6],
-        Body::Moon => {
-            let moon = moon_equatorial_j2000(jd, &eps_date, models);
-            let moon_plus = moon_equatorial_j2000(jd + MOON_SPEED_INTV, &eps_date, models);
-            let moon_minus = moon_equatorial_j2000(jd - MOON_SPEED_INTV, &eps_date, models);
-            let mut result = [0.0; 6];
-            for i in 0..3 {
-                result[i] = moon[i];
-                let b = (moon_plus[i] - moon_minus[i]) / 2.0;
-                let a = (moon_plus[i] + moon_minus[i]) / 2.0 - moon[i];
-                result[i + 3] = (2.0 * a + b) / MOON_SPEED_INTV;
-            }
-            result
-        }
+        Body::Moon => compute_moon(jd, &eps_date, models),
         _ => {
             let table = planet_table(body)?;
             let pos = helio_to_equatorial_j2000(jd, table, eps_j2000);
