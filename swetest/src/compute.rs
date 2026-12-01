@@ -2,7 +2,7 @@ use swisseph::flags::CalcFlags;
 use swisseph::types::{Body, CalendarType};
 use swisseph::{Ephemeris, EphemerisConfig};
 
-use crate::args::{BodySpec, DiffMode, StepUnit, SweTestArgs, TimeMode};
+use crate::args::{BodySpec, DiffMode, EphemerisChoice, StepUnit, SweTestArgs, TimeMode};
 use crate::format::{self, FormatContext, FormatNeeds};
 
 const VERSION: &str = "0.1.0";
@@ -1028,6 +1028,14 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
 
     // C's loop variables: `t` accumulates `tstep` (swetest.c:1516) and `jut` holds
     // the previous step's revjul hour, which the year/month steps reuse.
+    // C's serr_warn (swetest.c:1786): the first non-fatal swe_calc warning, printed
+    // after the step loop. The only one reachable here is plaus_iflag's JPLHOR
+    // notice (sweph.c:6394): JPLHOR[_APPROX] requested without -ejpl, not stripped
+    // first by -sid. The library reports this only via the dropped flag bits.
+    let jplhor_ignored =
+        (args.jplhor || args.jplhora) && args.ephemeris != EphemerisChoice::Jpl && !args.sidereal;
+    let mut serr_warn: Option<&str> = None;
+
     let mut t = start.tjd_in;
     let mut jut = start.hour;
     for istep in 1..=step_count {
@@ -1090,6 +1098,11 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
         }
 
         let bodies = args.body_specs();
+        if jplhor_ignored && bodies.iter().any(|b| !matches!(b, BodySpec::Labels)) {
+            serr_warn.get_or_insert(
+                "JPL Horizons mode (SEFLG_JPLHOR, SEFLG_JPLHOR_APPROX) only with the JPL file; ignored",
+            );
+        }
         for (bi, spec) in bodies.iter().enumerate() {
             compute_body(
                 eph,
@@ -1103,6 +1116,9 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
                 bi == 0,
                 &mut show_file_limit,
             );
+            if args.orbital_elements {
+                crate::special::print_orbital_elements(args, eph, spec, tjd_tt, iflag);
+            }
         }
         if args.horizontal {
             println!();
@@ -1111,5 +1127,8 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
         if do_houses {
             print_houses(args, eph, &info, iflag);
         }
+    }
+    if let Some(w) = serr_warn {
+        println!("\nwarning: {w}");
     }
 }

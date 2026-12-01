@@ -175,11 +175,7 @@ fn main() {
             } else if parsed.special_event.is_some() {
                 special::run(&parsed, &eph);
             } else {
-                if parsed.orbital_elements {
-                    special::run(&parsed, &eph);
-                } else {
-                    compute::run(&parsed, &eph);
-                }
+                compute::run(&parsed, &eph);
                 // C prints this at `end_main`, which the special-event and
                 // -astpos paths return before reaching.
                 if let Some(amod) = &parsed.amod {

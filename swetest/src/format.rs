@@ -9,7 +9,7 @@ const ZODIAC_NAMES: [&str; 12] = [
     "ar", "ta", "ge", "cn", "le", "vi", "li", "sc", "sa", "cp", "aq", "pi",
 ];
 
-const DEGREE_SIGN: &str = "\u{b0}";
+pub(crate) const DEGREE_SIGN: &str = "\u{b0}";
 
 const AUNIT_TO_LIGHTYEAR: f64 = 1.0 / 63241.07708427;
 const AUNIT_TO_KM: f64 = 1.495978707e8;
@@ -167,6 +167,7 @@ pub(crate) fn dms(xv: f64, flags: DmsFlags, extra_prec: bool) -> String {
         if sgn < 0 {
             insert_negative_sign(&mut s);
         }
+        lzeroes(&mut s, flags);
         return s;
     }
     xv -= kmin as f64;
@@ -181,6 +182,7 @@ pub(crate) fn dms(xv: f64, flags: DmsFlags, extra_prec: bool) -> String {
         if sgn < 0 {
             insert_negative_sign(&mut s);
         }
+        lzeroes(&mut s, flags);
         return s;
     }
     xv -= ksec as f64;
@@ -194,7 +196,16 @@ pub(crate) fn dms(xv: f64, flags: DmsFlags, extra_prec: bool) -> String {
     if sgn < 0 {
         insert_negative_sign(&mut s);
     }
+    lzeroes(&mut s, flags);
     s
+}
+
+/// C dms `BIT_LZEROES`: every blank after the first two chars becomes '0'.
+fn lzeroes(s: &mut String, flags: DmsFlags) {
+    if flags.contains(DmsFlags::LZEROES) && s.len() > 2 {
+        let tail = s.split_off(2).replace(' ', "0");
+        s.push_str(&tail);
+    }
 }
 
 fn insert_negative_sign(s: &mut String) {

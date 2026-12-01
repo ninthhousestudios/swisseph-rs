@@ -2,27 +2,34 @@ use swisseph::Ephemeris;
 use swisseph::flags::{CalcFlags, EclipseFlags, HeliacalFlags, RiseSetFlags};
 use swisseph::types::{Body, CalendarType};
 
-use crate::args::{BodySpec, EclipseFilters, SpecialEvent, SweTestArgs};
+use crate::args::{BodySpec, EclipseFilters, SpecialEvent, SweTestArgs, TimeMode};
 use crate::compute;
+use crate::format;
 
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
 
+/// C `hms` (swetest.c:4016): `dms` of the hour rounded to 0.1 s, with the degree
+/// sign and the minute mark turned into ':' and the string cut after the tenths.
 fn hms(hours: f64, leading_zeros: bool) -> String {
-    let x = hours.abs() + 0.5 / 36000.0;
-    let h = x as i32 % 24;
-    let mf = (x - x.floor()) * 60.0;
-    let m = mf as i32;
-    let sf = (mf - m as f64) * 60.0;
-    let si = sf as i32;
-    let frac = ((sf - si as f64) * 10.0) as i32;
-    let sign = if hours < 0.0 { "-" } else { " " };
-    if leading_zeros {
-        format!("{sign} {h:02}:{m:02}:{si:02}.{frac}")
+    let flags = if leading_zeros {
+        format::DmsFlags::LZEROES
     } else {
-        format!("{sign}{h:>3}:{m:02}:{si:02}.{frac}")
+        format::DmsFlags::empty()
+    };
+    let s = format::dms(hours + 0.5 / 36000.0, flags, false);
+    let Some(deg) = s.find(format::DEGREE_SIGN) else {
+        return s;
+    };
+    let mut out: Vec<u8> = s.as_bytes()[..deg].to_vec();
+    out.push(b':');
+    out.extend_from_slice(&s.as_bytes()[deg + format::DEGREE_SIGN.len()..]);
+    if let Some(b) = out.get_mut(deg + 3) {
+        *b = b':';
     }
+    out.truncate(deg + 8);
+    String::from_utf8(out).unwrap_or_default()
 }
 
 fn hms_from_tjd(tjd: f64) -> String {
@@ -101,20 +108,9 @@ fn eclipse_type_str(flags: EclipseFlags) -> &'static str {
     }
 }
 
+/// C `dms(x, BIT_ROUND_SEC)`.
 fn dms_round_sec(deg: f64) -> String {
-    let negative = deg < 0.0;
-    let d = deg.abs() + 0.5 / 3600.0;
-    let dd = d as i32;
-    let mf = (d - dd as f64) * 60.0;
-    let mm = mf as i32;
-    let sf = (mf - mm as f64) * 60.0;
-    let ss = sf as i32;
-    let sdeg = if negative {
-        format!("{:>4}", -dd)
-    } else {
-        format!(" {:>3}", dd)
-    };
-    format!("{sdeg}\u{00b0}{mm:02}'{ss:>2}\"")
+    format::dms(deg, format::DmsFlags::ROUND_SEC, false)
 }
 
 fn resolve_first_body(args: &SweTestArgs) -> (Option<Body>, Option<String>) {
@@ -162,94 +158,168 @@ fn rise_set_flags(args: &SweTestArgs) -> RiseSetFlags {
     rsmi
 }
 
+/// C `ut_to_lmt_lat` (swetest.c:2858): shift an output UT to LMT/LAT when asked.
+fn ut_to_lmt_lat(eph: &Ephemeris, args: &SweTestArgs, t_ut: f64) -> f64 {
+    match args.time_mode {
+        TimeMode::LMT => t_ut + args.geo_longitude / 360.0,
+        TimeMode::LAT => {
+            let lmt = t_ut + args.geo_longitude / 360.0;
+            eph.lmt_to_lat(lmt, args.geo_longitude).unwrap_or(lmt)
+        }
+        _ => t_ut,
+    }
+}
+
+/// C `print_rise_set_line` (swetest.c:2904); a time of 0 means "none".
+fn print_rise_set_line(eph: &Ephemeris, args: &SweTestArgs, trise: f64, tset: f64) {
+    let gap = |s: &mut String| {
+        if args.have_gap_parameter {
+            s.push('\t');
+        }
+    };
+    let event = |s: &mut String, t: f64| {
+        if t == 0.0 {
+            s.push_str("         -\t           -    ");
+        } else {
+            let (y, m, d, jut, _) = jd_to_date(t);
+            s.push_str(&format!("{d:>2}.{m:02}.{y:04}\t{}    ", hms(jut, true)));
+        }
+    };
+    let trise = if trise != 0.0 {
+        ut_to_lmt_lat(eph, args, trise)
+    } else {
+        0.0
+    };
+    let tset = if tset != 0.0 {
+        ut_to_lmt_lat(eph, args, tset)
+    } else {
+        0.0
+    };
+    let mut s = String::from("rise     ");
+    gap(&mut s);
+    event(&mut s, trise);
+    gap(&mut s);
+    s.push_str("set      ");
+    gap(&mut s);
+    event(&mut s, tset);
+    if trise != 0.0 && tset != 0.0 {
+        gap(&mut s);
+        s.push_str("dt =");
+        gap(&mut s);
+        s.push_str(&hms((tset - trise) * 24.0, true));
+    }
+    s.push('\n');
+    do_print(&s, args);
+}
+
+/// C `call_rise_set` rise/set branch (swetest.c:2943-3035).
 fn call_rise_set(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
     let epheflag = build_epheflag(args);
     let rsmi_base = rise_set_flags(args);
     let geo = geopos(args);
     let (body, starname) = resolve_first_body(args);
     let body = body.unwrap_or(Body::Sun);
+    let has_star = starname.as_deref().is_some_and(|s| !s.is_empty());
+    let nstep = args.step_count;
 
-    let nstep = if args.step_count == 0 {
-        1
+    let ipl = compute::body_to_ipl(body);
+    let dayfrac = if geo[1].abs() < 60.0 && !has_star && (0..=9).contains(&ipl) {
+        0.01
     } else {
-        args.step_count
+        0.0001
     };
 
     if args.with_header {
-        do_print(
-            &format!(
-                "\ngeo. long {:.6}, lat {:.6}, alt {:.6}\n\n",
-                args.geo_longitude, args.geo_latitude, args.geo_elevation
-            ),
-            args,
+        print!(
+            "\ngeo. long {:.6}, lat {:.6}, alt {:.6}",
+            geo[0], geo[1], geo[2]
         );
     }
+    println!();
 
-    let mut t_ut = start_ut;
-    let end_ut = start_ut + nstep as f64;
-    let mut last_was_empty = false;
-
-    while t_ut <= end_ut {
-        let rise_rsmi = RiseSetFlags::RISE | rsmi_base;
-        let set_rsmi = RiseSetFlags::SET | rsmi_base;
-
-        let rise_result = eph.rise_trans(
-            t_ut,
+    // Ok(Some) = event found, Ok(None) = C's -2 (circumpolar), Err = C's ERR.
+    let rise_trans = |t: f64, rsmi: RiseSetFlags| -> Option<f64> {
+        match eph.rise_trans(
+            t,
             body,
             starname.as_deref(),
             epheflag,
-            rise_rsmi,
+            rsmi | rsmi_base,
             geo,
             args.atmosphere[0],
             args.atmosphere[1],
-        );
-        let set_result = eph.rise_trans(
-            t_ut,
-            body,
-            starname.as_deref(),
-            epheflag,
-            set_rsmi,
-            geo,
-            args.atmosphere[0],
-            args.atmosphere[1],
-        );
-
-        let rise_jd = rise_result.ok().map(|r| r.time);
-        let set_jd = set_result.ok().map(|r| r.time);
-
-        if rise_jd.is_none() && set_jd.is_none() {
-            if !last_was_empty {
-                do_print("-  -\n", args);
+        ) {
+            Ok(r) => Some(r.time),
+            Err(swisseph::Error::CircumpolarBody) => None,
+            Err(e) => {
+                print!("{e}");
+                std::process::exit(0);
             }
-            last_was_empty = true;
-            t_ut += 1.0;
-            continue;
         }
-        last_was_empty = false;
+    };
 
-        let mut line = String::new();
-        line.push_str("rise     ");
-        if let Some(rjd) = rise_jd {
-            let (y, m, d, jut, _) = jd_to_date(rjd);
-            line.push_str(&format!("{d:>2}.{m:02}.{y:04}\t{}    ", hms(jut, true)));
-        } else {
-            line.push_str("         -\t           -    ");
+    let mut tnext = start_ut;
+    let mut last_was_empty = false;
+    while tnext < start_ut + f64::from(nstep) {
+        // Skip days on which a circumpolar object cannot rise or set.
+        if last_was_empty
+            && !has_star
+            && let Ok(r) = eph.calc_ut(tnext, body, epheflag | CalcFlags::EQUATORIAL)
+        {
+            let edist = geo[1] + r.data[1];
+            let edist2 = geo[1] - r.data[1];
+            if edist - 2.0 > 90.0
+                || edist + 2.0 < -90.0
+                || edist2 - 2.0 > 90.0
+                || edist2 + 2.0 < -90.0
+            {
+                tnext += 1.0;
+                continue;
+            }
         }
-        line.push_str("set      ");
-        if let Some(sjd) = set_jd {
-            let (y, m, d, jut, _) = jd_to_date(sjd);
-            line.push_str(&format!("{d:>2}.{m:02}.{y:04}\t{}    ", hms(jut, true)));
-        } else {
-            line.push_str("         -\t           -    ");
+        let mut trise = rise_trans(tnext, RiseSetFlags::RISE);
+        let mut tset = None;
+        for _ in 0..2 {
+            tset = rise_trans(tnext, RiseSetFlags::SET);
+            if tset.is_some() {
+                break;
+            }
+            if let Some(tr) = trise {
+                tnext = tr;
+            }
         }
-        if let (Some(rjd), Some(sjd)) = (rise_jd, set_jd) {
-            let dt_hours = (sjd - rjd) * 24.0;
-            line.push_str(&format!("dt ={}", hms(dt_hours, true)));
+        if let (Some(tr), Some(ts)) = (trise, tset)
+            && tr > ts
+        {
+            trise = None; // ignore rises happening before setting
         }
-        line.push('\n');
-        do_print(&line, args);
-
-        t_ut += 1.0;
+        match (trise, tset) {
+            (Some(tr), Some(ts)) => {
+                print_rise_set_line(eph, args, tr, ts);
+                last_was_empty = false;
+                tnext = ts + dayfrac;
+            }
+            (Some(tr), None) => {
+                print_rise_set_line(eph, args, tr, 0.0);
+                last_was_empty = false;
+                tnext = tr + dayfrac;
+            }
+            (None, Some(ts)) => {
+                tnext = ts + dayfrac;
+                print_rise_set_line(eph, args, 0.0, ts);
+                last_was_empty = false;
+            }
+            (None, None) => {
+                if !last_was_empty {
+                    print_rise_set_line(eph, args, 0.0, 0.0);
+                }
+                tnext += 1.0;
+                last_was_empty = true;
+            }
+        }
+        if nstep == 1 {
+            break;
+        }
     }
 }
 
@@ -528,13 +598,32 @@ fn call_solar_eclipse_global(
         s.push_str(cline_trimmed);
         s.push_str(&format!(" dt={dt:.1}\n"));
 
-        // Geographic coordinates of maximum
+        // Geographic coordinates of maximum, then a tab and, for central total/
+        // annular eclipses, the duration of totality there (swetest.c:3529-3546).
         if let Ok(ref w) = where_result {
+            let geopos_max = [w.central_longitude, w.central_latitude, 0.0];
             s.push_str(&format!(
-                "\t{}\t{}\n",
-                dms_round_sec(w.central_longitude),
-                dms_round_sec(w.central_latitude),
+                "\t{}\t{}\t",
+                dms_round_sec(geopos_max[0]),
+                dms_round_sec(geopos_max[1]),
             ));
+            if !ecl.intersects(EclipseFlags::PARTIAL | EclipseFlags::NONCENTRAL) {
+                match eph.sol_eclipse_when_loc(tmax - 10.0, ifl, geopos_max, false) {
+                    Ok(loc) => {
+                        if (loc.time_maximum - tmax).abs() > 2.0 {
+                            s.push_str("when_loc returns wrong date\n");
+                        }
+                        let dt = (loc.time_third_contact - loc.time_second_contact) * 24.0 * 60.0;
+                        s.push_str(&format!("{} min {:4.2} sec", dt as i32, (dt % 1.0) * 60.0));
+                    }
+                    Err(e) => {
+                        do_print(&s, args);
+                        print!("{e}");
+                        return;
+                    }
+                }
+            }
+            s.push('\n');
         }
 
         do_print(&s, args);
@@ -1090,48 +1179,52 @@ fn call_heliacal(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
 // Orbital elements
 // ---------------------------------------------------------------------------
 
-fn call_orbital_elements(args: &SweTestArgs, eph: &Ephemeris, tjd_tt: f64) {
-    let iflag = args.build_iflag();
-    let specs = args.body_specs();
+/// C `orbital_elements` (swetest.c:2871), called after each body's position line.
+pub(crate) fn print_orbital_elements(
+    args: &SweTestArgs,
+    eph: &Ephemeris,
+    spec: &BodySpec,
+    tjd_tt: f64,
+    iflag: CalcFlags,
+) {
+    let Some(body) = compute::resolve_body(spec, args) else {
+        return;
+    };
+    // C's own pre-check (swecl.c:5800); its serr ends in "\n", printed with "%s\n".
+    // SE_MEAN_NODE..SE_OSCU_APOG = 10..13, SE_INTP_APOG/PERG = 21/22.
+    let ipl = compute::body_to_ipl(body);
+    if ipl <= 0 || matches!(ipl, 10..=13 | 21 | 22) {
+        println!("error in swe_get_orbital_elements(): object {ipl} not valid\n");
+        return;
+    }
+    match eph.get_orbital_elements(tjd_tt, body, iflag) {
+        Ok(el) => {
+            let peri_jd = el.perihelion_passage;
+            let (py, pm, pd, pjut, _pcal) = jd_to_date(peri_jd);
+            let sdateperi = format!("{pd:>2}.{pm:02}.{py:04},{}", hms(pjut, true),);
 
-    for spec in &specs {
-        let body = match compute::resolve_body(spec, args) {
-            Some(b) => b,
-            None => continue,
-        };
-
-        match eph.get_orbital_elements(tjd_tt, body, iflag) {
-            Ok(el) => {
-                let peri_jd = el.perihelion_passage;
-                let (py, pm, pd, pjut, _pcal) = jd_to_date(peri_jd);
-                let sdateperi = format!("{pd:>2}.{pm:02}.{py:04},{}", hms(pjut, true),);
-
-                println!("semiaxis         \t{:.6}", el.semi_major_axis);
-                println!("eccentricity     \t{:.6}", el.eccentricity);
-                println!("inclination      \t{:.6}", el.inclination);
-                println!("asc. node       \t{:.6}", el.ascending_node);
-                println!("arg. pericenter  \t{:.6}", el.arg_perihelion);
-                println!("pericenter       \t{:.6}", el.perihelion_lon);
-                println!("mean longitude   \t{:.6}", el.mean_longitude);
-                println!("mean anomaly     \t{:.6}", el.mean_anomaly);
-                println!("ecc. anomaly     \t{:.6}", el.eccentric_anomaly);
-                println!("true anomaly     \t{:.6}", el.true_anomaly);
-                println!(
-                    "time pericenter  \t{:.6} {sdateperi}",
-                    el.perihelion_passage
-                );
-                println!("dist. pericenter \t{:.6}", el.perihelion_distance);
-                println!("dist. apocenter  \t{:.6}", el.aphelion_distance);
-                println!("mean daily motion\t{:.6}", el.mean_daily_motion);
-                println!("sid. period (y)  \t{:.6}", el.sidereal_period);
-                println!("trop. period (y) \t{:.6}", el.tropical_period);
-                println!("synodic cycle (d)\t{:.6}", el.synodic_period);
-            }
-            Err(e) => {
-                let name = compute::body_name(eph, spec, args);
-                println!("{name}: error: {e}");
-            }
+            println!("semiaxis         \t{:.6}", el.semi_major_axis);
+            println!("eccentricity     \t{:.6}", el.eccentricity);
+            println!("inclination      \t{:.6}", el.inclination);
+            println!("asc. node       \t{:.6}", el.ascending_node);
+            println!("arg. pericenter  \t{:.6}", el.arg_perihelion);
+            println!("pericenter       \t{:.6}", el.perihelion_lon);
+            println!("mean longitude   \t{:.6}", el.mean_longitude);
+            println!("mean anomaly     \t{:.6}", el.mean_anomaly);
+            println!("ecc. anomaly     \t{:.6}", el.eccentric_anomaly);
+            println!("true anomaly     \t{:.6}", el.true_anomaly);
+            println!(
+                "time pericenter  \t{:.6} {sdateperi}",
+                el.perihelion_passage
+            );
+            println!("dist. pericenter \t{:.6}", el.perihelion_distance);
+            println!("dist. apocenter  \t{:.6}", el.aphelion_distance);
+            println!("mean daily motion\t{:.6}", el.mean_daily_motion);
+            println!("sid. period (y)  \t{:.6}", el.sidereal_period);
+            println!("trop. period (y) \t{:.6}", el.tropical_period);
+            println!("synodic cycle (d)\t{:.6}", el.synodic_period);
         }
+        Err(e) => println!("{e}"),
     }
 }
 
@@ -1141,11 +1234,6 @@ fn call_orbital_elements(args: &SweTestArgs, eph: &Ephemeris, tjd_tt: f64) {
 
 pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     let start = compute::resolve_start_jd(args, eph.config());
-
-    if args.orbital_elements {
-        call_orbital_elements(args, eph, start.tjd_tt);
-        return;
-    }
 
     if let Some(event) = args.special_event {
         match event {
