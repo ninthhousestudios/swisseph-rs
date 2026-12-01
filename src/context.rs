@@ -3333,9 +3333,9 @@ impl Ephemeris {
 
         match kind {
             FileDataKind::Planet => self.file_data_planet(jd),
-            FileDataKind::Moon => self.file_data_sweph(self.sweph_moon_files(), jd),
+            FileDataKind::Moon => self.file_data_sweph(self.sweph_moon_files(), kind, jd),
             FileDataKind::MainAsteroid => {
-                self.file_data_sweph(self.sweph_main_asteroid_files(), jd)
+                self.file_data_sweph(self.sweph_main_asteroid_files(), kind, jd)
             }
             FileDataKind::Asteroid | FileDataKind::PlanetMoon => None,
         }
@@ -3430,35 +3430,52 @@ impl Ephemeris {
                 });
             }
         }
-        self.file_data_sweph(self.sweph_planet_files(), jd)
+        self.file_data_sweph(
+            self.sweph_planet_files(),
+            crate::types::FileDataKind::Planet,
+            jd,
+        )
     }
 
     #[cfg(feature = "swisseph-files")]
     fn file_data_sweph(
         &self,
         files: &[crate::sweph_file::SwissEphFile],
+        kind: crate::types::FileDataKind,
         jd: f64,
     ) -> Option<crate::types::FileData> {
-        files
-            .iter()
-            .rev()
-            .find(|f| {
-                let (start, end) = f.header().time_range;
-                start <= jd && jd <= end
-            })
-            .map(|f| {
-                let h = f.header();
-                crate::types::FileData {
-                    path: f.path().to_path_buf(),
-                    start_jd: h.time_range.0,
-                    end_jd: h.time_range.1,
-                    denum: h.denum,
-                }
-            })
+        use crate::sweph_file::types::{SEI_CHIRON, SEI_EMB, SEI_MOON};
+        // The body whose data C's `sweph()` reads from this file kind: EMB for
+        // the planet file, the Moon, and (any main asteroid) Chiron for `seas`.
+        let body_id = match kind {
+            crate::types::FileDataKind::Planet => SEI_EMB,
+            crate::types::FileDataKind::Moon => SEI_MOON,
+            crate::types::FileDataKind::MainAsteroid => SEI_CHIRON,
+            crate::types::FileDataKind::Asteroid | crate::types::FileDataKind::PlanetMoon => {
+                return None;
+            }
+        };
+        // Same selection rule `calc` uses (C 2.10.04 tsel + first-day rule), so
+        // the reported file is the one a `swe_calc` at `jd` evaluates from —
+        // what C's `swe_get_current_file_data` returns after that call.
+        crate::sweph_file::find_file_for_jd(files, body_id, jd, jd).map(|f| {
+            let h = f.header();
+            crate::types::FileData {
+                path: f.path().to_path_buf(),
+                start_jd: h.time_range.0,
+                end_jd: h.time_range.1,
+                denum: h.denum,
+            }
+        })
     }
 
     #[cfg(not(feature = "swisseph-files"))]
-    fn file_data_sweph(&self, _files: &[()], _jd: f64) -> Option<crate::types::FileData> {
+    fn file_data_sweph(
+        &self,
+        _files: &[()],
+        _kind: crate::types::FileDataKind,
+        _jd: f64,
+    ) -> Option<crate::types::FileData> {
         None
     }
 

@@ -77,13 +77,37 @@ fn swiss_planet_boundary_selects_correct_file() {
         Some(e) => e,
         None => return,
     };
-    // sepl_18 starts at 2378496.5 (1800-Jan-1). An epoch at its tfstart should
-    // select sepl_18, not sepl_12.
-    let boundary_jd = 2378496.5;
-    let fd = eph.file_data(FileDataKind::Planet, boundary_jd);
-    if let Some(fd) = fd {
-        assert!(fd.start_jd <= boundary_jd);
-        assert!(fd.end_jd >= boundary_jd);
+    // C 2.10.04 first-day rule: within the first day of a century file
+    // (t < tfstart + 1) the previous file is used if it still covers t. Expected
+    // file names are what C reports via `swe_get_current_file_data` after a
+    // `swe_calc` at each epoch (`swetest -bj<jd> -p0/-p1/-pD -lim -eswe`).
+    // sepl_18/seas_18 start at 2378496.5; semo_18 starts at 2378487.555371.
+    let cases: [(f64, FileDataKind, &str); 9] = [
+        (2378495.5, FileDataKind::Planet, "sepl_12"),
+        (2378495.5, FileDataKind::Moon, "semo_12"),
+        (2378495.5, FileDataKind::MainAsteroid, "seas_12"),
+        (2378496.5, FileDataKind::Planet, "sepl_12"),
+        (2378496.5, FileDataKind::Moon, "semo_18"),
+        (2378496.5, FileDataKind::MainAsteroid, "seas_12"),
+        (2378497.6, FileDataKind::Planet, "sepl_18"),
+        (2378497.6, FileDataKind::Moon, "semo_18"),
+        (2378497.6, FileDataKind::MainAsteroid, "seas_18"),
+    ];
+    for (jd, kind, expected) in cases {
+        let Some(fd) = eph.file_data(kind, jd) else {
+            panic!("no file for {kind:?} at jd={jd}");
+        };
+        let name = fd
+            .path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned());
+        assert_eq!(
+            name.as_deref(),
+            Some(expected),
+            "{kind:?} at jd={jd}: got {}",
+            fd.path.display()
+        );
+        assert!(fd.start_jd <= jd && fd.end_jd >= jd);
     }
 }
 
