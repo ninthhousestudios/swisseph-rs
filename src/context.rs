@@ -1923,10 +1923,37 @@ impl Ephemeris {
                         body,
                         source: EphemerisSource::Jpl,
                     })?;
-                    let (xr, x2000) = crate::calc::calc_fictitious_jpl(
-                        jd_tt, body, catalog, ipl, jpl, &eps_j2000, flags, config, models,
-                    )?;
-                    Ok((xr, x2000, flags))
+                    // sweph.c:1154-1178 (do_fict_plan): Earth via main_planet may itself
+                    // fall back; a BEYOND light-time point redoes the body with Moshier.
+                    let fallback_flags = (flags & !CalcFlags::JPLEPH) | CalcFlags::MOSEPH;
+                    let jpl_result = if self.jpl_earth_falls_back(jd_tt, flags, config, models)? {
+                        Err(Error::BeyondEphemerisLimits {
+                            jd_tt,
+                            start: jpl.header().ss[0],
+                            end: jpl.header().ss[1],
+                        })
+                    } else {
+                        crate::calc::calc_fictitious_jpl(
+                            jd_tt, body, catalog, ipl, jpl, &eps_j2000, flags, config, models,
+                        )
+                    };
+                    match jpl_result {
+                        Ok((xr, x2000)) => Ok((xr, x2000, flags)),
+                        Err(Error::BeyondEphemerisLimits { .. }) => {
+                            let (xr, x2000) = crate::calc::calc_fictitious_moshier(
+                                jd_tt,
+                                body,
+                                catalog,
+                                ipl,
+                                &eps_j2000,
+                                fallback_flags,
+                                config,
+                                models,
+                            )?;
+                            Ok((xr, x2000, fallback_flags))
+                        }
+                        Err(e) => Err(e),
+                    }
                 }
                 #[cfg(not(feature = "jpl"))]
                 EphemerisSource::Jpl => unreachable!("JPL support not compiled into swisseph-rs"),
@@ -2005,11 +2032,35 @@ impl Ephemeris {
                         body,
                         source: EphemerisSource::Jpl,
                     })?;
-                    let (xr, x2000) = crate::calc::calc_plmoon_jpl(
+                    match crate::calc::calc_plmoon_jpl(
                         jd_tt, body, moon_file, moon_id, parent, jpl, &eps_j2000, flags, config,
                         models,
-                    )?;
-                    Ok((xr, x2000, flags))
+                    ) {
+                        Ok((xr, x2000)) => Ok((xr, x2000, flags)),
+                        // Planet moons run through main_planet (iplmoon), so its
+                        // window-gated JPL -> Moshier fallback applies (sweph.c:1709-1742).
+                        Err(Error::BeyondEphemerisLimits { .. })
+                            if crate::calc::in_moshier_window(parent, jd_tt) =>
+                        {
+                            if flags.contains(CalcFlags::BARYCTR) {
+                                return Err(Error::UnsupportedFlags(CalcFlags::BARYCTR));
+                            }
+                            let fallback_flags = (flags & !CalcFlags::JPLEPH) | CalcFlags::MOSEPH;
+                            let (xr, x2000) = crate::calc::calc_plmoon_moshier(
+                                jd_tt,
+                                body,
+                                moon_file,
+                                moon_id,
+                                parent,
+                                &eps_j2000,
+                                fallback_flags,
+                                config,
+                                models,
+                            )?;
+                            Ok((xr, x2000, fallback_flags))
+                        }
+                        Err(e) => Err(e),
+                    }
                 }
                 #[cfg(not(feature = "jpl"))]
                 EphemerisSource::Jpl => unreachable!("JPL support not compiled into swisseph-rs"),
@@ -2053,9 +2104,71 @@ impl Ephemeris {
             }
             #[cfg(feature = "jpl")]
             EphemerisSource::Jpl => {
-                let (xr, x2000) =
-                    self.calc_body_jpl(jd_tt, jd_calc, body, &eps_j2000, flags, models, config)?;
-                Ok((xr, x2000, flags))
+                let is_asteroid = matches!(
+                    body,
+                    Body::Chiron
+                        | Body::Pholus
+                        | Body::Ceres
+                        | Body::Pallas
+                        | Body::Juno
+                        | Body::Vesta
+                        | Body::Asteroid(_)
+                );
+                // Asteroids (sweph.c:1106-1135, do_asteroid): Earth via main_planet may
+                // itself fall back; a BEYOND light-time point redoes the body with Moshier
+                // (no window gate there — the Moshier backend's own range check applies).
+                let jpl_result =
+                    if is_asteroid && self.jpl_earth_falls_back(jd_tt, flags, config, models)? {
+                        let [start, end, _] = self
+                            .jpl_file
+                            .as_ref()
+                            .expect("invariant: JPL source implies a loaded JPL file")
+                            .header()
+                            .ss;
+                        Err(Error::BeyondEphemerisLimits { jd_tt, start, end })
+                    } else {
+                        self.calc_body_jpl(jd_tt, jd_calc, body, &eps_j2000, flags, models, config)
+                    };
+                match jpl_result {
+                    Ok((xr, x2000)) => Ok((xr, x2000, flags)),
+                    // Planets/Moon (swecalc, main_planet): BEYOND_EPH_LIMITS from jplplan or
+                    // from the light-time point (app_pos_etc_moon/_plan/_sun) falls back to
+                    // Moshier iff tjd is inside the Moshier window (sweph.c:712-718,
+                    // 756-762, 1709-1719, 1733-1742). The barycentric Sun has no fallback.
+                    Err(e @ Error::BeyondEphemerisLimits { .. }) => {
+                        let fallback = is_asteroid
+                            || (matches!(
+                                body,
+                                Body::Sun
+                                    | Body::Earth
+                                    | Body::Moon
+                                    | Body::Mercury
+                                    | Body::Venus
+                                    | Body::Mars
+                                    | Body::Jupiter
+                                    | Body::Saturn
+                                    | Body::Uranus
+                                    | Body::Neptune
+                                    | Body::Pluto
+                            ) && !(body == Body::Sun && flags.contains(CalcFlags::BARYCTR))
+                                && crate::calc::in_moshier_window(body, jd_tt));
+                        if !fallback {
+                            return Err(e);
+                        }
+                        let fallback_flags = (flags & !CalcFlags::JPLEPH) | CalcFlags::MOSEPH;
+                        let (xr, x2000) = self.calc_body_moshier(
+                            jd_tt,
+                            jd_calc,
+                            body,
+                            &eps_j2000,
+                            fallback_flags,
+                            models,
+                            config,
+                        )?;
+                        Ok((xr, x2000, fallback_flags))
+                    }
+                    Err(e) => Err(e),
+                }
             }
             #[cfg(not(feature = "jpl"))]
             EphemerisSource::Jpl => unreachable!("JPL support not compiled into swisseph-rs"),
@@ -2316,6 +2429,41 @@ impl Ephemeris {
         }
     }
 
+    /// Whether C's Earth computation for the asteroid / fictitious branches
+    /// (`main_planet(tjd, SEI_EARTH)`) falls back from JPL to Moshier. For JPL that
+    /// runs `app_pos_etc_sun`, whose Sun light-time point (< 0.01 d back) can precede
+    /// the file start even when `tjd` is inside; then the whole body uses Moshier.
+    /// Errors when the Earth is beyond the file and `tjd` is outside the Moshier window.
+    #[cfg(feature = "jpl")]
+    fn jpl_earth_falls_back(
+        &self,
+        jd_tt: f64,
+        flags: CalcFlags,
+        config: &EphemerisConfig,
+        models: &crate::types::AstroModels,
+    ) -> Result<bool, Error> {
+        let file = self
+            .jpl_file
+            .as_ref()
+            .expect("JPL file must be initialized into Ephemeris upon calling Ephemeris::new()");
+        let [start, end, _] = file.header().ss;
+        // Away from the start edge only tjd itself can be out of range; skip the Sun calc.
+        if jd_tt - 0.01 > start && jd_tt <= end {
+            return Ok(false);
+        }
+        let sun_flags = flags & !(CalcFlags::HELCTR | CalcFlags::BARYCTR);
+        match crate::calc::calc_sun_jpl(jd_tt, file, sun_flags, config, models, false) {
+            Err(e @ Error::BeyondEphemerisLimits { .. }) => {
+                if crate::calc::in_moshier_window(Body::Sun, jd_tt) {
+                    Ok(true)
+                } else {
+                    Err(e)
+                }
+            }
+            _ => Ok(false),
+        }
+    }
+
     /// Raw geocentric equatorial-J2000 (pre-bias) moon (pos+vel) at `t` from the
     /// given backend, for the osculating-node/apogee D.1 sample loop.
     fn raw_moon_at(
@@ -2438,7 +2586,7 @@ impl Ephemeris {
             #[cfg(feature = "jpl")]
             EphemerisSource::Jpl => {
                 let si = crate::constants::NODE_CALC_INTV;
-                let s = self.fetch_osc_samples(
+                match self.fetch_osc_samples(
                     EphemerisSource::Jpl,
                     tjd,
                     jd_calc,
@@ -2446,8 +2594,28 @@ impl Ephemeris {
                     si,
                     truepos,
                     &eps_j2000,
-                )?;
-                Ok((s, istart, si, EphemerisSource::Jpl))
+                ) {
+                    Ok(s) => Ok((s, istart, si, EphemerisSource::Jpl)),
+                    // sweph.c:5568-5577: BEYOND_EPH_LIMITS (sample or its light-time
+                    // point) restarts all three samples with Moshier iff tjd is inside
+                    // the Moshier moon window.
+                    Err(Error::BeyondEphemerisLimits { .. })
+                        if crate::calc::in_moshier_window(Body::Moon, tjd) =>
+                    {
+                        let sim = crate::constants::NODE_CALC_INTV_MOSH;
+                        let s = self.fetch_osc_samples(
+                            EphemerisSource::Moshier,
+                            tjd,
+                            jd_calc,
+                            istart,
+                            sim,
+                            truepos,
+                            &eps_j2000,
+                        )?;
+                        Ok((s, istart, sim, EphemerisSource::Moshier))
+                    }
+                    Err(e) => Err(e),
+                }
             }
             #[cfg(not(feature = "jpl"))]
             EphemerisSource::Jpl => unreachable!("JPL support not compiled into swisseph-rs"),

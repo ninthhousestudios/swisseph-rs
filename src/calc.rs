@@ -38,6 +38,18 @@ pub(crate) const EPHMASK: CalcFlags = CalcFlags::MOSEPH
     .union(CalcFlags::SWIEPH)
     .union(CalcFlags::JPLEPH);
 
+/// C's gate for a file-backend → Moshier fallback: `tjd` strictly inside the
+/// Moshier window (MOSHLUEPH for the Moon, MOSHPLEPH otherwise, sweph.c:713,
+/// 1712). Stricter than the Moshier backend's own ±0.2/0.3-day tolerance.
+#[cfg(feature = "jpl")]
+pub(crate) fn in_moshier_window(body: Body, tjd: f64) -> bool {
+    if body == Body::Moon {
+        tjd > MOSHLUEPH_START && tjd < MOSHLUEPH_END
+    } else {
+        tjd > MOSHPLEPH_START && tjd < MOSHPLEPH_END
+    }
+}
+
 /// Extract the caller's requested ephemeris source from the EPHMASK bits in
 /// `flags`, using C's precedence (sweph.c:375-381): MOSEPH > JPLEPH > SWIEPH.
 /// Returns `None` when no EPHMASK bit is set (caller accepts the config default).
