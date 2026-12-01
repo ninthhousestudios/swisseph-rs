@@ -22,6 +22,7 @@ mod heliacal;
 mod heliacal_internals;
 mod houses;
 mod jpl_header;
+mod jpl_moon_edge;
 mod jpl_pleph;
 mod math;
 mod mean_elements;
