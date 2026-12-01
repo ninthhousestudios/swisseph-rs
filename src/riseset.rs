@@ -135,16 +135,13 @@ pub(crate) fn rise_trans_true_hor(
     }
 
     // Fixed-star position computed ONCE and reused for the whole search (swecl.c:4457-4463,
-    // §5.2 step 3) -- proper motion is negligible over the ~28h sampling window. NOTE: unlike
-    // C, this does not thread TOPOCTR through the fixed-star pipeline (`calc_fixstar` has no
-    // topocentric parallax support yet) -- parallax at stellar distances is negligible, and
-    // this path has no golden coverage (gen_riseset.c only exercises SE_SUN/SE_MOON).
-    let star_pos: Option<[f64; 3]> = if is_fixstar {
-        let name = starname.unwrap();
-        let (_, result) = eph.fixstar2_ut(name, tjd_ut, iflag)?;
-        Some([result.data[0], result.data[1], result.data[2]])
-    } else {
-        None
+    // §5.2 step 3) -- proper motion is negligible over the ~28h sampling window.
+    let star_pos: Option<[f64; 3]> = match starname.filter(|s| !s.is_empty()) {
+        Some(name) => {
+            let x = fixstar_at_observer(eph, name, tjd_ut, iflag, &topo_config)?;
+            Some([x[0], x[1], x[2]])
+        }
+        None => None,
     };
 
     let dd_m = disc_diameter_m(eph, body, is_fixstar, rsmi);
@@ -559,6 +556,23 @@ fn mesh_h_and_detect(
     }
 }
 
+/// C `swe_fixstar(starname, tjd_et, iflag, ..)` as the rise/transit search calls it: at the
+/// ET of `tjd_ut`, and with TOPOCTR for the observer of `topo_config` (C's `swe_set_topo`),
+/// whose diurnal aberration moves a star by up to ~0.3" (~0.02 s of transit time).
+fn fixstar_at_observer(
+    eph: &Ephemeris,
+    name: &str,
+    tjd_ut: f64,
+    iflag: CalcFlags,
+    topo_config: &EphemerisConfig,
+) -> Result<[f64; 6], Error> {
+    let tjd_et = tjd_ut + crate::deltat::calc_deltat(tjd_ut, topo_config);
+    Ok(eph
+        .fixstar2_with_config(name, tjd_et, iflag, topo_config)?
+        .1
+        .data)
+}
+
 /// Meridian/anti-meridian transit. Port of `calc_mer_trans` (swecl.c:4688-4748).
 #[allow(clippy::too_many_arguments)]
 fn calc_mer_trans(
@@ -572,13 +586,14 @@ fn calc_mer_trans(
     topo_config: &EphemerisConfig,
 ) -> Result<RiseSetResult, Error> {
     let iflag = (epheflag & MER_TRANS_IFLAG_KEEP_MASK) | CalcFlags::EQUATORIAL | CalcFlags::TOPOCTR;
-    let is_fixstar = starname.is_some_and(|s| !s.is_empty());
+    let star = starname.filter(|s| !s.is_empty());
+    let is_fixstar = star.is_some();
 
     let (armc0, _) = eph.azalt_armc_eps(tjd_ut, geopos[0]);
 
-    let x0 = if is_fixstar {
-        let (_, result) = eph.fixstar2_ut(starname.unwrap(), tjd_ut, iflag)?;
-        [result.data[0], result.data[1]]
+    let x0 = if let Some(name) = star {
+        let x = fixstar_at_observer(eph, name, tjd_ut, iflag, topo_config)?;
+        [x[0], x[1]]
     } else {
         let r = eph.calc_ut_with_config(tjd_ut, body, iflag, topo_config)?;
         [r.data[0], r.data[1]]
