@@ -279,7 +279,8 @@ pub(crate) fn precess_speed(
         ecl[3] += (dpre2 - dpre) * fac;
     } else {
         let tprec = (jd - J2000) / 36525.0;
-        ecl[3] += (50.290966 + 0.0222226 * tprec) / 3600.0 * DEGTORAD / 365.25 * fac;
+        // C's evaluation order (sweph.c:3826): `/ 3600 / 365.25 * DEGTORAD * fac`.
+        ecl[3] += (50.290966 + 0.0222226 * tprec) / 3600.0 / 365.25 * DEGTORAD * fac;
     }
 
     // Polar → cartesian
@@ -496,7 +497,7 @@ pub fn calc_planet(
     config: &EphemerisConfig,
     models: &AstroModels,
 ) -> Result<([f64; 24], [f64; 6]), Error> {
-    let pp = compute_pipeline(jd, body, eps_j2000)?;
+    let pp = compute_pipeline(jd, body, eps_j2000, models)?;
     let PipelinePositions {
         planet_helio,
         earth_helio,
@@ -601,7 +602,7 @@ pub fn calc_planet(
         // observer offset is independently recomputed (§4) — not derived from
         // `offset` at the current epoch.
         if flags.contains(CalcFlags::SPEED) {
-            let earth_vel_t = earth_helio_velocity_at(jd - dt, eps_j2000);
+            let earth_vel_t = earth_helio_velocity_at(jd - dt, eps_j2000, models);
             let offset_ret = topo_offset(jd - dt, flags, config, models);
             for i in 0..3 {
                 xx[i + 3] += xobs[i + 3] - (earth_vel_t[i] + offset_ret[i + 3]);
@@ -641,7 +642,7 @@ pub fn calc_sun(
     models: &AstroModels,
     is_earth: bool,
 ) -> Result<([f64; 24], [f64; 6]), Error> {
-    let pp = compute_pipeline(jd, Body::Sun, eps_j2000)?;
+    let pp = compute_pipeline(jd, Body::Sun, eps_j2000, models)?;
     let earth_helio = pp.earth_helio;
 
     let offset = topo_offset(jd, flags, config, models);
@@ -674,7 +675,7 @@ pub fn calc_sun(
         for _ in 0..=1 {
             let dist = (xx[0] * xx[0] + xx[1] * xx[1] + xx[2] * xx[2]).sqrt();
             let dt = dist * AUNIT / CLIGHT / 86400.0;
-            let pp_ret = compute_pipeline(jd - dt, Body::Sun, eps_j2000)?;
+            let pp_ret = compute_pipeline(jd - dt, Body::Sun, eps_j2000, models)?;
             for i in 0..6 {
                 xx[i] = pp_ret.earth_helio[i] + offset[i];
             }
@@ -729,7 +730,7 @@ pub fn calc_moon(
     config: &EphemerisConfig,
     models: &AstroModels,
 ) -> Result<([f64; 24], [f64; 6]), Error> {
-    let pp = compute_pipeline(jd, Body::Moon, eps_j2000)?;
+    let pp = compute_pipeline(jd, Body::Moon, eps_j2000, models)?;
     let earth_helio = pp.earth_helio;
 
     // Heliocentric Moon (Moshier): heliocentric Moon = moon_geo (pp.planet_helio) + earth_helio.
@@ -1440,8 +1441,12 @@ pub(crate) fn lunar_osc_elem(
 
 /// Raw geocentric equatorial-J2000 (pre-bias) Moshier moon (pos+vel) at `t`,
 /// as C's `swi_moshmoon` returns it before `swi_plan_for_osc_elem`.
-pub(crate) fn raw_osc_moon_moshier(t: f64, eps_j2000: &Epsilon) -> Result<[f64; 6], Error> {
-    crate::moshier::backend::compute(t, Body::Moon, eps_j2000)
+pub(crate) fn raw_osc_moon_moshier(
+    t: f64,
+    eps_j2000: &Epsilon,
+    models: &AstroModels,
+) -> Result<[f64; 6], Error> {
+    crate::moshier::backend::compute(t, Body::Moon, eps_j2000, models)
 }
 
 /// Raw geocentric equatorial-J2000 (pre-bias) Swiss-ephemeris moon (pos+vel) at `t`.
@@ -2643,11 +2648,12 @@ impl<'a, P: PositionProvider> PositionProvider for AsteroidProvider<'a, P> {
 
 pub(crate) struct MoshierEarthProvider<'a> {
     pub(crate) eps_j2000: &'a Epsilon,
+    pub(crate) models: &'a AstroModels,
 }
 
 impl<'a> PositionProvider for MoshierEarthProvider<'a> {
     fn positions(&self, _body: Body, jd: f64, _need_speed: bool) -> Result<SwephPositions, Error> {
-        let pp = compute_pipeline(jd, Body::Sun, self.eps_j2000)?;
+        let pp = compute_pipeline(jd, Body::Sun, self.eps_j2000, self.models)?;
         Ok(SwephPositions {
             planet_bary: [0.0; 6],
             earth_bary: pp.earth_helio,
@@ -2657,7 +2663,7 @@ impl<'a> PositionProvider for MoshierEarthProvider<'a> {
     }
 
     fn moon_geo(&self, jd: f64, _need_speed: bool) -> Result<[f64; 6], Error> {
-        raw_osc_moon_moshier(jd, self.eps_j2000)
+        raw_osc_moon_moshier(jd, self.eps_j2000, self.models)
     }
 }
 
@@ -2730,7 +2736,7 @@ pub(crate) fn calc_asteroid_moshier(
     config: &EphemerisConfig,
     models: &AstroModels,
 ) -> Result<([f64; 24], [f64; 6]), Error> {
-    let inner = MoshierEarthProvider { eps_j2000 };
+    let inner = MoshierEarthProvider { eps_j2000, models };
     let p = AsteroidProvider {
         inner: &inner,
         ast_file,
@@ -2778,13 +2784,14 @@ impl<P: PositionProvider> PositionProvider for PlanetMoonProvider<'_, P> {
 #[cfg(feature = "swisseph-files")]
 pub(crate) struct MoshierPlanetProvider<'a> {
     pub(crate) eps_j2000: &'a Epsilon,
+    pub(crate) models: &'a AstroModels,
 }
 
 #[cfg(feature = "swisseph-files")]
 impl PositionProvider for MoshierPlanetProvider<'_> {
     fn positions(&self, body: Body, jd: f64, _need_speed: bool) -> Result<SwephPositions, Error> {
-        let pp = compute_pipeline(jd, body, self.eps_j2000)?;
-        let earth_pp = compute_pipeline(jd, Body::Sun, self.eps_j2000)?;
+        let pp = compute_pipeline(jd, body, self.eps_j2000, self.models)?;
+        let earth_pp = compute_pipeline(jd, Body::Sun, self.eps_j2000, self.models)?;
         Ok(SwephPositions {
             planet_bary: pp.planet_helio,
             earth_bary: earth_pp.earth_helio,
@@ -2794,7 +2801,7 @@ impl PositionProvider for MoshierPlanetProvider<'_> {
     }
 
     fn moon_geo(&self, jd: f64, _need_speed: bool) -> Result<[f64; 6], Error> {
-        raw_osc_moon_moshier(jd, self.eps_j2000)
+        raw_osc_moon_moshier(jd, self.eps_j2000, self.models)
     }
 }
 
@@ -2868,7 +2875,7 @@ pub(crate) fn calc_plmoon_moshier(
     config: &EphemerisConfig,
     models: &AstroModels,
 ) -> Result<([f64; 24], [f64; 6]), Error> {
-    let inner = MoshierPlanetProvider { eps_j2000 };
+    let inner = MoshierPlanetProvider { eps_j2000, models };
     let p = PlanetMoonProvider {
         inner: &inner,
         moon_file,
@@ -3109,7 +3116,7 @@ pub(crate) fn calc_fictitious_moshier(
     config: &EphemerisConfig,
     models: &AstroModels,
 ) -> Result<([f64; 24], [f64; 6]), Error> {
-    let p = MoshierEarthProvider { eps_j2000 };
+    let p = MoshierEarthProvider { eps_j2000, models };
     apparent_fictitious(&p, jd, catalog, ipl, flags, config, models)
 }
 

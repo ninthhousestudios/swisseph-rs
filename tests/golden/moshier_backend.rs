@@ -52,8 +52,8 @@ fn golden_moshier_backend() {
             .get(*name)
             .unwrap_or_else(|| panic!("missing body {name}"));
         for (i, c) in cases.iter().enumerate() {
-            let result =
-                compute(c.jd, *body, &eps_j2000).unwrap_or_else(|e| panic!("{name} case {i}: {e}"));
+            let result = compute(c.jd, *body, &eps_j2000, &AstroModels::default())
+                .unwrap_or_else(|e| panic!("{name} case {i}: {e}"));
             let label = format!("{name} case {i} jd={:.1}", c.jd);
             super::assert_f64_eps(&format!("{label} x"), c.x, result[0], 1e-15);
             super::assert_f64_eps(&format!("{label} y"), c.y, result[1], 1e-15);
@@ -76,6 +76,6 @@ fn earth_geocentric_is_zero() {
     use swisseph::types::{AstroModels, Body};
 
     let eps = obliquity(J2000, CalcFlags::empty(), &AstroModels::default());
-    let result = compute(J2000, Body::Earth, &eps).unwrap();
+    let result = compute(J2000, Body::Earth, &eps, &AstroModels::default()).unwrap();
     assert_eq!(result, [0.0; 6]);
 }

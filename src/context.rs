@@ -1413,7 +1413,8 @@ impl Ephemeris {
                     CalcFlags::empty(),
                     models,
                 );
-                let pp = crate::moshier::backend::compute_pipeline(t, Body::Sun, &eps_j2000)?;
+                let pp =
+                    crate::moshier::backend::compute_pipeline(t, Body::Sun, &eps_j2000, models)?;
                 Ok(crate::nodaps::ObsFrame {
                     sun_bary: [0.0; 6],
                     xear: pp.earth_helio,
@@ -1491,7 +1492,7 @@ impl Ephemeris {
             crate::obliquity::obliquity(crate::constants::J2000, CalcFlags::empty(), models);
 
         if ipli == Body::Moon {
-            return self.raw_moon_at(source, t, t, &eps_j2000);
+            return self.raw_moon_at(source, t, t, &eps_j2000, models);
         }
 
         let mut xx = match source {
@@ -1500,9 +1501,11 @@ impl Ephemeris {
                     return Err(Error::UnsupportedFlags(CalcFlags::BARYCTR));
                 }
                 if ipli == Body::Earth {
-                    crate::moshier::backend::compute_pipeline(t, Body::Sun, &eps_j2000)?.earth_helio
+                    crate::moshier::backend::compute_pipeline(t, Body::Sun, &eps_j2000, models)?
+                        .earth_helio
                 } else {
-                    crate::moshier::backend::compute_pipeline(t, ipli, &eps_j2000)?.planet_helio
+                    crate::moshier::backend::compute_pipeline(t, ipli, &eps_j2000, models)?
+                        .planet_helio
                 }
             }
             #[cfg(feature = "swisseph-files")]
@@ -1539,7 +1542,7 @@ impl Ephemeris {
         };
 
         if ipli == Body::Earth {
-            let moon = self.raw_moon_at(source, t, t, &eps_j2000)?;
+            let moon = self.raw_moon_at(source, t, t, &eps_j2000, models)?;
             for i in 0..6 {
                 xx[i] += moon[i] / (crate::constants::EARTH_MOON_MRAT + 1.0);
             }
@@ -2594,9 +2597,10 @@ impl Ephemeris {
         t: f64,
         jd_calc: f64,
         eps_j2000: &crate::types::Epsilon,
+        models: &crate::types::AstroModels,
     ) -> Result<[f64; 6], Error> {
         match source {
-            EphemerisSource::Moshier => crate::calc::raw_osc_moon_moshier(t, eps_j2000),
+            EphemerisSource::Moshier => crate::calc::raw_osc_moon_moshier(t, eps_j2000, models),
             #[cfg(feature = "swisseph-files")]
             EphemerisSource::Swiss => crate::calc::raw_osc_moon_sweph(&self.moon_files, t, jd_calc),
             #[cfg(not(feature = "swisseph-files"))]
@@ -2626,6 +2630,7 @@ impl Ephemeris {
         speed_intv: f64,
         truepos: bool,
         eps_j2000: &crate::types::Epsilon,
+        models: &crate::types::AstroModels,
     ) -> Result<[[f64; 6]; 3], Error> {
         let mut samples = [[0.0f64; 6]; 3];
         for (i, slot) in samples.iter_mut().enumerate().skip(istart) {
@@ -2634,7 +2639,7 @@ impl Ephemeris {
                 1 => tjd + speed_intv,
                 _ => tjd,
             };
-            let mut m = self.raw_moon_at(source, t, jd_calc, eps_j2000)?;
+            let mut m = self.raw_moon_at(source, t, jd_calc, eps_j2000, models)?;
             // Light-time-corrected moon for the apparent node (full re-evaluation
             // at t-dt, NOT the cheap `x -= dt*speed`; C insists on this). C ONLY
             // does this for the JPL and Swiss branches — the Moshier branch
@@ -2643,7 +2648,7 @@ impl Ephemeris {
             if !truepos && source != EphemerisSource::Moshier {
                 let dist = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt();
                 let dt = dist * crate::constants::AUNIT / crate::constants::CLIGHT / 86400.0;
-                m = self.raw_moon_at(source, t - dt, jd_calc, eps_j2000)?;
+                m = self.raw_moon_at(source, t - dt, jd_calc, eps_j2000, models)?;
             }
             *slot = m;
         }
@@ -2683,6 +2688,7 @@ impl Ephemeris {
                     si,
                     truepos,
                     &eps_j2000,
+                    models,
                 ) {
                     Ok(s) => Ok((s, istart, si, EphemerisSource::Swiss)),
                     Err(Error::BeyondEphemerisLimits { .. }) => {
@@ -2695,6 +2701,7 @@ impl Ephemeris {
                             sim,
                             truepos,
                             &eps_j2000,
+                            models,
                         )?;
                         Ok((s, istart, sim, EphemerisSource::Moshier))
                     }
@@ -2716,6 +2723,7 @@ impl Ephemeris {
                     si,
                     truepos,
                     &eps_j2000,
+                    models,
                 ) {
                     Ok(s) => Ok((s, istart, si, EphemerisSource::Jpl)),
                     // sweph.c:5568-5577: BEYOND_EPH_LIMITS (sample or its light-time
@@ -2733,6 +2741,7 @@ impl Ephemeris {
                             sim,
                             truepos,
                             &eps_j2000,
+                            models,
                         )?;
                         Ok((s, istart, sim, EphemerisSource::Moshier))
                     }
@@ -2751,6 +2760,7 @@ impl Ephemeris {
                     si,
                     truepos,
                     &eps_j2000,
+                    models,
                 )?;
                 Ok((s, istart, si, EphemerisSource::Moshier))
             }
@@ -3066,13 +3076,18 @@ impl Ephemeris {
         let models = &config.astro_models;
         // Moshier returns heliocentric Earth, matching C's xearth for MOSEPH.
         let eps_j2000 = obliquity(J2000, CalcFlags::empty(), models);
-        let pp =
-            crate::moshier::backend::compute_pipeline(jd, crate::types::Body::Sun, &eps_j2000)?;
+        let pp = crate::moshier::backend::compute_pipeline(
+            jd,
+            crate::types::Body::Sun,
+            &eps_j2000,
+            models,
+        )?;
         let mut xobs = pp.earth_helio;
         let pp_dt = crate::moshier::backend::compute_pipeline(
             jd - FIXSTAR_DT,
             crate::types::Body::Sun,
             &eps_j2000,
+            models,
         )?;
         let mut xobs_dt = pp_dt.earth_helio;
         let offset = crate::calc::topo_offset(jd, flags, config, models);

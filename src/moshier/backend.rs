@@ -29,7 +29,7 @@ use super::moon::moshmoon2;
 use super::planets::moshplan2;
 use super::tables;
 
-fn embofs_mosh(jd: f64, earth: &mut [f64; 3], eps_date: &Epsilon) {
+fn embofs_mosh(jd: f64, earth: &mut [f64; 3], eps_date: &Epsilon, models: &AstroModels) {
     let t = (jd - J1900) / 36525.0;
 
     let mp = normalize_degrees(((1.44e-5 * t + 0.009192) * t + 477198.8491) * t + 296.104608);
@@ -74,7 +74,7 @@ fn embofs_mosh(jd: f64, earth: &mut [f64; 3], eps_date: &Epsilon) {
         &mut moon_xyz,
         jd,
         CalcFlags::empty(),
-        &AstroModels::default(),
+        models,
         PrecessionDirection::DateToJ2000,
     );
     let factor = 1.0 / (EARTH_MOON_MRAT + 1.0);
@@ -89,9 +89,14 @@ fn helio_to_equatorial_j2000(jd: f64, table: &super::PlantTbl, eps_j2000: &Epsil
     rotate_x_sincos(cart, -eps_j2000.sin_eps, eps_j2000.cos_eps)
 }
 
-fn earth_position(jd: f64, eps_j2000: &Epsilon, eps_date: &Epsilon) -> [f64; 3] {
+fn earth_position(
+    jd: f64,
+    eps_j2000: &Epsilon,
+    eps_date: &Epsilon,
+    models: &AstroModels,
+) -> [f64; 3] {
     let mut pos = helio_to_equatorial_j2000(jd, &tables::EAR404, eps_j2000);
-    embofs_mosh(jd, &mut pos, eps_date);
+    embofs_mosh(jd, &mut pos, eps_date, models);
     pos
 }
 
@@ -100,9 +105,10 @@ fn compute_planet(
     table: Option<&super::PlantTbl>,
     eps_j2000: &Epsilon,
     eps_date: &Epsilon,
+    models: &AstroModels,
 ) -> [f64; 6] {
-    let earth = earth_position(jd, eps_j2000, eps_date);
-    let earth_prev = earth_position(jd - PLAN_SPEED_INTV, eps_j2000, eps_date);
+    let earth = earth_position(jd, eps_j2000, eps_date, models);
+    let earth_prev = earth_position(jd - PLAN_SPEED_INTV, eps_j2000, eps_date, models);
 
     let (geo, geo_prev) = match table {
         Some(tbl) => {
@@ -137,7 +143,7 @@ fn compute_planet(
     ]
 }
 
-fn moon_equatorial_j2000(eval_jd: f64, eps_date: &Epsilon) -> [f64; 3] {
+fn moon_equatorial_j2000(eval_jd: f64, eps_date: &Epsilon, models: &AstroModels) -> [f64; 3] {
     let pol = moshmoon2(eval_jd);
     let cart = polar_to_cartesian(pol);
     let mut pos = rotate_x_sincos(cart, -eps_date.sin_eps, eps_date.cos_eps);
@@ -145,16 +151,16 @@ fn moon_equatorial_j2000(eval_jd: f64, eps_date: &Epsilon) -> [f64; 3] {
         &mut pos,
         eval_jd,
         CalcFlags::empty(),
-        &AstroModels::default(),
+        models,
         PrecessionDirection::DateToJ2000,
     );
     pos
 }
 
-fn compute_moon(jd: f64, eps_date: &Epsilon) -> [f64; 6] {
-    let pos = moon_equatorial_j2000(jd, eps_date);
-    let pos_plus = moon_equatorial_j2000(jd + MOON_SPEED_INTV, eps_date);
-    let pos_minus = moon_equatorial_j2000(jd - MOON_SPEED_INTV, eps_date);
+fn compute_moon(jd: f64, eps_date: &Epsilon, models: &AstroModels) -> [f64; 6] {
+    let pos = moon_equatorial_j2000(jd, eps_date, models);
+    let pos_plus = moon_equatorial_j2000(jd + MOON_SPEED_INTV, eps_date, models);
+    let pos_minus = moon_equatorial_j2000(jd - MOON_SPEED_INTV, eps_date, models);
 
     let mut result = [0.0; 6];
     for i in 0..3 {
@@ -202,15 +208,10 @@ pub fn planet_helio_velocity_at(
 
 /// Computes Earth's heliocentric J2000 equatorial velocity at `jd` by finite
 /// difference over `PLAN_SPEED_INTV`, including the Earth-Moon barycenter offset.
-pub fn earth_helio_velocity_at(jd: f64, eps_j2000: &Epsilon) -> [f64; 3] {
-    let eps_date = obliquity(jd, CalcFlags::empty(), &AstroModels::default());
-    let eps_date_prev = obliquity(
-        jd - PLAN_SPEED_INTV,
-        CalcFlags::empty(),
-        &AstroModels::default(),
-    );
-    let earth = earth_position(jd, eps_j2000, &eps_date);
-    let earth_prev = earth_position(jd - PLAN_SPEED_INTV, eps_j2000, &eps_date_prev);
+pub fn earth_helio_velocity_at(jd: f64, eps_j2000: &Epsilon, models: &AstroModels) -> [f64; 3] {
+    let eps_date = obliquity(jd, CalcFlags::empty(), models);
+    let earth = earth_position(jd, eps_j2000, &eps_date, models);
+    let earth_prev = earth_position(jd - PLAN_SPEED_INTV, eps_j2000, &eps_date, models);
     [
         (earth[0] - earth_prev[0]) / PLAN_SPEED_INTV,
         (earth[1] - earth_prev[1]) / PLAN_SPEED_INTV,
@@ -224,16 +225,15 @@ pub fn compute_pipeline(
     jd: f64,
     body: Body,
     eps_j2000: &Epsilon,
+    models: &AstroModels,
 ) -> Result<PipelinePositions, Error> {
-    let eps_date = obliquity(jd, CalcFlags::empty(), &AstroModels::default());
-    let eps_date_prev = obliquity(
-        jd - PLAN_SPEED_INTV,
-        CalcFlags::empty(),
-        &AstroModels::default(),
-    );
+    // One obliquity of date for both Earth samples: C's `embofs_mosh` reads the global
+    // `swed.oec` (set once per `swe_calc`), not a per-sample value. `models` must be the
+    // caller's -- C's `swi_epsiln`/`swi_precess` follow `swed.astro_models` (swisseph-rs/189).
+    let eps_date = obliquity(jd, CalcFlags::empty(), models);
 
-    let earth = earth_position(jd, eps_j2000, &eps_date);
-    let earth_prev = earth_position(jd - PLAN_SPEED_INTV, eps_j2000, &eps_date_prev);
+    let earth = earth_position(jd, eps_j2000, &eps_date, models);
+    let earth_prev = earth_position(jd - PLAN_SPEED_INTV, eps_j2000, &eps_date, models);
     let earth_helio = [
         earth[0],
         earth[1],
@@ -246,9 +246,9 @@ pub fn compute_pipeline(
     let planet_helio = match body {
         Body::Sun => [0.0; 6],
         Body::Moon => {
-            let moon = moon_equatorial_j2000(jd, &eps_date);
-            let moon_plus = moon_equatorial_j2000(jd + MOON_SPEED_INTV, &eps_date);
-            let moon_minus = moon_equatorial_j2000(jd - MOON_SPEED_INTV, &eps_date);
+            let moon = moon_equatorial_j2000(jd, &eps_date, models);
+            let moon_plus = moon_equatorial_j2000(jd + MOON_SPEED_INTV, &eps_date, models);
+            let moon_minus = moon_equatorial_j2000(jd - MOON_SPEED_INTV, &eps_date, models);
             let mut result = [0.0; 6];
             for i in 0..3 {
                 result[i] = moon[i];
@@ -282,7 +282,12 @@ pub fn compute_pipeline(
 /// Computes `body`'s geocentric J2000 equatorial position and velocity at `jd`
 /// using the Moshier analytical series, erroring if `jd` is outside the series'
 /// valid ephemeris range.
-pub fn compute(jd: f64, body: Body, eps_j2000: &Epsilon) -> Result<[f64; 6], Error> {
+pub fn compute(
+    jd: f64,
+    body: Body,
+    eps_j2000: &Epsilon,
+    models: &AstroModels,
+) -> Result<[f64; 6], Error> {
     match body {
         Body::Moon => {
             if !(MOSHLUEPH_START - 0.2..=MOSHLUEPH_END + 0.2).contains(&jd) {
@@ -292,8 +297,8 @@ pub fn compute(jd: f64, body: Body, eps_j2000: &Epsilon) -> Result<[f64; 6], Err
                     end: MOSHLUEPH_END,
                 });
             }
-            let eps_date = obliquity(jd, CalcFlags::empty(), &AstroModels::default());
-            Ok(compute_moon(jd, &eps_date))
+            let eps_date = obliquity(jd, CalcFlags::empty(), models);
+            Ok(compute_moon(jd, &eps_date, models))
         }
         Body::Earth => Ok([0.0; 6]),
         body => {
@@ -321,8 +326,8 @@ pub fn compute(jd: f64, body: Body, eps_j2000: &Epsilon) -> Result<[f64; 6], Err
                     end: MOSHPLEPH_END,
                 });
             }
-            let eps_date = obliquity(jd, CalcFlags::empty(), &AstroModels::default());
-            Ok(compute_planet(jd, table, eps_j2000, &eps_date))
+            let eps_date = obliquity(jd, CalcFlags::empty(), models);
+            Ok(compute_planet(jd, table, eps_j2000, &eps_date, models))
         }
     }
 }

@@ -19,7 +19,7 @@ fn load() -> Vec<CalcCase> {
         .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
 }
 
-fn body_from_c_id(id: i32) -> swisseph::Body {
+pub(super) fn body_from_c_id(id: i32) -> swisseph::Body {
     use swisseph::Body;
     match id {
         0 => Body::Sun,

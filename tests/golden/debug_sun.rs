@@ -67,7 +67,7 @@ fn debug_sun_positions() {
     use swisseph::types::AstroModels;
     use swisseph::types::Body;
     let eps_j2000 = obliquity(2451545.0, CalcFlags::empty(), &AstroModels::default());
-    let pp = compute_pipeline(jd, Body::Sun, &eps_j2000).unwrap();
+    let pp = compute_pipeline(jd, Body::Sun, &eps_j2000, &AstroModels::default()).unwrap();
     eprintln!(
         "Moshier earth_helio: {:+.15e} {:+.15e} {:+.15e}",
         pp.earth_helio[0], pp.earth_helio[1], pp.earth_helio[2]
