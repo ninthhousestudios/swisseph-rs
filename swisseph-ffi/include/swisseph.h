@@ -1266,8 +1266,8 @@ int32_t swisseph_houses_ex(const SweEphemeris *handle,
 // configured on the handle at construction time.
 //
 // # Parameters
-// - `cusp_speed`: out, nullable — cusp speeds (degrees/day), same sizing as `cusps`
-// - `ascmc_speed`: out, nullable — angular-point speeds (10 slots, same layout as `ascmc`)
+// - `cusp_speed`: out, nullable — cusp speeds (degrees/day; radians/day with `SEFLG_RADIANS`), same sizing as `cusps`
+// - `ascmc_speed`: out, nullable — angular-point speeds (degrees/day; radians/day with `SEFLG_RADIANS`), 10 slots, same layout as `ascmc`
 //
 // Cusps must be sized 13 for all systems except Gauquelin ('G') which needs 37.
 //

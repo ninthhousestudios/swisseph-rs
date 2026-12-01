@@ -211,7 +211,7 @@ pub unsafe extern "C" fn swisseph_houses_ex(
 ///
 /// # Parameters
 /// - `cusp_speed`: out, nullable — cusp speeds (degrees/day; radians/day with `SEFLG_RADIANS`), same sizing as `cusps`
-/// - `ascmc_speed`: out, nullable — angular-point speeds (10 slots, same layout as `ascmc`)
+/// - `ascmc_speed`: out, nullable — angular-point speeds (degrees/day; radians/day with `SEFLG_RADIANS`), 10 slots, same layout as `ascmc`
 ///
 /// Cusps must be sized 13 for all systems except Gauquelin ('G') which needs 37.
 ///

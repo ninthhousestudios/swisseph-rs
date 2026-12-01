@@ -178,9 +178,8 @@ src/
 │                          sidereal_houses_geom, apply_sidereal_shift, sidereal_frame_speeds
 │                          (frame-motion speed terms, central difference over ±0.1 day);
 │                          house_pos (swe_house_pos port: planet ecl.[lon,lat] → continuous house
-│                          position 1.0..13.0, all 25 HouseSystem variants incl. Alcabitius which
-│                          calc_h doesn't implement yet — house_pos's Alcabitius branch is
-│                          self-contained; Koch returns Err on circumpolar dfac-out-of-range;
+│                          position 1.0..13.0, all 25 HouseSystem variants; house_pos's Alcabitius
+│                          branch is self-contained; Koch returns Err on circumpolar dfac-out-of-range;
 │                          Sunshine requires Some(sundec) in range or Err) — helpers:
 │                          armc_to_mc_house_pos (degnorm-before-and-after-+180 variant, distinct
 │                          from crate::math::armc_to_mc and mc_like — c-ref-houses.md §12.1),
