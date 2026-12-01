@@ -409,7 +409,14 @@ impl Ephemeris {
         let (mut xreturn, x2000, flags_used) =
             self.calc_inner(jd_tt, jd_tt, body, flags, &config)?;
         if flags.contains(CalcFlags::SIDEREAL) && body != Body::EclipticNutation {
-            self.apply_sidereal(&mut xreturn, &x2000, jd_tt, flags_used, &config)?;
+            self.apply_sidereal(
+                &mut xreturn,
+                &x2000,
+                jd_tt,
+                Some(jd_tt),
+                flags_used,
+                &config,
+            )?;
         }
         Ok(CalcResult {
             data: Self::extract_for_body(&xreturn, body, flags_used),
@@ -458,7 +465,7 @@ impl Ephemeris {
     ) -> Result<f64, Error> {
         let idx = crate::ayanamsa::sidereal_index(config);
         if crate::ayanamsa::FIXED_STAR_INDICES.contains(&idx) {
-            let (daya, _) = self.fixstar_ayanamsa(jd_tt, flags, config)?;
+            let (daya, _) = self.fixstar_ayanamsa(jd_tt, None, flags, config)?;
             if !flags.contains(CalcFlags::NONUT) {
                 let dpsi = crate::nutation::nutation(jd_tt, flags, &config.astro_models).dpsi;
                 return Ok(daya + dpsi * crate::constants::RADTODEG);
@@ -1195,7 +1202,8 @@ impl Ephemeris {
 
         // §9 sidereal tail
         if flags.contains(CalcFlags::SIDEREAL) {
-            self.apply_sidereal(&mut xreturn, &x2000, jd_tt, flags, &config)?;
+            // swe_calc_pctr's sidereal tail runs outside any swe_calc: no tjd_calc.
+            self.apply_sidereal(&mut xreturn, &x2000, jd_tt, None, flags, &config)?;
         }
 
         Ok(CalcResult {
@@ -2484,9 +2492,23 @@ impl Ephemeris {
         // evals run without SPEED), collapsing the longitude speed to ~0.
         if flags.contains(CalcFlags::SIDEREAL) && body != Body::EclipticNutation {
             let pos_flags = flags_used & !CalcFlags::SPEED;
-            self.apply_sidereal(&mut x0, &x2000_0, jd_tt - dt, pos_flags, config)?;
-            self.apply_sidereal(&mut x2, &x2000_2, jd_tt + dt, pos_flags, config)?;
-            self.apply_sidereal(&mut x1, &x2000_1, jd_tt, pos_flags, config)?;
+            self.apply_sidereal(
+                &mut x0,
+                &x2000_0,
+                jd_tt - dt,
+                Some(jd_tt),
+                pos_flags,
+                config,
+            )?;
+            self.apply_sidereal(
+                &mut x2,
+                &x2000_2,
+                jd_tt + dt,
+                Some(jd_tt),
+                pos_flags,
+                config,
+            )?;
+            self.apply_sidereal(&mut x1, &x2000_1, jd_tt, Some(jd_tt), pos_flags, config)?;
         }
 
         crate::calc::denormalize_positions(&mut x0, &x1, &mut x2);
@@ -2498,11 +2520,15 @@ impl Ephemeris {
         })
     }
 
+    /// `jd_calc` is the date of the enclosing C `swe_calc` (`tjd_calc`), or `None`
+    /// outside one (pctr, nod_aps tails). A star-based ayanamsa's fixstar inherits it
+    /// for `.se1` file selection (swisseph-rs/182).
     pub(crate) fn apply_sidereal(
         &self,
         xreturn: &mut [f64; 24],
         x2000: &[f64; 6],
         jd_tt: f64,
+        jd_calc: Option<f64>,
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<(), Error> {
@@ -2581,7 +2607,7 @@ impl Ephemeris {
             // Default branch: ayanamsa subtraction on ecliptic polar
             let idx = crate::ayanamsa::sidereal_index(config);
             let (daya_val, daya_sp) = if crate::ayanamsa::FIXED_STAR_INDICES.contains(&idx) {
-                self.fixstar_ayanamsa(jd_tt, flags, config)?
+                self.fixstar_ayanamsa(jd_tt, jd_calc, flags, config)?
             } else {
                 let a = crate::ayanamsa::get_ayanamsa_with_speed(config, jd_tt, flags, models)?;
                 (a[0], a[1])
@@ -2622,6 +2648,21 @@ impl Ephemeris {
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<(String, CalcResult), Error> {
+        self.fixstar2_in_calc(star, jd_tt, None, flags, config)
+    }
+
+    /// [`fixstar2_with_config`](Self::fixstar2_with_config) with the date of an
+    /// enclosing C `swe_calc` (`tjd_calc`): a star-based ayanamsa calls swe_fixstar
+    /// from inside swe_calc, where `.se1` files are chosen by the calc date. `None` =
+    /// a direct call; each evaluation then chooses by its own date (swisseph-rs/182).
+    fn fixstar2_in_calc(
+        &self,
+        star: &str,
+        jd_tt: f64,
+        jd_calc: Option<f64>,
+        flags: CalcFlags,
+        config: &EphemerisConfig,
+    ) -> Result<(String, CalcResult), Error> {
         let config = self.effective_config(flags, config);
         // C's TT-domain swe_fixstar2 returns the caller's input iflag *unchanged*
         // (it passes iflag by value to fixstar_calc_from_struct, which plausibilizes
@@ -2638,7 +2679,7 @@ impl Ephemeris {
         } else {
             self.stars.search(star)?
         };
-        let data = self.calc_fixstar(&resolved, jd_tt, flags, &config)?;
+        let data = self.calc_fixstar(&resolved, jd_tt, jd_calc, flags, &config)?;
         let name = format!("{},{}", resolved.name, resolved.bayer);
         Ok((
             name,
@@ -2686,13 +2727,21 @@ impl Ephemeris {
         &self,
         star: &crate::stars::Star,
         jd: f64,
+        #[cfg_attr(
+            not(feature = "swisseph-files"),
+            expect(
+                unused_variables,
+                reason = "only the .se1 backend selects files by date"
+            )
+        )]
+        jd_calc: Option<f64>,
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<[f64; 6], Error> {
         match config.ephemeris_source {
             #[cfg(feature = "swisseph-files")]
             crate::types::EphemerisSource::Swiss => {
-                self.calc_fixstar_sweph(star, jd, flags, config)
+                self.calc_fixstar_sweph(star, jd, jd_calc, flags, config)
             }
             #[cfg(not(feature = "swisseph-files"))]
             crate::types::EphemerisSource::Swiss => {
@@ -2753,6 +2802,7 @@ impl Ephemeris {
         &self,
         star: &crate::stars::Star,
         jd: f64,
+        jd_calc: Option<f64>,
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<[f64; 6], Error> {
@@ -2760,19 +2810,18 @@ impl Ephemeris {
         use crate::constants::FIXSTAR_DT;
         use crate::sweph_file::types::{SEI_EMB, SEI_MOON};
 
-        // jd_calc = own date: C's fixstar_calc_from_struct calls main_planet_bary
-        // directly, so a direct swe_fixstar has no tjd_calc. Known gap: a star-based
-        // sidereal ayanamsa (True Citra etc.) calls swe_fixstar from INSIDE swe_calc,
-        // where C's tsel is the calc date; it is not threaded here. That only matters
-        // when an evaluation and the calc date straddle a sepl tfstart+1 (swisseph-rs/181).
-        let planet_file = find_file_or_nearest(&self.planet_files, SEI_EMB, jd, jd).ok_or(
+        // C's tsel: inside a swe_calc (star-based sidereal ayanamsa) both
+        // main_planet_bary evaluations choose their file by the calc date; a direct
+        // swe_fixstar has no tjd_calc, so each uses its own date (swisseph-rs/182).
+        let tsel = jd_calc.unwrap_or(jd);
+        let planet_file = find_file_or_nearest(&self.planet_files, SEI_EMB, jd, tsel).ok_or(
             Error::BeyondEphemerisLimits {
                 jd_tt: jd,
                 start: 0.0,
                 end: 0.0,
             },
         )?;
-        let moon_file = find_file_or_nearest(&self.moon_files, SEI_MOON, jd, jd).ok_or(
+        let moon_file = find_file_or_nearest(&self.moon_files, SEI_MOON, jd, tsel).ok_or(
             Error::BeyondEphemerisLimits {
                 jd_tt: jd,
                 start: 0.0,
@@ -2785,13 +2834,14 @@ impl Ephemeris {
         let sun_bary = pp.sun_bary;
 
         let jd_dt = jd - FIXSTAR_DT;
-        let planet_file_dt = find_file_or_nearest(&self.planet_files, SEI_EMB, jd_dt, jd_dt)
+        let tsel_dt = jd_calc.unwrap_or(jd_dt);
+        let planet_file_dt = find_file_or_nearest(&self.planet_files, SEI_EMB, jd_dt, tsel_dt)
             .ok_or(Error::BeyondEphemerisLimits {
                 jd_tt: jd_dt,
                 start: 0.0,
                 end: 0.0,
             })?;
-        let moon_file_dt = find_file_or_nearest(&self.moon_files, SEI_MOON, jd_dt, jd_dt).ok_or(
+        let moon_file_dt = find_file_or_nearest(&self.moon_files, SEI_MOON, jd_dt, tsel_dt).ok_or(
             Error::BeyondEphemerisLimits {
                 jd_tt: jd_dt,
                 start: 0.0,
@@ -3079,7 +3129,8 @@ impl Ephemeris {
                 x = cartesian_to_polar_with_speed(x);
                 let idx = crate::ayanamsa::sidereal_index(config);
                 let (daya_val, daya_sp) = if crate::ayanamsa::FIXED_STAR_INDICES.contains(&idx) {
-                    self.fixstar_ayanamsa(jd, iflag, config)?
+                    // Direct swe_fixstar: no enclosing swe_calc, so no tjd_calc.
+                    self.fixstar_ayanamsa(jd, None, iflag, config)?
                 } else {
                     let a = crate::ayanamsa::get_ayanamsa_with_speed(config, jd, iflag, models)?;
                     (a[0], a[1])
@@ -3123,6 +3174,7 @@ impl Ephemeris {
     fn fixstar_ayanamsa_single(
         &self,
         jd_tt: f64,
+        jd_calc: Option<f64>,
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<f64, Error> {
@@ -3148,45 +3200,60 @@ impl Ephemeris {
 
         let daya = match idx {
             17 => {
-                let (_, r) = self.fixstar2(",SgrA*", jd_tt, iflag_true)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",SgrA*", jd_tt, jd_calc, iflag_true, &self.config)?;
                 normalize_degrees(r.data[0] - 240.0)
             }
             27 => {
-                let (_, r) = self.fixstar2("Spica", jd_tt, iflag_true)?;
+                let (_, r) =
+                    self.fixstar2_in_calc("Spica", jd_tt, jd_calc, iflag_true, &self.config)?;
                 normalize_degrees(r.data[0] - 180.0)
             }
             28 => {
-                let (_, r) = self.fixstar2(",zePsc", jd_tt, iflag_true)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",zePsc", jd_tt, jd_calc, iflag_true, &self.config)?;
                 normalize_degrees(r.data[0] - 359.833_333_333_3)
             }
             29 => {
-                let (_, r) = self.fixstar2(",deCnc", jd_tt, iflag_true)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",deCnc", jd_tt, jd_calc, iflag_true, &self.config)?;
                 normalize_degrees(r.data[0] - 106.0)
             }
             30 => {
-                let (_, r) = self.fixstar2(",SgrA*", jd_tt, iflag_true)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",SgrA*", jd_tt, jd_calc, iflag_true, &self.config)?;
                 normalize_degrees(r.data[0] - 210.0 - 90.0 * 0.381_966_011_3)
             }
             31 => {
-                let (_, r) = self.fixstar2(",GP1958", jd_tt, iflag_galequ)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",GP1958", jd_tt, jd_calc, iflag_galequ, &self.config)?;
                 normalize_degrees(r.data[0] - 150.0)
             }
             32 => {
-                let (_, r) = self.fixstar2(",GPol", jd_tt, iflag_galequ)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",GPol", jd_tt, jd_calc, iflag_galequ, &self.config)?;
                 normalize_degrees(r.data[0] - 150.0)
             }
             33 => {
-                let (_, r) = self.fixstar2(",GPol", jd_tt, iflag_galequ)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",GPol", jd_tt, jd_calc, iflag_galequ, &self.config)?;
                 normalize_degrees(r.data[0] - 150.0 - 6.666_666_666_7)
             }
             35 => {
-                let (_, r) = self.fixstar2(",laSco", jd_tt, iflag_true)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",laSco", jd_tt, jd_calc, iflag_true, &self.config)?;
                 normalize_degrees(r.data[0] - 240.0)
             }
             36 => {
                 // GALCENT_MULA_WILHELM: SgrA* in equatorial, project RA → MC longitude.
                 // obliquity uses iflag_base (= ephe|NONUT), matching C's `iflag` at that point.
-                let (_, r) = self.fixstar2(",SgrA*", jd_tt, iflag_true | CalcFlags::EQUATORIAL)?;
+                let (_, r) = self.fixstar2_in_calc(
+                    ",SgrA*",
+                    jd_tt,
+                    jd_calc,
+                    iflag_true | CalcFlags::EQUATORIAL,
+                    &self.config,
+                )?;
                 let ra = r.data[0];
                 let eps_deg = crate::obliquity::obliquity(jd_tt, iflag_base, &config.astro_models)
                     .eps
@@ -3194,11 +3261,13 @@ impl Ephemeris {
                 normalize_degrees(armc_to_mc(ra, eps_deg) - 246.666_666_666_7)
             }
             39 => {
-                let (_, r) = self.fixstar2(",deCnc", jd_tt, iflag_true)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",deCnc", jd_tt, jd_calc, iflag_true, &self.config)?;
                 normalize_degrees(r.data[0] - 103.492_642_216_25)
             }
             40 => {
-                let (_, r) = self.fixstar2(",SgrA*", jd_tt, iflag_true)?;
+                let (_, r) =
+                    self.fixstar2_in_calc(",SgrA*", jd_tt, jd_calc, iflag_true, &self.config)?;
                 normalize_degrees(r.data[0] - 270.0)
             }
             _ => unreachable!("fixstar_ayanamsa_single: non-fixed-star index {idx}"),
@@ -3212,12 +3281,13 @@ impl Ephemeris {
     fn fixstar_ayanamsa(
         &self,
         jd_tt: f64,
+        jd_calc: Option<f64>,
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<(f64, f64), Error> {
         const TINTV: f64 = 0.001;
-        let d0 = self.fixstar_ayanamsa_single(jd_tt, flags, config)?;
-        let d2 = self.fixstar_ayanamsa_single(jd_tt - TINTV, flags, config)?;
+        let d0 = self.fixstar_ayanamsa_single(jd_tt, jd_calc, flags, config)?;
+        let d2 = self.fixstar_ayanamsa_single(jd_tt - TINTV, jd_calc, flags, config)?;
         // Both samples are independently normalized to [0,360); use the signed
         // shortest difference so a 360° wrap between samples doesn't blow up the
         // speed (~3.6e5 deg/day spike). diff_degrees returns a value in (-180,180].

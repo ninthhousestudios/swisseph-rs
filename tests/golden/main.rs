@@ -16,6 +16,7 @@ mod fictitious;
 mod fictitious_elements;
 mod file_boundary;
 mod fixstar;
+mod fixstar_aya_boundary;
 mod fixstar_ayanamsa;
 mod heliacal;
 mod heliacal_internals;

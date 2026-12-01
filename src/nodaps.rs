@@ -767,7 +767,8 @@ pub(crate) fn transform_nodaps_output(
 
         // --- sidereal projection (ECL_T0 / SSY_PLANE rigorous, or ayanamsa) ---
         if flags.contains(CalcFlags::SIDEREAL) {
-            eph.apply_sidereal(&mut xreturn, &x2000, tjd_et, flags, eph.config())?;
+            // swe_nod_aps's sidereal tail runs outside any swe_calc: no tjd_calc.
+            eph.apply_sidereal(&mut xreturn, &x2000, tjd_et, None, flags, eph.config())?;
         }
 
         out[ij] = extract_output(&xreturn, flags);
