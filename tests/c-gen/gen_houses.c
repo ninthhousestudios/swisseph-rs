@@ -10,6 +10,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include "swephexp.h"
 
 /* Battery reused across all houses sub-tasks. */
@@ -874,6 +875,138 @@ int main(void) {
                            t_ut, gq_bodies[ib4], im4, geopos[0], geopos[1], dgsect);
                 }
             }
+        }
+    }
+    printf("\n  ],\n");
+
+    /* --- speed_edges (swisseph-rs/163): C 2.10.04 analytic cusp speeds at the inputs the
+     * rework was about, across all 25 house-system letters. Non-finite values print as null.
+     *   - ecliptic-horizon tangency (armc 90/270 at 66.5607, plus 66.0 / 66.5 near it)
+     *   - Placidus/Gauquelin near the polar circle (66.5 armc 268.7; 66.5606 for G failure,
+     *     which must clear cusps 13..36)
+     *   - APC equator band (lat 5e-11, armc 242)
+     *   - Sunshine exact landings (Sun dec 0, armc multiple of 30, north and south)
+     *   - Sunshine 'I' NaN cusps at -70 / dec -20 (non-finite -> interpolation fallback) */
+    printf("  \"speed_edges\": [\n");
+    first = 1;
+    {
+        static char se_systems[] = {
+            'A', 'B', 'C', 'D', 'F', 'G', 'H', 'I', 'i', 'J', 'K', 'L', 'M', 'N',
+            'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y'
+        };
+        int n_se = sizeof(se_systems) / sizeof(se_systems[0]);
+        struct se_pt { double armc, geolat, sundec; };
+        struct se_pt se_pts[] = {
+            { 270.0, 66.5607, 10.0 },
+            {  90.0, 66.5607, -10.0 },
+            { 270.0, 66.0, 5.0 },
+            { 268.7, 66.5, 0.0 },
+            { 268.7, 66.5606, 0.0 },
+            { 242.0, 5e-11, 0.0 },
+            {  30.0, 47.4, 0.0 },
+            {  60.0, -35.0, 0.0 },
+            { 180.0, 52.0, 0.0 },
+            { 120.0, 75.0, 20.0 },
+            { 300.0, -75.0, -20.0 },
+            {   0.0, -70.0, -20.0 },
+            {  60.0, -70.0, -20.0 },
+        };
+        int n_pts = sizeof(se_pts) / sizeof(se_pts[0]);
+        double eps = 23.4392911;
+        int ip, is5, i;
+        for (ip = 0; ip < n_pts; ip++) {
+            for (is5 = 0; is5 < n_se; is5++) {
+                char hsys = se_systems[is5];
+                int ito = (hsys == 'G') ? 36 : 12;
+                int retc;
+                memset(cusp, 0, sizeof(cusp));
+                memset(cusp_speed, 0, sizeof(cusp_speed));
+                memset(ascmc, 0, sizeof(ascmc));
+                memset(ascmc_speed, 0, sizeof(ascmc_speed));
+                ascmc[9] = se_pts[ip].sundec;
+                retc = swe_houses_armc_ex2(se_pts[ip].armc, se_pts[ip].geolat, eps, hsys,
+                                           cusp, ascmc, cusp_speed, ascmc_speed, serr);
+                if (!first) printf(",\n");
+                first = 0;
+                printf("    {\"hsys\": \"%c\", \"armc\": %.20e, \"geolat\": %.20e, \"eps\": %.20e, "
+                       "\"sundec\": %.20e, \"retc\": %d, \"cusps\": [",
+                       hsys, se_pts[ip].armc, se_pts[ip].geolat, eps, se_pts[ip].sundec, retc);
+                for (i = 1; i <= ito; i++) {
+                    if (isfinite(cusp[i])) printf("%.20e", cusp[i]); else printf("null");
+                    printf("%s", (i < ito) ? ", " : "");
+                }
+                printf("], \"cusp_speed\": [");
+                for (i = 1; i <= ito; i++) {
+                    if (isfinite(cusp_speed[i])) printf("%.20e", cusp_speed[i]); else printf("null");
+                    printf("%s", (i < ito) ? ", " : "");
+                }
+                printf("], \"ascmc_speed\": [");
+                for (i = 0; i < 8; i++) {
+                    printf("%.20e%s", ascmc_speed[i], (i < 7) ? ", " : "");
+                }
+                printf("]}");
+            }
+        }
+    }
+    printf("\n  ],\n");
+
+    /* --- speed_edges_ut (swisseph-rs/163): swe_houses_ex2 paths whose speed contract changed
+     * in 2.10.04: SEFLG_RADIANS speeds, traditional sidereal (ayanamsa rate; W/N pinned; G),
+     * ECL_T0 near t0 (one-sided frame rate) and with NONUT, SSY_PLANE. */
+    printf("  \"speed_edges_ut\": [\n");
+    first = 1;
+    {
+        struct se_ut { double tjd_ut, geolat, geolon; int32 iflag; int sid_mode; char hsys; };
+        /* Lahiri t0 is 2435553.5 (TT); 2435553.45 UT is within 0.1 day of it. */
+        struct se_ut cases[] = {
+            { 2451545.0,  51.5, -0.13, SEFLG_RADIANS, -1, 'P' },
+            { 2451545.0,  51.5, -0.13, SEFLG_RADIANS, -1, 'Y' },
+            { 2451545.0,  51.5, -0.13, SEFLG_RADIANS, -1, 'G' },
+            { 2451545.0,  51.5, -0.13, SEFLG_SIDEREAL | SEFLG_RADIANS, SE_SIDM_FAGAN_BRADLEY, 'K' },
+            { 2451545.0,  51.5, -0.13, SEFLG_SIDEREAL, SE_SIDM_FAGAN_BRADLEY, 'W' },
+            { 2451545.0,  51.5, -0.13, SEFLG_SIDEREAL, SE_SIDM_FAGAN_BRADLEY, 'N' },
+            { 2451545.0,  51.5, -0.13, SEFLG_SIDEREAL, SE_SIDM_FAGAN_BRADLEY, 'G' },
+            { 2451545.0,  51.5, -0.13, SEFLG_SIDEREAL, SE_SIDM_FAGAN_BRADLEY, 'Y' },
+            { 2451545.0,  51.5, -0.13, SEFLG_SIDEREAL, SE_SIDM_FAGAN_BRADLEY, 'i' },
+            { 2451545.0,  70.0, -0.13, SEFLG_SIDEREAL, SE_SIDM_FAGAN_BRADLEY, 'G' },
+            { 2435553.45, 47.4,  8.5,  SEFLG_SIDEREAL, SE_SIDM_LAHIRI | SE_SIDBIT_ECL_T0, 'P' },
+            { 2435553.55, 47.4,  8.5,  SEFLG_SIDEREAL, SE_SIDM_LAHIRI | SE_SIDBIT_ECL_T0, 'P' },
+            { 2435553.55, 47.4,  8.5,  SEFLG_SIDEREAL, SE_SIDM_LAHIRI | SE_SIDBIT_ECL_T0, 'N' },
+            { 2460310.5, -33.87, 151.21, SEFLG_SIDEREAL | SEFLG_NONUT, SE_SIDM_LAHIRI | SE_SIDBIT_ECL_T0, 'Q' },
+            { 2460310.5, -33.87, 151.21, SEFLG_SIDEREAL, SE_SIDM_LAHIRI | SE_SIDBIT_SSY_PLANE, 'G' },
+            { 2460310.5,  70.0, 151.21, SEFLG_SIDEREAL, SE_SIDM_LAHIRI | SE_SIDBIT_SSY_PLANE, 'G' },
+        };
+        int n_cases = sizeof(cases) / sizeof(cases[0]);
+        int ic, i;
+        for (ic = 0; ic < n_cases; ic++) {
+            struct se_ut *c = &cases[ic];
+            int ito = (c->hsys == 'G') ? 36 : 12;
+            int retc;
+            if (c->sid_mode >= 0)
+                swe_set_sid_mode(c->sid_mode, 0, 0);
+            memset(cusp, 0, sizeof(cusp));
+            memset(cusp_speed, 0, sizeof(cusp_speed));
+            memset(ascmc, 0, sizeof(ascmc));
+            memset(ascmc_speed, 0, sizeof(ascmc_speed));
+            retc = swe_houses_ex2(c->tjd_ut, c->iflag, c->geolat, c->geolon, c->hsys, cusp, ascmc,
+                                  cusp_speed, ascmc_speed, serr);
+            if (!first) printf(",\n");
+            first = 0;
+            printf("    {\"tjd_ut\": %.20e, \"geolat\": %.20e, \"geolon\": %.20e, \"iflag\": %d, "
+                   "\"sid_mode\": %d, \"hsys\": \"%c\", \"retc\": %d, \"cusps\": [",
+                   c->tjd_ut, c->geolat, c->geolon, c->iflag, c->sid_mode, c->hsys, retc);
+            for (i = 1; i <= ito; i++)
+                printf("%.20e%s", cusp[i], (i < ito) ? ", " : "");
+            printf("], \"cusp_speed\": [");
+            for (i = 1; i <= ito; i++)
+                printf("%.20e%s", cusp_speed[i], (i < ito) ? ", " : "");
+            printf("], \"ascmc\": [");
+            for (i = 0; i < 8; i++)
+                printf("%.20e%s", ascmc[i], (i < 7) ? ", " : "");
+            printf("], \"ascmc_speed\": [");
+            for (i = 0; i < 8; i++)
+                printf("%.20e%s", ascmc_speed[i], (i < 7) ? ", " : "");
+            printf("]}");
         }
     }
     printf("\n  ]\n");

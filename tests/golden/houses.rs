@@ -172,6 +172,39 @@ struct GoldenData {
     house_pos: Vec<HousePosCase>,
     gauquelin_riseset: Vec<GauquelinRisesetCase>,
     gauquelin_sector: Vec<GauquelinSectorCase>,
+    speed_edges: Vec<SpeedEdgeCase>,
+    speed_edges_ut: Vec<SpeedEdgeUtCase>,
+}
+
+/// swisseph-rs/163: C 2.10.04 analytic cusp speeds at tangency / near-polar / equator /
+/// Sunshine exact-landing inputs, all 25 letters. `None` = C printed a non-finite value.
+#[derive(Deserialize)]
+struct SpeedEdgeCase {
+    hsys: String,
+    armc: f64,
+    geolat: f64,
+    eps: f64,
+    sundec: f64,
+    retc: i32,
+    cusps: Vec<Option<f64>>,
+    cusp_speed: Vec<Option<f64>>,
+    ascmc_speed: [f64; 8],
+}
+
+/// swisseph-rs/163: `swe_houses_ex2` paths whose speed contract changed in 2.10.04.
+#[derive(Deserialize)]
+struct SpeedEdgeUtCase {
+    tjd_ut: f64,
+    geolat: f64,
+    geolon: f64,
+    iflag: i32,
+    sid_mode: i32,
+    hsys: String,
+    retc: i32,
+    cusps: Vec<f64>,
+    cusp_speed: Vec<f64>,
+    ascmc: [f64; 8],
+    ascmc_speed: [f64; 8],
 }
 
 fn load() -> GoldenData {
@@ -231,10 +264,8 @@ fn quad_arith() {
         let result = houses_armc(c.armc, c.geolat, c.eps, hsys, None)
             .unwrap_or_else(|e| panic!("case {i} ({}): houses_armc failed: {e}", c.hsys));
 
-        // Porphyry cusp speeds are analytical (linear quadrant-rate interpolation);
-        // S/X/M/F/B use the driver-level finite-difference path, which is not
-        // bitwise-exact against C's central difference.
-        let speed_eps = if c.hsys == "O" { 1e-9 } else { 1e-7 };
+        // All six systems have closed-form speeds since C 2.10.04 (swisseph-rs/163): exact.
+        let speed_eps = 0.0;
 
         let label_base = format!(
             "case {i} ({} armc={:.6} geolat={:.6} eps={:.6})",
@@ -315,11 +346,12 @@ fn iterative() {
                 result.cusps[h],
                 1e-9,
             );
+            // Placidus plac_speed / Koch ad3 chain (C 2.10.04): exact.
             super::assert_f64_eps(
                 &format!("{label_base} cusp_speed[{h}]"),
                 c.cusp_speed[h - 1],
                 result.cusp_speeds[h],
-                1e-7,
+                0.0,
             );
         }
     }
@@ -348,11 +380,12 @@ fn gauquelin36() {
                 result.cusps[h],
                 1e-9,
             );
+            // plac_speed (C 2.10.04); residual is FP noise on the ~1e-14 cusp differences.
             super::assert_f64_eps(
                 &format!("{label_base} cusp_speed[{h}]"),
                 c.cusp_speed[h - 1],
                 result.cusp_speeds[h],
-                1e-7,
+                1e-12,
             );
         }
     }
@@ -414,9 +447,8 @@ fn closed_form_misc() {
                 result.cusps[h],
                 1e-9,
             );
-            // U's cusp speeds are stale pre-switch values (not analytical or finite-diff,
-            // see c-ref-houses.md §4.2e) — assert them exactly as C produces, including zeros.
-            let speed_eps = if c.hsys == "U" { 0.0 } else { 1e-7 };
+            // U/Y/L/Q speeds are closed form since C 2.10.04 (swisseph-rs/163): exact.
+            let speed_eps = 0.0;
             super::assert_f64_eps(
                 &format!("{label_base} cusp_speed[{h}]"),
                 c.cusp_speed[h - 1],
@@ -469,10 +501,8 @@ fn sunshine() {
                 result.cusps[h],
                 cusp_eps,
             );
-            // I/i use the driver-level finite-difference cusp speed path (do_interpol) --
-            // except the Porphyry-fallback cases, which use fill_porphyry's analytical speeds
-            // (do_interpol is never set on that path) and so get the tighter tolerance.
-            let speed_eps = if fallback { 1e-9 } else { 1e-7 };
+            // Treindl AscDash / Makransky slope (C 2.10.04) and the Porphyry fallback: exact.
+            let speed_eps = 0.0;
             super::assert_f64_eps(
                 &format!("{label_base} cusp_speed[{h}]"),
                 c.cusp_speed[h - 1],
@@ -761,6 +791,109 @@ fn gauquelin_riseset() {
                 1e-6
             };
             super::assert_f64_eps(&format!("{label} dgsect"), c.dgsect, dgsect, eps);
+        }
+    }
+}
+
+/// `|expected - actual| <= tol * max(1, |expected|)`: the tangency speeds reach ~4e4 deg/day,
+/// so an absolute bound would be either meaningless there or too loose elsewhere.
+fn assert_rel(label: &str, expected: f64, actual: f64, tol: f64) {
+    let bound = tol * expected.abs().max(1.0);
+    let diff = (expected - actual).abs();
+    assert!(
+        diff <= bound,
+        "{label}: expected {expected:.17e}, got {actual:.17e}, diff {diff:.3e} > {bound:.3e}"
+    );
+}
+
+#[test]
+fn speed_edges() {
+    let data = load();
+    assert_eq!(
+        data.speed_edges.len(),
+        325,
+        "expected 13 edge points x 25 house systems"
+    );
+    for (i, c) in data.speed_edges.iter().enumerate() {
+        let hsys = parse_hsys(&c.hsys);
+        let label = format!(
+            "case {i} ({} armc={} geolat={} sundec={} retc={})",
+            c.hsys, c.armc, c.geolat, c.sundec, c.retc
+        );
+        let r = houses_armc(c.armc, c.geolat, c.eps, hsys, Some(c.sundec))
+            .unwrap_or_else(|e| panic!("{label}: houses_armc failed: {e}"));
+        let ito = c.cusps.len();
+        let check = |what: &str, h: usize, exp: Option<f64>, act: f64| match exp {
+            Some(e) => assert_rel(&format!("{label} {what}[{h}]"), e, act, 1e-12),
+            None => assert!(
+                !act.is_finite(),
+                "{label} {what}[{h}]: C non-finite, got {act}"
+            ),
+        };
+        for h in 1..=ito {
+            check("cusp", h, c.cusps[h - 1], r.cusps[h]);
+            check("cusp_speed", h, c.cusp_speed[h - 1], r.cusp_speeds[h]);
+        }
+        let asp = r.ascmc_speeds.as_array();
+        for j in 0..8 {
+            assert_rel(
+                &format!("{label} ascmc_speed[{j}]"),
+                c.ascmc_speed[j],
+                asp[j],
+                1e-12,
+            );
+        }
+    }
+}
+
+#[test]
+fn speed_edges_ut() {
+    let data = load();
+    assert_eq!(data.speed_edges_ut.len(), 16);
+    for (i, c) in data.speed_edges_ut.iter().enumerate() {
+        let hsys = parse_hsys(&c.hsys);
+        // gen_houses sets the ephe path before this section, so the Sunshine Sun
+        // declination comes from the SE1 files on the C side.
+        let mut config = EphemerisConfig {
+            ephemeris_source: swisseph::EphemerisSource::Swiss,
+            ephe_path: Some(super::ephe_dir()),
+            ..EphemerisConfig::default()
+        };
+        if c.sid_mode >= 0 {
+            config.set_sidereal_mode(c.sid_mode, 0.0, 0.0);
+        }
+        let eph = Ephemeris::new(config).unwrap();
+        let flags = CalcFlags::from_bits_truncate(c.iflag as u32);
+        let label = format!(
+            "case {i} ({} tjd_ut={} geolat={} iflag={} sid_mode={} retc={})",
+            c.hsys, c.tjd_ut, c.geolat, c.iflag, c.sid_mode, c.retc
+        );
+        let r = eph
+            .houses_ex2(c.tjd_ut, flags, c.geolat, c.geolon, hsys)
+            .unwrap_or_else(|e| panic!("{label}: houses_ex2 failed: {e}"));
+        for h in 1..=c.cusps.len() {
+            assert_rel(
+                &format!("{label} cusp[{h}]"),
+                c.cusps[h - 1],
+                r.cusps[h],
+                1e-12,
+            );
+            assert_rel(
+                &format!("{label} cusp_speed[{h}]"),
+                c.cusp_speed[h - 1],
+                r.cusp_speeds[h],
+                1e-12,
+            );
+        }
+        let (a, asp) = (r.ascmc.as_array(), r.ascmc_speeds.as_array());
+        for j in 0..8 {
+            assert_rel(&format!("{label} ascmc[{j}]"), c.ascmc[j], a[j], 1e-12);
+            assert_rel(
+                &format!("{label} ascmc_speed[{j}]"),
+                c.ascmc_speed[j],
+                asp[j],
+                1e-12,
+            );
         }
     }
 }

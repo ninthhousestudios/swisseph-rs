@@ -7,8 +7,8 @@
 use crate::error::Error;
 use crate::flags::CalcFlags;
 use crate::math::{
-    cartesian_to_polar, cartesian_to_polar_with_speed, cotrans, cross_prod, diff_degrees,
-    dot_prod_unit, normalize_degrees, normalize_radians, polar_to_cartesian,
+    cartesian_to_polar, cartesian_to_polar_with_speed, cotrans, cotrans_with_speed, cross_prod,
+    diff_degrees, dot_prod_unit, normalize_degrees, normalize_radians, polar_to_cartesian,
     polar_to_cartesian_with_speed, rotate_x,
 };
 use crate::types::{AstroModels, HouseSystem, PrecessionDirection};
@@ -23,6 +23,9 @@ const MILLIARCSEC: f64 = 1.0 / 3600000.0;
 const SOLAR_YEAR: f64 = 365.242_198_93;
 const ARMCS: f64 = (SOLAR_YEAR + 1.0) / SOLAR_YEAR * 360.0;
 const NITER_MAX: i32 = 100;
+/// Denominator guard for the analytic cusp-speed code (C 2.10.04 `VERY_SMALL_DENOM`): only a
+/// divisor that would overflow is refused; `VERY_SMALL` is an angular tolerance.
+const VERY_SMALL_DENOM: f64 = 1e-200;
 
 // ---------------------------------------------------------------------------
 // Degree-wrapped trig macros (swehouse.h:89-98)
@@ -248,22 +251,20 @@ fn asc_dash(x: f64, f: f64, sine: f64, cose: f64) -> f64 {
 }
 
 /// `apc_sector(n, ph, e, az)` — radians in, degrees out. Port of the static `apc_sector` helper
-/// (swehouse.c:782-825) used by the `'Y'` (APC) house system. Works in radians throughout via
+/// (C 2.10.04 swehouse.c) used by the `'Y'` (APC) house system. Works in radians throughout via
 /// plain `tan`/`atan`/`atan2`/`sin`/`cos`, unlike the degree-macro style used everywhere else in
 /// this module — see c-ref-houses.md §12.3. `ph`=geolat, `e`=obliquity, `az`=armc.
+///
+/// 2.10.04 takes `sin(kv)` directly in place of the old `tan(dasc) * tan(ph)` round trip, which
+/// was 0/0 on the equator (the old code broke the tie with a constant and returned wrong cusps
+/// within 1e-10° of latitude 0).
 fn apc_sector(n: i32, ph: f64, e: f64, az: f64) -> f64 {
-    let (kv, dasc) = if (ph * crate::constants::RADTODEG).abs() > 90.0 - VERY_SMALL {
-        (0.0, 0.0)
+    let kv = if (ph * crate::constants::RADTODEG).abs() > 90.0 - VERY_SMALL {
+        0.0
     } else {
-        let kv = (ph.tan() * e.tan() * az.cos() / (1.0 + ph.tan() * e.tan() * az.sin())).atan();
-        let dasc = if (ph * crate::constants::RADTODEG).abs() < VERY_SMALL {
-            let d = (90.0 - VERY_SMALL) * crate::constants::DEGTORAD;
-            if ph < 0.0 { -d } else { d }
-        } else {
-            (kv.sin() / ph.tan()).atan()
-        };
-        (kv, dasc)
+        (ph.tan() * e.tan() * az.cos() / (1.0 + ph.tan() * e.tan() * az.sin())).atan()
     };
+    let skv = kv.sin();
     let is_below_hor = n < 8;
     let k = if is_below_hor {
         (n - 1) as f64
@@ -276,11 +277,189 @@ fn apc_sector(n: i32, ph: f64, e: f64, az: f64) -> f64 {
         kv + az + std::f64::consts::FRAC_PI_2 + k * (std::f64::consts::FRAC_PI_2 + kv) / 3.0
     };
     let a = normalize_radians(a);
-    let dret = (dasc.tan() * ph.tan() * az.sin() + a.sin()).atan2(
-        e.cos() * (dasc.tan() * ph.tan() * az.cos() + a.cos())
-            + e.sin() * ph.tan() * (az - a).sin(),
-    );
+    let dret = (skv * az.sin() + a.sin())
+        .atan2(e.cos() * (skv * az.cos() + a.cos()) + e.sin() * ph.tan() * (az - a).sin());
     normalize_degrees(dret * crate::constants::RADTODEG)
+}
+
+/// Closed-form derivative of [`apc_sector`] in `az`, scaled by `ARMCS` to degrees/day. Port of
+/// `apc_sector_speed` (C 2.10.04). Mirrors `apc_sector` line for line; change both together.
+fn apc_sector_speed(n: i32, ph: f64, e: f64, az: f64) -> f64 {
+    use std::f64::consts::FRAC_PI_2;
+    let (kv, dkv) = if (ph * crate::constants::RADTODEG).abs() > 90.0 - VERY_SMALL {
+        (0.0, 0.0)
+    } else {
+        let t = ph.tan() * e.tan();
+        let kv = (t * az.cos() / (1.0 + t * az.sin())).atan();
+        // Sum of squares: cannot cancel to zero the way 1 + T² + 2T·sin(az) can.
+        let den = (1.0 + t * az.sin()) * (1.0 + t * az.sin()) + (t * az.cos()) * (t * az.cos());
+        if den.abs() < VERY_SMALL_DENOM {
+            return 0.0;
+        }
+        (kv, -t * (az.sin() + t) / den)
+    };
+    let skv = kv.sin();
+    let dskv = kv.cos() * dkv;
+    let is_below_hor = n < 8;
+    let k = if is_below_hor {
+        (n - 1) as f64
+    } else {
+        (n - 13) as f64
+    };
+    let (a, da) = if is_below_hor {
+        (
+            kv + az + FRAC_PI_2 + k * (FRAC_PI_2 - kv) / 3.0,
+            dkv * (1.0 - k / 3.0) + 1.0,
+        )
+    } else {
+        (
+            kv + az + FRAC_PI_2 + k * (FRAC_PI_2 + kv) / 3.0,
+            dkv * (1.0 + k / 3.0) + 1.0,
+        )
+    };
+    let a = normalize_radians(a);
+    let p = ph.tan();
+    let nn = skv * az.sin() + a.sin();
+    let dd = e.cos() * (skv * az.cos() + a.cos()) + e.sin() * p * (az - a).sin();
+    let dn = dskv * az.sin() + skv * az.cos() + a.cos() * da;
+    let dd_ = e.cos() * (dskv * az.cos() - skv * az.sin() - a.sin() * da)
+        + e.sin() * p * (az - a).cos() * (1.0 - da);
+    if nn * nn + dd * dd < VERY_SMALL_DENOM {
+        // atan2() has no direction
+        return 0.0;
+    }
+    (dn * dd - nn * dd_) / (nn * nn + dd * dd) * ARMCS
+}
+
+/// Pole height of a Placidus / Gauquelin cusp from its own declination. Port of `plac_pole`
+/// (C 2.10.04). `None` on the equinox degeneracy (`tant → 0`) or outside `asin`'s domain.
+fn plac_pole(cusp: f64, tanfi: f64, fac: f64, sine: f64) -> Option<f64> {
+    let tant = tand(asind(sine * sind(cusp)));
+    if tant.abs() < VERY_SMALL {
+        return None;
+    }
+    let v = tanfi * tant;
+    if !(-1.0..=1.0).contains(&v) {
+        return None;
+    }
+    Some(atand(sind(asind(v) * fac) / tant))
+}
+
+/// Partial of `Asc1` in the pole height. Port of `AscDashPole` (C 2.10.04). Dimensionless
+/// (degrees per degree), no `ARMCS` factor.
+fn asc_dash_pole(x: f64, f: f64, sine: f64, cose: f64) -> f64 {
+    let sinx = sind(x);
+    let cosf = cosd(f);
+    let c = cose * cosd(x) - tand(f) * sine;
+    let d = sinx * sinx + c * c;
+    if d < VERY_SMALL_DENOM || cosf.abs() < VERY_SMALL_DENOM {
+        return 0.0;
+    }
+    sinx * sine / (cosf * cosf * d)
+}
+
+/// Derivative of [`plac_pole`] in the cusp. Port of `plac_pole_slope` (C 2.10.04). `None` on
+/// the degeneracies `plac_pole` reports and in the thin band where `|tanfi·T| → 1`.
+fn plac_pole_slope(cusp: f64, tanfi: f64, fac: f64, sine: f64) -> Option<f64> {
+    use crate::constants::{DEGTORAD, RADTODEG};
+    let s = sine * sind(cusp);
+    let rs = 1.0 - s * s;
+    if rs < VERY_SMALL_DENOM {
+        return None;
+    }
+    let dek = asind(s);
+    let cdek = cosd(dek);
+    let tt = tand(dek);
+    if tt.abs() < VERY_SMALL_DENOM {
+        return None;
+    }
+    let ddek = sine * cosd(cusp) / rs.sqrt();
+    let dtt = DEGTORAD * ddek / (cdek * cdek);
+    let v = tanfi * tt;
+    let rv = 1.0 - v * v;
+    if rv < VERY_SMALL_DENOM {
+        return None;
+    }
+    let dv = tanfi * dtt;
+    let a = asind(v) * fac;
+    let da = fac * RADTODEG / rv.sqrt() * dv;
+    let n = sind(a);
+    let dn = DEGTORAD * cosd(a) * da;
+    let q = n / tt;
+    Some(RADTODEG / (1.0 + q * q) * (dn * tt - n * dtt) / (tt * tt))
+}
+
+/// Implicit-function-theorem speed of a Placidus / Gauquelin cusp defined by
+/// `cusp = Asc1(rectasc, f(cusp))`. Port of `plac_speed` (C 2.10.04): refines the fixed point to
+/// 1e-9° (up to 20 steps), then returns `AscDash / (1 - A_f · df/dcusp)`.
+fn plac_speed(rectasc: f64, cusp: f64, f: f64, tanfi: f64, fac: f64, sine: f64, cose: f64) -> f64 {
+    let mut cusp = cusp;
+    let mut f = f;
+    for _ in 0..20 {
+        let Some(fc) = plac_pole(cusp, tanfi, fac, sine) else {
+            break;
+        };
+        f = fc;
+        let fc = asc1(rectasc, f, sine, cose);
+        if diff_degrees(fc, cusp).abs() < 1e-9 {
+            break;
+        }
+        cusp = fc;
+    }
+    let ad = asc_dash(rectasc, f, sine, cose);
+    if f.abs() > 90.0 - VERY_SMALL {
+        return ad;
+    }
+    let da_df = asc_dash_pole(rectasc, f, sine, cose);
+    let Some(df_dc) = plac_pole_slope(cusp, tanfi, fac, sine) else {
+        return ad;
+    };
+    let denom = 1.0 - da_df * df_dc;
+    if denom.abs() < VERY_SMALL_DENOM {
+        return ad;
+    }
+    ad / denom
+}
+
+/// Pullen SR sector widths for quadrant size `q`. Port of `pullen_sr_sectors` (C 2.10.04).
+/// Returns `(x, xr, xr3, xr4, r)`.
+fn pullen_sr_sectors(q: f64) -> (f64, f64, f64, f64, f64) {
+    let third = 1.0 / 3.0;
+    let two23 = (2.0_f64 * 2.0).powf(third); // 2^(2/3)
+    if q < 1e-30 {
+        // degenerate case of quadrant = zero
+        return (0.0, 0.0, 0.0, 180.0, 0.0);
+    }
+    let c = (180.0 - q) / q;
+    let csq = c * c;
+    let ccr = (csq - c).powf(third);
+    let cqx = (two23 * ccr + 1.0).sqrt();
+    let r1 = 0.5 * cqx;
+    let r2 = 0.5 * (-2.0 * (1.0 - 2.0 * c) / cqx - two23 * ccr + 2.0).sqrt();
+    let r = r1 + r2 - 0.5;
+    let x = q / (2.0 * r + 1.0);
+    let xr = r * x;
+    let xr3 = xr * r * r;
+    let xr4 = xr3 * r;
+    (x, xr, xr3, xr4, r)
+}
+
+/// Pullen SR sector widths differentiated in `q` by implicit differentiation of
+/// `F(r, q) = q r³ (2 + r) − (180 − q)(1 + 2r) = 0`. Port of `pullen_sr_slopes` (C 2.10.04).
+/// Returns `(dx, dxr, dxr3, dxr4)`.
+fn pullen_sr_slopes(q: f64, r: f64, x: f64, xr: f64, xr3: f64) -> (f64, f64, f64, f64) {
+    let dfdr = q * (4.0 * r * r * r + 6.0 * r * r) - 2.0 * (180.0 - q);
+    let dfdq = r * r * r * (2.0 + r) + (1.0 + 2.0 * r);
+    let den = 2.0 * r + 1.0;
+    if dfdr.abs() < VERY_SMALL_DENOM {
+        return (0.0, 0.0, 0.0, 0.0);
+    }
+    let dr = -dfdq / dfdr;
+    let dx = 1.0 / den - q * 2.0 * dr / (den * den);
+    let dxr = dr * x + r * dx;
+    let dxr3 = dxr * r * r + xr * 2.0 * r * dr;
+    let dxr4 = dxr3 * r + xr3 * dr;
+    (dx, dxr, dxr3, dxr4)
 }
 
 /// Keeps the Ascendant on the eastern hemisphere near the poles. Port of `fix_asc_polar`
@@ -349,8 +528,10 @@ fn fill_porphyry(
         cusp_speeds[10] = mc_speed;
         cusp_speeds[2] = ac_speed - q1_speed / 3.0;
         cusp_speeds[3] = ac_speed - q1_speed / 3.0 * 2.0;
-        cusp_speeds[11] = ac_speed + q1_speed / 3.0;
-        cusp_speeds[12] = ac_speed + q1_speed / 3.0 * 2.0;
+        // Cusps 11 and 12 are offsets from the MC, so they grow from mc_speed (C 2.10.04; the
+        // released 2.10.03 code grew them from ac_speed).
+        cusp_speeds[11] = mc_speed + q1_speed / 3.0;
+        cusp_speeds[12] = mc_speed + q1_speed / 3.0 * 2.0;
     }
     ac
 }
@@ -378,8 +559,8 @@ enum NewtonCusp {
     /// Converged; `f` is the pole height AT the converged cusp, required for the analytical
     /// `AscDash` speed call (speed is evaluated at the converged point, not finite-differenced).
     Converged { cusp: f64, f: f64 },
-    /// `|tant| < VERY_SMALL`: the cusp coincides with the AC/DC axis. Caller uses `rectasc` as
-    /// the cusp and `ARMCS` as the speed.
+    /// `|tant| < VERY_SMALL`: the cusp sits on an equinox. Caller uses `rectasc` as the cusp and
+    /// `AscDash(rectasc, atand(fac · tanfi))` (the finite limit of the pole height) as the speed.
     DegenerateAxis,
     /// Hit `NITER_MAX` without converging, OR converged/degenerated exactly on the `NITER_MAX`th
     /// iteration. C's post-loop check is `i >= niter_max` (swehouse.c:1667 et al.), which rejects
@@ -456,18 +637,148 @@ fn sunshine_init(lat: f64, dec: f64) -> ([f64; 13], bool) {
     (xh, arg.abs() < 1.0)
 }
 
+/// Last stage of the Makransky Sunshine solution: the cusp as a function of `w` (the house
+/// circle's position from the meridian), pole height fixed. Port of `makransky_cusp_from_w`
+/// (C 2.10.04), which carries three position fixes against 2.10.03: southern charts at exactly
+/// `w == 90`/`270` land on the correct meridian side, `w == 180` takes the `>= 180` branch, and
+/// the result is normalised to `[0, 360)`. The `z > 90` remap keeps the C author's own
+/// uncertainty ("I am not sure if I understood the remark 'value will fall away from cancer..'
+/// on page 146 correctly") — replicated verbatim, not "fixed".
+fn makransky_cusp_from_w(w: f64, pole: f64, ecl: f64, ih: usize, lat: f64) -> f64 {
+    let sinecl = sind(ecl);
+    let in_dc_quadrant = ih <= 3 || ih >= 11;
+    let cu = if w == 90.0 || w == 270.0 {
+        let mut at90 = w == 90.0;
+        if lat < 0.0 {
+            at90 = !at90;
+        }
+        let r = atand(sinecl * tand(pole));
+        if at90 {
+            if in_dc_quadrant { 90.0 + r } else { 90.0 - r }
+        } else if in_dc_quadrant {
+            270.0 - r
+        } else {
+            270.0 + r
+        }
+    } else {
+        let m = atand((tand(pole) / cosd(w)).abs());
+        let z = if in_dc_quadrant {
+            if w > 90.0 && w < 270.0 {
+                m - ecl
+            } else {
+                m + ecl
+            }
+        } else if w > 90.0 && w < 270.0 {
+            m + ecl
+        } else {
+            m - ecl
+        };
+        let mut r = 0.0;
+        let mut cu = if z == 90.0 {
+            if w < 180.0 { 90.0 } else { 270.0 }
+        } else {
+            r = atand((cosd(m) * tand(w) / cosd(z)).abs());
+            if w < 90.0 {
+                r
+            } else if w > 90.0 && w < 180.0 {
+                180.0 - r
+            } else if (180.0..270.0).contains(&w) {
+                180.0 + r
+            } else {
+                360.0 - r
+            }
+        };
+        if z > 90.0 {
+            cu = if w < 90.0 {
+                180.0 - r
+            } else if w > 90.0 && w < 180.0 {
+                r
+            } else if (180.0..270.0).contains(&w) {
+                360.0 - r
+            } else {
+                180.0 + r
+            };
+        }
+        if lat < 0.0 {
+            // Makransky deals with southern latitude this way.
+            cu = normalize_degrees(cu + 180.0);
+        }
+        cu
+    };
+    normalize_degrees(cu)
+}
+
+/// Closed-form `d(cusp)/dw` of [`makransky_cusp_from_w`], degrees per degree. Port of
+/// `makransky_slope_w` (C 2.10.04): `cos(m)`/`sin(m)` come from `S = sqrt(cos²w + tan²pole)`,
+/// never from `m`, to avoid cancellation near `w = 90/270`. `lat` is unused (the southern 180°
+/// shift has no derivative) but kept so the two functions take the same arguments.
+fn makransky_slope_w(w: f64, pole: f64, ecl: f64, ih: usize, _lat: f64) -> f64 {
+    use crate::constants::{DEGTORAD, RADTODEG};
+    let cw = cosd(w);
+    let sw = sind(w);
+    let tp = tand(pole);
+    let ce = cosd(ecl);
+    let se = sind(ecl);
+    let s = (cw * cw + tp * tp).sqrt();
+    if s == 0.0 {
+        return 0.0;
+    }
+    let sgncw = if cw < 0.0 { -1.0 } else { 1.0 };
+    let sgnsw = if w > 180.0 { -1.0 } else { 1.0 };
+    let cm = cw.abs() / s;
+    let sm = tp.abs() / s;
+    let sig = if ih <= 3 || ih >= 11 {
+        if w > 90.0 && w < 270.0 { -1.0 } else { 1.0 }
+    } else if w > 90.0 && w < 270.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let cz = cm * ce - sig * sm * se;
+    let sz = sm * ce + sig * cm * se;
+    let sgncz = if cz < 0.0 { -1.0 } else { 1.0 };
+    let ds = -sgncw * cm * sw * DEGTORAD;
+    let sdcz = -sgncw * sw * DEGTORAD * sm * sz;
+    let den = s * s * cz * cz + sw * sw;
+    if den < VERY_SMALL_DENOM {
+        return 0.0;
+    }
+    let sgn = if cz >= 0.0 {
+        if w <= 90.0 {
+            1.0
+        } else if w <= 180.0 {
+            -1.0
+        } else if w <= 270.0 {
+            1.0
+        } else {
+            -1.0
+        }
+    } else if w <= 90.0 {
+        -1.0
+    } else if w <= 180.0 {
+        1.0
+    } else if w <= 270.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    sgn * RADTODEG
+        * (sgnsw * cw * DEGTORAD * s * cz.abs() - sw.abs() * (ds * cz.abs() + sgncz * sdcz))
+        / den
+}
+
 /// Sunshine houses, Makransky solution (`'i'`). Port of `sunshine_solution_makransky`
-/// (swehouse.c:2906-3046) — read directly from C, not from the ref doc abstraction, per the
-/// sub-task's escape hatch: this is the most structurally intricate function in the file. The
-/// 4-to-8-way case split on the quadrant of `w` and the sign of `z-90` is ported verbatim,
-/// including the C author's own uncertainty about the `z>90` remap (their comment is preserved
-/// below). Returns `false` (ERR) if the Sun is exactly circumpolar at this lat/dec.
+/// (C 2.10.04). With `do_speed`, each cusp's speed is `makransky_slope_w · ARMCS`: only `w`
+/// depends on ARMC (one for one); the Sun's declination is held fixed. Returns `false` (ERR) if
+/// the Sun is exactly circumpolar at this lat/dec.
 fn sunshine_solution_makransky(
     th: f64,
     fi: f64,
     ekl: f64,
     dec: f64,
     cusps: &mut [f64; 37],
+    cusp_speeds: &mut [f64; 37],
+    do_speed: bool,
 ) -> bool {
     let (xh, ok) = sunshine_init(fi, dec);
     if !ok {
@@ -477,7 +788,6 @@ fn sunshine_solution_makransky(
     let coslat = cosd(fi);
     let tanlat = tand(fi);
     let tandec = tand(dec);
-    let sinecl = sind(ekl);
 
     for ih in 1..=12usize {
         if (ih - 1) % 3 == 0 {
@@ -508,69 +818,15 @@ fn sunshine_solution_makransky(
         };
         let pole = asind(sind(zd) * sinlat);
         let q = asind(tandec * tand(pole));
-        let in_dc_quadrant = ih <= 3 || ih >= 11;
-        let w = if in_dc_quadrant {
+        let w = if ih <= 3 || ih >= 11 {
             normalize_degrees(rah - q)
         } else {
             normalize_degrees(rah + q)
         };
-
-        let cu = if w == 90.0 {
-            let r = atand(sind(ekl) * tand(pole));
-            if in_dc_quadrant { 90.0 + r } else { 90.0 - r }
-        } else if w == 270.0 {
-            let r = atand(sinecl * tand(pole));
-            if in_dc_quadrant { 270.0 - r } else { 270.0 + r }
-        } else {
-            let m = atand((tand(pole) / cosd(w)).abs());
-            let z = if in_dc_quadrant {
-                if w > 90.0 && w < 270.0 {
-                    m - ekl
-                } else {
-                    m + ekl
-                }
-            } else if w > 90.0 && w < 270.0 {
-                m + ekl
-            } else {
-                m - ekl
-            };
-            let mut r = 0.0;
-            let mut cu = if z == 90.0 {
-                if w < 180.0 { 90.0 } else { 270.0 }
-            } else {
-                r = atand((cosd(m) * tand(w) / cosd(z)).abs());
-                if w < 90.0 {
-                    r
-                } else if w > 90.0 && w < 180.0 {
-                    180.0 - r
-                } else if w > 180.0 && w < 270.0 {
-                    180.0 + r
-                } else {
-                    360.0 - r
-                }
-            };
-            if z > 90.0 {
-                // "I am not sure if I understood the remark 'value will fall away from
-                // cancer..' on page 146 correctly." — C author's comment, swehouse.c:3037.
-                // Replicated verbatim, not "fixed".
-                cu = if w < 90.0 {
-                    180.0 - r
-                } else if w > 90.0 && w < 180.0 {
-                    r
-                } else if w > 180.0 && w < 270.0 {
-                    360.0 - r
-                } else {
-                    180.0 + r
-                };
-            }
-            if fi < 0.0 {
-                // Makransky deals with southern latitude this way. Note: unlike the rah
-                // adjustment above, this only applies in the general (w != 90, 270) branch.
-                cu = normalize_degrees(cu + 180.0);
-            }
-            cu
-        };
-        cusps[ih] = cu;
+        cusps[ih] = makransky_cusp_from_w(w, pole, ekl, ih, fi);
+        if do_speed {
+            cusp_speeds[ih] = makransky_slope_w(w, pole, ekl, ih, fi) * ARMCS;
+        }
     }
     true
 }
@@ -584,7 +840,15 @@ fn sunshine_solution_makransky(
 /// Returns `false` if any house hit the `c<1e-6` degeneracy; cusps are still filled in that case
 /// (the C loop does not early-return) but the caller discards them and falls back to Porphyry,
 /// matching the shared `retc==ERR` check in the `'I'`/`'i'` dispatcher (swehouse.c:1176-1180).
-fn sunshine_solution_treindl(th: f64, fi: f64, ekl: f64, dec: f64, cusps: &mut [f64; 37]) -> bool {
+fn sunshine_solution_treindl(
+    th: f64,
+    fi: f64,
+    ekl: f64,
+    dec: f64,
+    cusps: &mut [f64; 37],
+    cusp_speeds: &mut [f64; 37],
+    do_speed: bool,
+) -> bool {
     let (xh, _) = sunshine_init(fi, dec);
     let sinlat = sind(fi);
     let coslat = cosd(fi);
@@ -625,6 +889,11 @@ fn sunshine_solution_treindl(th: f64, fi: f64, ekl: f64, dec: f64, cusps: &mut [
             normalize_degrees(th + rax)
         };
         cusps[ih] = asc1(a, pole, sinecl, cosecl);
+        // pole and rax depend on latitude and solar declination only, so `a` advances with
+        // armc one for one and AscDash is the exact derivative (C 2.10.04).
+        if do_speed {
+            cusp_speeds[ih] = asc_dash(a, pole, sinecl, cosecl);
+        }
     }
     // `mc_under_horizon && !SUNSHINE_KEEP_MC_SOUTH` simplifies to `mc_under_horizon`, since the
     // compile-time constant is always 0 in C.
@@ -648,7 +917,9 @@ struct CalcH {
     cusp_speeds: [f64; 37],
     ascmc: AscMc,
     ascmc_speeds: AscMc,
-    do_interpol: bool,
+    /// C's `CalcH` returned ERR: a polar-circle or non-convergence fallback to Porphyry
+    /// (K, P, G, I/i). Only the twelve Porphyry cusps are then defined.
+    failed: bool,
 }
 
 fn calc_h(
@@ -659,7 +930,7 @@ fn calc_h(
     sundec: Option<f64>,
     do_speed: bool,
 ) -> Result<CalcH, Error> {
-    let th = armc;
+    let mut th = armc;
     let cose = cosd(eps);
     let sine = sind(eps);
     let tane = tand(eps);
@@ -701,10 +972,10 @@ fn calc_h(
         cusp_speeds[10] = mc_speed;
     }
 
-    let mut do_interpol = false;
-    // Set only by a fully-converged Gauquelin (36 independently-filled cusps) — the one system
-    // excluded, along with 'Y'/'I'/'i' (not yet ported), from the post-switch opposite-cusp
-    // mirror (swehouse.c:1985-2000, c-ref-houses.md §3 step 3).
+    let mut failed = false;
+    // Set by a fully-converged Gauquelin (36 independently-filled cusps), APC and a successful
+    // Sunshine — the systems excluded from the post-switch opposite-cusp mirror (C 2.10.04
+    // CalcH, `hsy != 'G' && hsy != 'Y' && toupper(hsy) != 'I'`).
     let mut skip_mirror = false;
 
     match hsys {
@@ -752,7 +1023,14 @@ fn calc_h(
             for (i, cs) in cusps.iter_mut().enumerate().take(13).skip(1) {
                 *cs = (i as f64 - 1.0) * 30.0;
             }
-            // No cusp_speed handling — see c-ref-houses.md §4.2(e).
+            // Constant cusps: they do not move at all (C 2.10.04).
+            if do_speed {
+                cusp_speeds
+                    .iter_mut()
+                    .take(13)
+                    .skip(1)
+                    .for_each(|v| *v = 0.0);
+            }
         }
         HouseSystem::Vehlow => {
             // V — equal houses after Vehlow (swehouse.c:1459-1473)
@@ -781,7 +1059,14 @@ fn calc_h(
             for i in 2..=12usize {
                 cusps[i] = normalize_degrees(cusps[1] + (i as f64 - 1.0) * 30.0);
             }
-            // No cusp_speed handling — see c-ref-houses.md §4.2(e).
+            // Sign-boundary cusps stand still between ingresses (C 2.10.04).
+            if do_speed {
+                cusp_speeds
+                    .iter_mut()
+                    .take(13)
+                    .skip(1)
+                    .for_each(|v| *v = 0.0);
+            }
         }
         HouseSystem::Porphyry => {
             // O — Porphyry (swehouse.c:1310-1335, label `porphyry:`)
@@ -811,7 +1096,16 @@ fn calc_h(
             cusps[10] = normalize_degrees(mc - s1 * 0.5);
             cusps[11] = normalize_degrees(mc + s4 * 0.5);
             cusps[12] = normalize_degrees(mc + s4 * 1.5);
-            do_interpol = do_speed;
+            // Sector widths depend only on acmc, which grows at dq (C 2.10.04).
+            if do_speed {
+                let dq = ac_speed - mc_speed;
+                cusp_speeds[1] = ac_speed - dq / 6.0;
+                cusp_speeds[2] = ac_speed - dq / 6.0;
+                cusp_speeds[3] = ac_speed - dq / 2.0;
+                cusp_speeds[10] = mc_speed + dq / 6.0;
+                cusp_speeds[11] = mc_speed + dq / 6.0;
+                cusp_speeds[12] = mc_speed + dq / 2.0;
+            }
         }
         HouseSystem::Alcabitius => {
             // B — Alcabitius semiarc (swehouse.c:1581-1622)
@@ -829,7 +1123,26 @@ fn calc_h(
             cusps[12] = asc1(normalize_degrees(th + 2.0 * sd3), 0.0, sine, cose);
             cusps[2] = asc1(normalize_degrees(th + 180.0 - 2.0 * sn3), 0.0, sine, cose);
             cusps[3] = asc1(normalize_degrees(th + 180.0 - sn3), 0.0, sine, cose);
-            do_interpol = do_speed;
+            // AscDash times the rate of its first argument; sda moves with the Ascendant
+            // through its declination. Dropped when r was clamped (C 2.10.04).
+            if do_speed {
+                let mut dsda = 0.0;
+                if r.abs() < 1.0 {
+                    let cdek = cosd(dek);
+                    dsda = tanfi * cosd(ac) * sine / ((1.0 - r * r).sqrt() * cdek * cdek * cdek)
+                        * ac_speed;
+                }
+                let k = dsda / (3.0 * ARMCS);
+                cusp_speeds[11] =
+                    asc_dash(normalize_degrees(th + sd3), 0.0, sine, cose) * (1.0 + k);
+                cusp_speeds[12] =
+                    asc_dash(normalize_degrees(th + 2.0 * sd3), 0.0, sine, cose) * (1.0 + 2.0 * k);
+                cusp_speeds[2] =
+                    asc_dash(normalize_degrees(th + 180.0 - 2.0 * sn3), 0.0, sine, cose)
+                        * (1.0 + 2.0 * k);
+                cusp_speeds[3] =
+                    asc_dash(normalize_degrees(th + 180.0 - sn3), 0.0, sine, cose) * (1.0 + k);
+            }
         }
         HouseSystem::Meridian => {
             // X — Meridian / axial rotation (swehouse.c:1485-1516)
@@ -842,11 +1155,18 @@ fn calc_h(
                 a = normalize_degrees(a + 30.0);
                 cusps[j] = mc_like(a, cose);
             }
+            // tan(lon) = tan(a)/cos(eps), a advancing at ARMCS (C 2.10.04).
+            if do_speed {
+                for i in 1..=12usize {
+                    let cl = cosd(cusps[i]);
+                    let sl = sind(cusps[i]);
+                    cusp_speeds[i] = ARMCS * (cl * cl + cose * cose * sl * sl) / cose;
+                }
+            }
             let acmc = diff_degrees(ac, mc);
             if acmc < 0.0 {
                 ac = normalize_degrees(ac + 180.0);
             }
-            do_interpol = do_speed;
         }
         HouseSystem::Morinus => {
             // M — Morinus (swehouse.c:1517-1540): same equatorial points as X, projected via
@@ -861,11 +1181,18 @@ fn calc_h(
                 let x = cotrans([a, 0.0, 1.0], eps);
                 cusps[j] = x[0];
             }
+            // tan(lon) = cos(eps) tan(a), a advancing at ARMCS (C 2.10.04).
+            if do_speed {
+                for i in 1..=12usize {
+                    let cl = cosd(cusps[i]);
+                    let sl = sind(cusps[i]);
+                    cusp_speeds[i] = ARMCS * (cose * cose * cl * cl + sl * sl) / cose;
+                }
+            }
             let acmc = diff_degrees(ac, mc);
             if acmc < 0.0 {
                 ac = normalize_degrees(ac + 180.0);
             }
-            do_interpol = do_speed;
         }
         HouseSystem::Carter => {
             // F — Carter "poli-equatorial" (swehouse.c:1541-1580)
@@ -880,7 +1207,15 @@ fn calc_h(
                 let ra = normalize_degrees(a + (i as f64 - 1.0) * 30.0);
                 cusps[i] = mc_like(ra, cose);
             }
-            do_interpol = do_speed;
+            // speed[i] = ac_speed · w(cusp[i]) / w(ac), w(L) = cos²L + cos²eps·sin²L (C 2.10.04).
+            if do_speed {
+                let wac = cosd(ac) * cosd(ac) + cose * cose * sind(ac) * sind(ac);
+                for i in [2usize, 3, 10, 11, 12] {
+                    let wc = cosd(cusps[i]) * cosd(cusps[i])
+                        + cose * cose * sind(cusps[i]) * sind(cusps[i]);
+                    cusp_speeds[i] = ac_speed * wc / wac;
+                }
+            }
         }
         HouseSystem::Regiomontanus => {
             // R — Regiomontanus (swehouse.c:1381-1409)
@@ -1005,6 +1340,11 @@ fn calc_h(
             if acmc < 0.0 {
                 ac = normalize_degrees(ac + 180.0);
             }
+            // C works on `fi` in place and "restores" it from the (possibly VERY_SMALL-clamped)
+            // co-latitude; the special points below read that round-tripped value. Within
+            // 1e-10 of the equator it differs from the input (5e-11 comes back as ~1e-10).
+            geolat = if fi2 > 0.0 { 90.0 - fi2 } else { -90.0 - fi2 };
+            th = normalize_degrees(th2 + 180.0);
         }
         HouseSystem::SavardA => {
             // J — Savard-A (swehouse.c:1182-1249)
@@ -1042,6 +1382,7 @@ fn calc_h(
             // K — Koch (swehouse.c:1250-1272): closed-form, no iteration. Fails outright (no
             // Newton attempt) in the polar circle, unlike the great-circle quadrant systems.
             if geolat.abs() >= 90.0 - eps {
+                failed = true;
                 ac = fill_porphyry(
                     &mut cusps,
                     &mut cusp_speeds,
@@ -1065,10 +1406,29 @@ fn calc_h(
                 cusps[2] = asc1(x2, geolat, sine, cose);
                 cusps[3] = asc1(x3, geolat, sine, cose);
                 if do_speed {
-                    cusp_speeds[11] = asc_dash(x11, geolat, sine, cose);
-                    cusp_speeds[12] = asc_dash(x12, geolat, sine, cose);
-                    cusp_speeds[2] = asc_dash(x2, geolat, sine, cose);
-                    cusp_speeds[3] = asc_dash(x3, geolat, sine, cose);
+                    // ad3 moves with the MC, so each Asc1 argument advances at a rate other
+                    // than armc's: chain rule through c = atand(tanfi/cosa) and
+                    // sina = sind(mc)·sine/cosd(fi) (C 2.10.04).
+                    use crate::constants::DEGTORAD;
+                    let mut dad3 = 0.0;
+                    if cosa > VERY_SMALL {
+                        let uu = sind(c) * sina;
+                        if uu.abs() < 1.0 {
+                            let dsina_dmc = cosd(mc) * DEGTORAD * sine / cosd(geolat);
+                            let dcosa_dsina = -sina / cosa;
+                            let dc_dcosa = (1.0 / DEGTORAD) * (-tanfi / (cosa * cosa))
+                                / (1.0 + (tanfi / cosa) * (tanfi / cosa));
+                            let du_dmc = (cosd(c) * DEGTORAD * sina * dc_dcosa * dcosa_dsina
+                                + sind(c))
+                                * dsina_dmc;
+                            dad3 = du_dmc / (3.0 * DEGTORAD * (1.0 - uu * uu).sqrt()) * mc_speed;
+                        }
+                    }
+                    let kk = dad3 / ARMCS;
+                    cusp_speeds[11] = asc_dash(x11, geolat, sine, cose) * (1.0 - 2.0 * kk);
+                    cusp_speeds[12] = asc_dash(x12, geolat, sine, cose) * (1.0 - kk);
+                    cusp_speeds[2] = asc_dash(x2, geolat, sine, cose) * (1.0 + kk);
+                    cusp_speeds[3] = asc_dash(x3, geolat, sine, cose) * (1.0 + 2.0 * kk);
                 }
             }
         }
@@ -1077,6 +1437,7 @@ fn calc_h(
             // 11, 12, 2, 3), each the same skeleton as a single Gauquelin sector but with fixed
             // fractional divisors instead of `ih2/9`.
             if geolat.abs() >= 90.0 - eps {
+                failed = true;
                 ac = fill_porphyry(
                     &mut cusps,
                     &mut cusp_speeds,
@@ -1090,25 +1451,28 @@ fn calc_h(
                 let a = asind(tanfi * tane);
                 let fh1 = atand(sind(a / 3.0) / tane);
                 let fh2 = atand(sind(a * 2.0 / 3.0) / tane);
+                // `fac` is C's literal `1.0 / 3` / `2.0 / 3` pole-height fraction for plac_speed.
                 let specs = [
-                    (11usize, fh1, normalize_degrees(30.0 + th), 3.0),
-                    (12usize, fh2, normalize_degrees(60.0 + th), 1.5),
-                    (2usize, fh2, normalize_degrees(120.0 + th), 1.5),
-                    (3usize, fh1, normalize_degrees(150.0 + th), 3.0),
+                    (11usize, fh1, normalize_degrees(30.0 + th), 3.0, 1.0 / 3.0),
+                    (12usize, fh2, normalize_degrees(60.0 + th), 1.5, 2.0 / 3.0),
+                    (2usize, fh2, normalize_degrees(120.0 + th), 1.5, 2.0 / 3.0),
+                    (3usize, fh1, normalize_degrees(150.0 + th), 3.0, 1.0 / 3.0),
                 ];
                 let mut fell_back = false;
-                for (idx, fh_init, rectasc, divisor) in specs {
+                for (idx, fh_init, rectasc, divisor, fac) in specs {
                     match placidus_newton_cusp(rectasc, fh_init, divisor, sine, cose, tanfi) {
                         NewtonCusp::Converged { cusp, f } => {
                             cusps[idx] = cusp;
                             if do_speed {
-                                cusp_speeds[idx] = asc_dash(rectasc, f, sine, cose);
+                                cusp_speeds[idx] =
+                                    plac_speed(rectasc, cusp, f, tanfi, fac, sine, cose);
                             }
                         }
                         NewtonCusp::DegenerateAxis => {
                             cusps[idx] = rectasc;
                             if do_speed {
-                                cusp_speeds[idx] = ARMCS;
+                                cusp_speeds[idx] =
+                                    asc_dash(rectasc, atand(fac * tanfi), sine, cose);
                             }
                         }
                         NewtonCusp::NonConverged => {
@@ -1118,6 +1482,7 @@ fn calc_h(
                     }
                 }
                 if fell_back {
+                    failed = true;
                     ac = fill_porphyry(
                         &mut cusps,
                         &mut cusp_speeds,
@@ -1136,6 +1501,7 @@ fn calc_h(
             // 180°-opposite partners. Counted clockwise. Excluded from the post-switch mirror —
             // it fills all 36 cusps itself.
             if geolat.abs() >= 90.0 - eps {
+                failed = true;
                 ac = fill_porphyry(
                     &mut cusps,
                     &mut cusp_speeds,
@@ -1155,12 +1521,13 @@ fn calc_h(
                     let fh_init = atand(sind(a * ih2 / 9.0) / tane);
                     let rectasc = normalize_degrees(90.0 / 9.0 * ih2 + th);
                     let divisor = 9.0 / ih2;
+                    let fac = ih2 / 9.0;
                     match placidus_newton_cusp(rectasc, fh_init, divisor, sine, cose, tanfi) {
                         NewtonCusp::Converged { cusp, f } => {
                             cusps[ih] = cusp;
                             cusps[ih + 18] = normalize_degrees(cusp + 180.0);
                             if do_speed {
-                                let sp = asc_dash(rectasc, f, sine, cose);
+                                let sp = plac_speed(rectasc, cusp, f, tanfi, fac, sine, cose);
                                 cusp_speeds[ih] = sp;
                                 cusp_speeds[ih + 18] = sp;
                             }
@@ -1169,8 +1536,9 @@ fn calc_h(
                             cusps[ih] = rectasc;
                             cusps[ih + 18] = normalize_degrees(rectasc + 180.0);
                             if do_speed {
-                                cusp_speeds[ih] = ARMCS;
-                                cusp_speeds[ih + 18] = ARMCS;
+                                let sp = asc_dash(rectasc, atand(fac * tanfi), sine, cose);
+                                cusp_speeds[ih] = sp;
+                                cusp_speeds[ih + 18] = sp;
                             }
                         }
                         NewtonCusp::NonConverged => {
@@ -1187,12 +1555,13 @@ fn calc_h(
                         let fh_init = atand(sind(a * ih2 / 9.0) / tane);
                         let rectasc = normalize_degrees(180.0 - ih2 * 90.0 / 9.0 + th);
                         let divisor = 9.0 / ih2;
+                        let fac = ih2 / 9.0;
                         match placidus_newton_cusp(rectasc, fh_init, divisor, sine, cose, tanfi) {
                             NewtonCusp::Converged { cusp, f } => {
                                 cusps[ih] = cusp;
                                 cusps[ih - 18] = normalize_degrees(cusp + 180.0);
                                 if do_speed {
-                                    let sp = asc_dash(rectasc, f, sine, cose);
+                                    let sp = plac_speed(rectasc, cusp, f, tanfi, fac, sine, cose);
                                     cusp_speeds[ih] = sp;
                                     cusp_speeds[ih - 18] = sp;
                                 }
@@ -1201,8 +1570,9 @@ fn calc_h(
                                 cusps[ih] = rectasc;
                                 cusps[ih - 18] = normalize_degrees(rectasc + 180.0);
                                 if do_speed {
-                                    cusp_speeds[ih] = ARMCS;
-                                    cusp_speeds[ih - 18] = ARMCS;
+                                    let sp = asc_dash(rectasc, atand(fac * tanfi), sine, cose);
+                                    cusp_speeds[ih] = sp;
+                                    cusp_speeds[ih - 18] = sp;
                                 }
                             }
                             NewtonCusp::NonConverged => {
@@ -1214,6 +1584,7 @@ fn calc_h(
                 }
 
                 if fell_back {
+                    failed = true;
                     ac = fill_porphyry(
                         &mut cusps,
                         &mut cusp_speeds,
@@ -1263,12 +1634,28 @@ fn calc_h(
                 cusps[2] = normalize_degrees(ac + 30.0 + d);
                 cusps[3] = normalize_degrees(ac + 60.0 + 3.0 * d);
             }
-            do_interpol = do_speed;
+            // Chain rule from ac_speed/mc_speed through acmc; the <=30° branches are part of
+            // Pullen's definition and have their own slope (C 2.10.04).
+            if do_speed {
+                let dq = ac_speed - mc_speed;
+                if acmc <= 30.0 {
+                    cusp_speeds[11] = mc_speed + dq / 2.0;
+                    cusp_speeds[12] = cusp_speeds[11];
+                } else {
+                    cusp_speeds[11] = mc_speed + dq / 4.0;
+                    cusp_speeds[12] = mc_speed + dq * 3.0 / 4.0;
+                }
+                if q1 <= 30.0 {
+                    cusp_speeds[2] = ac_speed - dq / 2.0;
+                    cusp_speeds[3] = cusp_speeds[2];
+                } else {
+                    cusp_speeds[2] = ac_speed - dq / 4.0;
+                    cusp_speeds[3] = ac_speed - dq * 3.0 / 4.0;
+                }
+            }
         }
         HouseSystem::PullenSR => {
-            // Q — Pullen SR "sinusoidal ratio" (swehouse.c:1336-1380)
-            let third = 1.0 / 3.0;
-            let two23 = (2.0_f64 * 2.0).powf(third);
+            // Q — Pullen SR "sinusoidal ratio" (C 2.10.04 case 'Q')
             let mut acmc = diff_degrees(ac, mc);
             if acmc < 0.0 {
                 ac = normalize_degrees(ac + 180.0);
@@ -1279,22 +1666,7 @@ fn calc_h(
             if q > 90.0 {
                 q = 180.0 - q;
             }
-            let (x, xr, xr3, xr4) = if q < 1e-30 {
-                (0.0, 0.0, 0.0, 180.0)
-            } else {
-                let c = (180.0 - q) / q;
-                let csq = c * c;
-                let ccr = (csq - c).powf(third);
-                let cqx = (two23 * ccr + 1.0).sqrt();
-                let r1 = 0.5 * cqx;
-                let r2 = 0.5 * (-2.0 * (1.0 - 2.0 * c) / cqx - two23 * ccr + 2.0).sqrt();
-                let r = r1 + r2 - 0.5;
-                let x = q / (2.0 * r + 1.0);
-                let xr = r * x;
-                let xr3 = xr * r * r;
-                let xr4 = xr3 * r;
-                (x, xr, xr3, xr4)
-            };
+            let (x, xr, xr3, xr4, rr) = pullen_sr_sectors(q);
             if acmc > 90.0 {
                 cusps[11] = normalize_degrees(mc + xr3);
                 cusps[12] = normalize_degrees(cusps[11] + xr4);
@@ -1306,7 +1678,28 @@ fn calc_h(
                 cusps[2] = normalize_degrees(ac + xr3);
                 cusps[3] = normalize_degrees(cusps[2] + xr4);
             }
-            do_interpol = do_speed;
+            // Same width-to-cusp mapping as just above, differentiated through q; keep the
+            // pairs in step. The q < 1e-4 collapse drops the width term (C 2.10.04).
+            if do_speed {
+                let mut dq = ac_speed - mc_speed;
+                let (dxdq, dxrdq, dxr3dq, dxr4dq) = if q < 1e-4 {
+                    (0.0, 0.0, 0.0, 0.0)
+                } else {
+                    pullen_sr_slopes(q, rr, x, xr, xr3)
+                };
+                if acmc > 90.0 {
+                    dq = -dq;
+                    cusp_speeds[11] = mc_speed + dxr3dq * dq;
+                    cusp_speeds[12] = cusp_speeds[11] + dxr4dq * dq;
+                    cusp_speeds[2] = ac_speed + dxrdq * dq;
+                    cusp_speeds[3] = cusp_speeds[2] + dxdq * dq;
+                } else {
+                    cusp_speeds[11] = mc_speed + dxrdq * dq;
+                    cusp_speeds[12] = cusp_speeds[11] + dxdq * dq;
+                    cusp_speeds[2] = ac_speed + dxr3dq * dq;
+                    cusp_speeds[3] = cusp_speeds[2] + dxr4dq * dq;
+                }
+            }
         }
         HouseSystem::KrusinskiPisaGoelzer => {
             // U — Krusinski-Pisa (swehouse.c:1731-1805): great circle through Asc and zenith,
@@ -1337,8 +1730,32 @@ fn calc_h(
                 cusps[i + 1] = cusp;
                 cusps[i + 7] = normalize_degrees(cusp + 180.0);
             }
-            // No cusp_speed handling: 'U' is not in the do_interpol set — cusp_speed[1,4,7,10]
-            // carry the stale pre-switch ac_speed/mc_speed, the rest stay zero (§4.2e).
+            // Speeds (C 2.10.04): only armc and the Ascendant (via its RA and declination)
+            // move. The two rotations carry a velocity with the position (swe_cotrans_sp), and
+            // the ecliptic/equator conversions use dRA/dlon = cos(eps)/(cos²lon + cos²eps·sin²lon).
+            if do_speed {
+                let xa = cotrans([ac, 0.0, 1.0], -eps);
+                let de = xa[1];
+                let wac = cosd(ac) * cosd(ac) + cose * cose * sind(ac) * sind(ac);
+                let dde = cosd(ac) * sine / cosd(de) * ac_speed;
+                let u = normalize_degrees(xa[0] - (th - 90.0));
+                let du = cose / wac * ac_speed - ARMCS;
+                let xb = cotrans_with_speed([u, de, 1.0, du, dde, 0.0], -(90.0 - geolat));
+                let kr = xb[0];
+                let dkr = xb[3];
+                for i in 0..6usize {
+                    let mut xc =
+                        cotrans_with_speed([30.0 * i as f64, 0.0, 1.0, 0.0, 0.0, 0.0], 90.0);
+                    xc[0] += kr;
+                    xc[3] = dkr;
+                    let xc = cotrans_with_speed(xc, 90.0 - geolat);
+                    let dra_i = xc[3] + ARMCS;
+                    let wc = cosd(cusps[i + 1]) * cosd(cusps[i + 1])
+                        + cose * cose * sind(cusps[i + 1]) * sind(cusps[i + 1]);
+                    cusp_speeds[i + 1] = dra_i * wc / cose;
+                    cusp_speeds[i + 7] = cusp_speeds[i + 1];
+                }
+            }
         }
         HouseSystem::APC => {
             // Y — APC houses (swehouse.c:1806-1829), via the radians-domain `apc_sector` helper.
@@ -1353,6 +1770,22 @@ fn calc_h(
             // MC near latitude 90 from apc_sector() is not accurate; use the real MC instead.
             cusps[10] = mc;
             cusps[4] = normalize_degrees(mc + 180.0);
+            // apc_sector differentiated in closed form; cusps 1/7 and 4/10 are the
+            // Ascendant/MC axes and take their speeds (C 2.10.04).
+            if do_speed {
+                for (i, cs) in cusp_speeds.iter_mut().enumerate().take(13).skip(1) {
+                    *cs = apc_sector_speed(
+                        i as i32,
+                        geolat * crate::constants::DEGTORAD,
+                        eps * crate::constants::DEGTORAD,
+                        th * crate::constants::DEGTORAD,
+                    );
+                }
+                cusp_speeds[10] = mc_speed;
+                cusp_speeds[4] = mc_speed;
+                cusp_speeds[1] = ac_speed;
+                cusp_speeds[7] = ac_speed;
+            }
             if geolat.abs() >= 90.0 - eps && diff_degrees(ac, mc) < 0.0 {
                 ac = normalize_degrees(ac + 180.0);
                 mc = normalize_degrees(mc + 180.0);
@@ -1360,7 +1793,6 @@ fn calc_h(
                     *cs = normalize_degrees(*cs + 180.0);
                 }
             }
-            do_interpol = do_speed;
             // Y fills all 12 cusps itself via independent geometry — excluded from the
             // post-switch opposite-cusp mirror (swehouse.c:1985-2000, §3 step 3).
             skip_mirror = true;
@@ -1388,13 +1820,33 @@ fn calc_h(
             }
             cusps[4] = normalize_degrees(cusps[10] + 180.0);
             cusps[7] = normalize_degrees(cusps[1] + 180.0);
+            // 1/10 are the Ascendant/MC (speeds set before the switch); 4/7 share them.
+            if do_speed {
+                cusp_speeds[4] = cusp_speeds[10];
+                cusp_speeds[7] = cusp_speeds[1];
+            }
             let ok = if hsys == HouseSystem::Sunshine {
-                sunshine_solution_treindl(th, geolat, eps, dec, &mut cusps)
+                sunshine_solution_treindl(
+                    th,
+                    geolat,
+                    eps,
+                    dec,
+                    &mut cusps,
+                    &mut cusp_speeds,
+                    do_speed,
+                )
             } else {
-                sunshine_solution_makransky(th, geolat, eps, dec, &mut cusps)
+                sunshine_solution_makransky(
+                    th,
+                    geolat,
+                    eps,
+                    dec,
+                    &mut cusps,
+                    &mut cusp_speeds,
+                    do_speed,
+                )
             };
             if ok {
-                do_interpol = do_speed;
                 // I/i fill all 12 cusps themselves via independent geometry — excluded from
                 // the post-switch opposite-cusp mirror (swehouse.c:1985-2000, §3 step 3).
                 skip_mirror = true;
@@ -1403,6 +1855,7 @@ fn calc_h(
                 // fall back to Porphyry. `hsy` becomes 'O' in C, so the post-switch mirror
                 // DOES run on this path (skip_mirror stays false) — fill_porphyry only fills
                 // cusps[1,2,3,10,11,12]; the mirror fills [4,5,6,7,8,9].
+                failed = true;
                 ac = fill_porphyry(
                     &mut cusps,
                     &mut cusp_speeds,
@@ -1416,8 +1869,8 @@ fn calc_h(
         }
     }
 
-    // Post-switch opposite-cusp mirror (swehouse.c:1985-2000) — skipped for G (fills all 36
-    // cusps itself) on a fully-converged path, and (not yet reachable) Y/I/i.
+    // Post-switch opposite-cusp mirror — skipped for G (fills all 36 cusps itself) on a
+    // fully-converged path, and for Y/I/i (opposite cusps are not 180° apart there).
     if !skip_mirror {
         cusps[4] = normalize_degrees(cusps[10] + 180.0);
         cusps[5] = normalize_degrees(cusps[11] + 180.0);
@@ -1425,7 +1878,7 @@ fn calc_h(
         cusps[7] = normalize_degrees(cusps[1] + 180.0);
         cusps[8] = normalize_degrees(cusps[2] + 180.0);
         cusps[9] = normalize_degrees(cusps[3] + 180.0);
-        if do_speed && !do_interpol {
+        if do_speed {
             cusp_speeds[4] = cusp_speeds[10];
             cusp_speeds[5] = cusp_speeds[11];
             cusp_speeds[6] = cusp_speeds[12];
@@ -1502,7 +1955,8 @@ fn calc_h(
     let ascmc = AscMc {
         ascendant: ac,
         mc,
-        armc: th,
+        // C's ascmc[2] is the driver's armc, not CalcH's `th` (which 'H' round-trips).
+        armc,
         vertex,
         equatorial_ascendant: equasc,
         coascendant_koch: coasc1,
@@ -1525,7 +1979,7 @@ fn calc_h(
         cusp_speeds,
         ascmc,
         ascmc_speeds,
-        do_interpol,
+        failed,
     })
 }
 
@@ -1533,52 +1987,15 @@ fn calc_h(
 // Driver — swe_houses_armc_ex2 (swehouse.c:622-774)
 // ---------------------------------------------------------------------------
 
-/// Upper bound on a physically plausible house-cusp or angle speed (deg/day).
-///
-/// House-cusp and angle speeds are obtained either analytically (`asc_dash`,
-/// which feeds the Ascendant/MC angle speeds and the equal-family cusp speeds)
-/// or by central finite differences over ARMC (the `do_interpol` systems: APC,
-/// Sunshine, Pullen SD/SR, Sripati, Carter, Gauquelin). Near an ecliptic–horizon
-/// tangency — where `geolat + eps ≈ 90°` and `ARMC ≈ 90°`/`270°`, so the ecliptic
-/// grazes the horizon — the Ascendant develops a 180° step and both formulations
-/// diverge *continuously* as `~C/offset`. Neither C's 90° straddle guard nor
-/// Timothy van der Ham's per-cusp raw-sample guard catches the steep shoulder
-/// adjacent to the tangency (the two probe samples differ by less than 90° yet
-/// their ratio to `2·dt` is enormous), producing absurd speeds above 10^6 °/day.
-///
-/// Legitimate speeds stay far below this bound: the widest observed in the golden
-/// battery is ~3165 °/day (Koch at 64°N). Any computed speed exceeding this cap is
-/// therefore a numerical artifact of the singularity and is zeroed — the same
-/// "no trustworthy derivative here" sentinel C uses when its own guard fires.
-///
-/// KNOWN LIMITATION (swisseph-rs/162): this cap *bounds* the pathology, it does not
-/// *eliminate* it. Because the divergence is continuous (`~C/offset`), no single
-/// magnitude threshold cleanly separates artifact from legitimate. At geometries
-/// just off the exact tangency (roughly `geolat` within ±0.6° of `90° − eps`, `ARMC`
-/// near 90°/270°) the shoulder peaks *below* 30000 °/day, so a band of bounded-but-
-/// still-bogus speeds in `(~3165, 30000]` survives this guard unchanged (peak observed
-/// ~29999 °/day ≈ 80 revolutions/day). Fully removing them would need a geometric
-/// domain guard on the tangency neighbourhood, which requires two tuned thresholds and
-/// can false-positive on legitimate high-latitude speeds; that was deliberately not
-/// adopted — the bounded residue in this degenerate near-polar corner is accepted as a
-/// known boundary. See swisseph-rs/162 for the decision record.
-/// See `tests/house_speed_tangency.rs` for the reproduction (swisseph-rs/160).
-const MAX_PLAUSIBLE_HOUSE_SPEED: f64 = 30_000.0;
-
-/// Zeroes a speed that exceeds [`MAX_PLAUSIBLE_HOUSE_SPEED`], leaving every
-/// plausible value bit-for-bit unchanged.
-#[inline]
-fn guard_house_speed(v: f64) -> f64 {
-    if v.abs() > MAX_PLAUSIBLE_HOUSE_SPEED {
-        0.0
-    } else {
-        v
-    }
-}
-
 /// Computes house cusps and angular points (`swe_houses_armc_ex2`) for house
 /// system `hsys` from sidereal time `armc`, geographic latitude `geolat`, and
-/// obliquity `eps`, including cusp/angle speeds via ARMC finite-differencing.
+/// obliquity `eps`, including cusp/angle speeds.
+///
+/// Since C 2.10.04 every house system computes its cusp speeds analytically
+/// (d(cusp)/d(armc) · ARMCS, obliquity and — for Sunshine — the Sun's
+/// declination held fixed). Whole Sign and Equal/0° Aries cusps report zero
+/// speed. Only a non-finite analytic speed or cusp falls back to central
+/// finite differences over ARMC.
 pub fn houses_armc(
     armc: f64,
     geolat: f64,
@@ -1586,22 +2003,57 @@ pub fn houses_armc(
     hsys: HouseSystem,
     sundec: Option<f64>,
 ) -> Result<HouseResult, Error> {
+    houses_armc_ex(armc, geolat, eps, hsys, sundec).map(|(r, _)| r)
+}
+
+/// [`houses_armc`] plus C's `retc < 0` signal: `true` when the system fell back
+/// to Porphyry (polar circle / non-convergence), in which case only cusps 1-12
+/// are defined and Gauquelin's 13-36 are zeroed. The sidereal wrappers need it
+/// to clamp their own `ito` to 12, as C does.
+fn houses_armc_ex(
+    armc: f64,
+    geolat: f64,
+    eps: f64,
+    hsys: HouseSystem,
+    sundec: Option<f64>,
+) -> Result<(HouseResult, bool), Error> {
     let armc = normalize_degrees(armc);
     let h = calc_h(armc, geolat, eps, hsys, sundec, true)?;
 
+    let mut ito = if hsys == HouseSystem::Gauquelin {
+        36
+    } else {
+        12
+    };
+    let mut cusps = h.cusps;
     let mut cusp_speeds = h.cusp_speeds;
-    let mut ascmc_speeds = h.ascmc_speeds;
+    if h.failed {
+        // On failure only the twelve Porphyry cusps exist; C 2.10.04 clears 13..ito so a
+        // failed Gauquelin call returns defined zeros there instead of partial sector data.
+        for i in 13..=ito {
+            cusps[i] = 0.0;
+            cusp_speeds[i] = 0.0;
+        }
+        ito = 12;
+    }
 
-    if h.do_interpol {
+    // Fallback (C 2.10.04): an analytic speed or a cusp that came back non-finite raises
+    // `do_interpol`, so the old central-difference interpolation produces the speed instead of
+    // letting a NaN/inf through (e.g. Sunshine 'I' NaN cusps beyond ~70° latitude).
+    let finite = |v: f64| v > -1e300 && v < 1e300;
+    let do_interpol = (1..=ito).any(|i| !finite(cusp_speeds[i]) || !finite(cusps[i]));
+    if do_interpol {
         let dt = 1.0 / 86400.0;
         let darmc = dt * ARMCS;
         let hm = calc_h(armc - darmc, geolat, eps, hsys, sundec, false);
         let hp = calc_h(armc + darmc, geolat, eps, hsys, sundec, false);
 
-        // Matches swe_houses_armc_ex2 (swehouse.c:704-716): if either side probe
-        // fails to converge, keep the already-computed main cusp_speeds instead
-        // of propagating the error.
-        if let (Ok(hm), Ok(hp)) = (hm, hp) {
+        // C requires both side samples to return OK (rm1, rp1 >= 0); a Porphyry fallback there
+        // is ERR and keeps the main sample's speeds.
+        if let (Ok(hm), Ok(hp)) = (hm, hp)
+            && !hm.failed
+            && !hp.failed
+        {
             let mut dt = dt;
             let mut hm_cusps = hm.cusps;
             let mut hp_cusps = hp.cusps;
@@ -1612,35 +2064,21 @@ pub fn houses_armc(
                 hm_cusps = h.cusps;
                 dt /= 2.0;
             }
-            for i in 1..=12usize {
+            for i in 1..=ito {
                 cusp_speeds[i] = diff_degrees(hp_cusps[i], hm_cusps[i]) / 2.0 / dt;
             }
         }
     }
 
-    // Ecliptic–horizon tangency domain guard: zero any speed that has diverged
-    // past a physically plausible rate (see MAX_PLAUSIBLE_HOUSE_SPEED). Applies
-    // to both the finite-difference cusp speeds above and the analytic angle
-    // speeds from `asc_dash`, which diverge from the same singularity.
-    for cs in cusp_speeds.iter_mut().skip(1) {
-        *cs = guard_house_speed(*cs);
-    }
-    ascmc_speeds.ascendant = guard_house_speed(ascmc_speeds.ascendant);
-    ascmc_speeds.mc = guard_house_speed(ascmc_speeds.mc);
-    ascmc_speeds.vertex = guard_house_speed(ascmc_speeds.vertex);
-    ascmc_speeds.equatorial_ascendant = guard_house_speed(ascmc_speeds.equatorial_ascendant);
-    ascmc_speeds.coascendant_koch = guard_house_speed(ascmc_speeds.coascendant_koch);
-    ascmc_speeds.coascendant_munkasey = guard_house_speed(ascmc_speeds.coascendant_munkasey);
-    ascmc_speeds.polar_ascendant = guard_house_speed(ascmc_speeds.polar_ascendant);
-    // `ascmc_speeds.armc` is the sidereal rate ARMCS (~361 °/day) — never an
-    // artifact, left untouched.
-
-    Ok(HouseResult {
-        cusps: h.cusps,
-        cusp_speeds,
-        ascmc: h.ascmc,
-        ascmc_speeds,
-    })
+    Ok((
+        HouseResult {
+            cusps,
+            cusp_speeds,
+            ascmc: h.ascmc,
+            ascmc_speeds: h.ascmc_speeds,
+        },
+        h.failed,
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -1649,8 +2087,10 @@ pub fn houses_armc(
 
 /// Traditional sidereal house computation: compute tropical houses via
 /// [`houses_armc`], then shift every cusp/ascmc entry (except `armc`) by the
-/// already-computed ayanamsa. Kept pure — the caller (`Ephemeris::houses_ex2`)
-/// resolves `ayanamsa` via `get_ayanamsa_ex` and passes it in.
+/// already-computed ayanamsa, and every speed by its rate. Kept pure — the
+/// caller (`Ephemeris::houses_ex2`) resolves `ayanamsa` via `get_ayanamsa_ex`
+/// and `ayanamsa_rate` (deg/day) as C 2.10.04 does: a central difference of
+/// `get_ayanamsa_ex` over `tjde ± 0.1`, or `0.0` if either evaluation failed.
 pub fn sidereal_houses_trad(
     armc: f64,
     geolat: f64,
@@ -1658,6 +2098,7 @@ pub fn sidereal_houses_trad(
     hsys: HouseSystem,
     sundec: Option<f64>,
     ayanamsa: f64,
+    ayanamsa_rate: f64,
 ) -> Result<HouseResult, Error> {
     // Whole Sign is computed as Equal, then re-fixed to 30-degree boundaries below.
     let ihs2 = if hsys == HouseSystem::WholeSign {
@@ -1665,9 +2106,10 @@ pub fn sidereal_houses_trad(
     } else {
         hsys
     };
-    let mut result = houses_armc(armc, geolat, eps, ihs2, sundec)?;
+    let (mut result, failed) = houses_armc_ex(armc, geolat, eps, ihs2, sundec)?;
 
-    let ito = if hsys == HouseSystem::Gauquelin {
+    // On failure only the twelve Porphyry cusps exist (C 2.10.04).
+    let ito = if hsys == HouseSystem::Gauquelin && !failed {
         36
     } else {
         12
@@ -1697,7 +2139,42 @@ pub fn sidereal_houses_trad(
         normalize_degrees(result.ascmc.coascendant_munkasey - ayanamsa);
     result.ascmc.polar_ascendant = normalize_degrees(result.ascmc.polar_ascendant - ayanamsa);
 
+    // Speeds (C 2.10.04). Whole Sign / 0° Aries cusps sit on sidereal sign boundaries and
+    // stand still: 'W' is computed as Equal above, so its equal-house speeds must be zeroed
+    // here. Every other cusp and every ascmc point except armc moves by the ayanamsa rate.
+    let pinned = matches!(hsys, HouseSystem::WholeSign | HouseSystem::EqualAries);
+    if pinned {
+        result
+            .cusp_speeds
+            .iter_mut()
+            .take(ito + 1)
+            .skip(1)
+            .for_each(|v| *v = 0.0);
+    }
+    if ayanamsa_rate != 0.0 {
+        if !pinned {
+            for v in result.cusp_speeds.iter_mut().take(ito + 1).skip(1) {
+                *v -= ayanamsa_rate;
+            }
+        }
+        shift_ascmc_speeds(&mut result.ascmc_speeds, 1.0, ayanamsa_rate);
+    }
+
     Ok(result)
+}
+
+/// `ascmc_speed[i] = ascmc_speed[i] * fac - shift` for every point except armc
+/// (`ascmc_speed[2]`), which only takes the `fac` scaling. Shared by the
+/// traditional (fac = 1) and ECL_T0/SSY_PLANE frame-speed corrections.
+fn shift_ascmc_speeds(sp: &mut AscMc, fac: f64, shift: f64) {
+    sp.ascendant = sp.ascendant * fac - shift;
+    sp.mc = sp.mc * fac - shift;
+    sp.armc = sp.armc * fac - 0.0;
+    sp.vertex = sp.vertex * fac - shift;
+    sp.equatorial_ascendant = sp.equatorial_ascendant * fac - shift;
+    sp.coascendant_koch = sp.coascendant_koch * fac - shift;
+    sp.coascendant_munkasey = sp.coascendant_munkasey * fac - shift;
+    sp.polar_ascendant = sp.polar_ascendant * fac - shift;
 }
 
 // ---------------------------------------------------------------------------
@@ -1722,19 +2199,11 @@ fn rotate_to_true_equator(pos: [f64; 3], vel: [f64; 3], eps: f64, nutlo: [f64; 2
     [pos[0], pos[1], pos[2], vel[0], vel[1], vel[2]]
 }
 
-/// Shared core of `sidereal_houses_ecl_t0`/`sidereal_houses_ssypl`: given the fully-precessed
-/// moving point `x` (Cartesian position+velocity, true-equator-of-`tjde` frame), compute the
-/// auxiliary obliquity `epsx` and auxiliary vernal point `xvpx` from the point's instantaneous
-/// orbital-plane normal, derive `armcx`, drive `houses_armc`, and return the raw (unsigned,
-/// un-offset) `dvpxe` distance for the caller to finish combining with its own ayanamsa terms.
-/// Ports the shared steps 1a/1b/2/3/4/5 (swehouse.c:358-388, swehouse.c:507-517).
-fn sidereal_houses_geom_core(
-    x: [f64; 6],
-    armc: f64,
-    lat: f64,
-    hsys: HouseSystem,
-    sundec: Option<f64>,
-) -> Result<(HouseResult, f64), Error> {
+/// Shared steps 1a/1b/2/5 of the ECL_T0 / SSY_PLANE frames: given the moving point `x`
+/// (Cartesian position+velocity, true-equator-of-date frame), return the distance `dvpx` of the
+/// auxiliary vernal point from the vernal point of date (on the equator), the auxiliary
+/// obliquity `epsx`, and the raw (unsigned, un-offset) distance `dvpxe` on the sidereal plane.
+fn aux_frame(x: [f64; 6]) -> (f64, f64, f64) {
     let xnorm = cross_prod([x[0], x[1], x[2]], [x[3], x[4], x[5]]);
     let rxy_sq = xnorm[0] * xnorm[0] + xnorm[1] * xnorm[1];
     let rxyz = (rxy_sq + xnorm[2] * xnorm[2]).sqrt();
@@ -1755,65 +2224,20 @@ fn sidereal_houses_geom_core(
 
     let x2 = cartesian_to_polar(xvpx);
     let dvpx = x2[0] * crate::constants::RADTODEG;
-    let armcx = normalize_degrees(armc - dvpx);
-
-    let result = houses_armc(armcx, lat, epsx, hsys, sundec)?;
     let dvpxe = acosd(dot_prod_unit([x[0], x[1], x[2]], xvpx));
-
-    Ok((result, dvpxe))
+    (dvpx, epsx, dvpxe)
 }
 
-/// Subtract `shift` from every cusp and `ascmc` entry (except `armc`), matching
-/// swehouse.c:391-401/519-529's tail (both callers, shared with [`sidereal_houses_trad`]'s
-/// equivalent loop). Re-fixes Equal-Aries cusps to exact 30-degree multiples afterward.
-fn apply_sidereal_shift(mut result: HouseResult, hsys: HouseSystem, shift: f64) -> HouseResult {
-    let ito = if hsys == HouseSystem::Gauquelin {
-        36
-    } else {
-        12
-    };
-    for cusp in result.cusps.iter_mut().take(ito + 1).skip(1) {
-        *cusp = normalize_degrees(*cusp - shift);
-    }
-
-    result.ascmc.ascendant = normalize_degrees(result.ascmc.ascendant - shift);
-    result.ascmc.mc = normalize_degrees(result.ascmc.mc - shift);
-    result.ascmc.vertex = normalize_degrees(result.ascmc.vertex - shift);
-    result.ascmc.equatorial_ascendant =
-        normalize_degrees(result.ascmc.equatorial_ascendant - shift);
-    result.ascmc.coascendant_koch = normalize_degrees(result.ascmc.coascendant_koch - shift);
-    result.ascmc.coascendant_munkasey =
-        normalize_degrees(result.ascmc.coascendant_munkasey - shift);
-    result.ascmc.polar_ascendant = normalize_degrees(result.ascmc.polar_ascendant - shift);
-
-    if hsys == HouseSystem::EqualAries {
-        for (i, cusp) in result.cusps.iter_mut().enumerate().take(13).skip(1) {
-            *cusp = (i as f64 - 1.0) * 30.0;
-        }
-    }
-
-    result
-}
-
-/// Sidereal houses projected onto the ecliptic of the ayanamsa epoch `t0`. Port of
-/// `sidereal_houses_ecl_t0` (swehouse.c:318-403). `t0`/`ayan_t0` are
-/// `EphemerisConfig::sidereal_t0`/`sidereal_ayan_t0` passed by the caller *unresolved* — unlike
-/// `swi_get_ayanamsa_ex`'s callers, C's own `sidereal_houses_ecl_t0` reads `sip->t0` raw, with no
-/// `t0_is_UT` deltaT adjustment (swehouse.c:341,350,388), so the Rust port must not apply
-/// `ayanamsa::resolve_t0` here either.
-#[allow(clippy::too_many_arguments)]
-pub fn sidereal_houses_ecl_t0(
+/// Frame of the ECL_T0 mode at `tjde` (C 2.10.04 `ecl_t0_frame`): `(dvpx, epsx, dvpxe)`, with
+/// `dvpxe` negated before `t0`. `eps` is the true obliquity and `nutlo` the nutation of `tjde`,
+/// in degrees.
+fn ecl_t0_frame(
     tjde: f64,
-    armc: f64,
     eps: f64,
     nutlo: [f64; 2],
-    lat: f64,
-    hsys: HouseSystem,
-    sundec: Option<f64>,
     t0: f64,
-    ayan_t0: f64,
     models: &AstroModels,
-) -> Result<HouseResult, Error> {
+) -> (f64, f64, f64) {
     let epst0 = crate::obliquity::obliquity(t0, CalcFlags::empty(), models).eps;
 
     // Vernal point as a unit vector on the mean ecliptic of t0 (pos=[1,0,0], unit angular
@@ -1823,58 +2247,32 @@ pub fn sidereal_houses_ecl_t0(
 
     // t0 -> J2000 -> tjde (position and velocity precessed as separate 3-vectors, matching C's
     // two-call-per-leg structure).
-    crate::precession::precess(
-        &mut pos,
-        t0,
-        CalcFlags::empty(),
-        models,
-        PrecessionDirection::DateToJ2000,
-    );
-    crate::precession::precess(
-        &mut pos,
-        tjde,
-        CalcFlags::empty(),
-        models,
-        PrecessionDirection::J2000ToDate,
-    );
-    crate::precession::precess(
-        &mut vel,
-        t0,
-        CalcFlags::empty(),
-        models,
-        PrecessionDirection::DateToJ2000,
-    );
-    crate::precession::precess(
-        &mut vel,
-        tjde,
-        CalcFlags::empty(),
-        models,
-        PrecessionDirection::J2000ToDate,
-    );
+    for v in [&mut pos, &mut vel] {
+        crate::precession::precess(
+            v,
+            t0,
+            CalcFlags::empty(),
+            models,
+            PrecessionDirection::DateToJ2000,
+        );
+        crate::precession::precess(
+            v,
+            tjde,
+            CalcFlags::empty(),
+            models,
+            PrecessionDirection::J2000ToDate,
+        );
+    }
 
     let x = rotate_to_true_equator(pos, vel, eps, nutlo);
-    let (result, dvpxe) = sidereal_houses_geom_core(x, armc, lat, hsys, sundec)?;
+    let (dvpx, epsx, dvpxe) = aux_frame(x);
     let dvpxe = if tjde < t0 { -dvpxe } else { dvpxe };
-
-    Ok(apply_sidereal_shift(result, hsys, dvpxe + ayan_t0))
+    (dvpx, epsx, dvpxe)
 }
 
-/// Sidereal houses projected onto the solar-system invariable plane. Port of
-/// `sidereal_houses_ssypl` (swehouse.c:425-532). Same `t0`/`ayan_t0` raw-usage caveat as
-/// [`sidereal_houses_ecl_t0`] applies.
-#[allow(clippy::too_many_arguments)]
-pub fn sidereal_houses_ssypl(
-    tjde: f64,
-    armc: f64,
-    eps: f64,
-    nutlo: [f64; 2],
-    lat: f64,
-    hsys: HouseSystem,
-    sundec: Option<f64>,
-    t0: f64,
-    ayan_t0: f64,
-    models: &AstroModels,
-) -> Result<HouseResult, Error> {
+/// Frame of the SSY_PLANE mode at `tjde` (C 2.10.04 `ssypl_frame`): `(dvpx, epsx, dvpxe)`, with
+/// `dvpxe` measured from the sidereal zero point of 2000 on the solar-system plane.
+fn ssypl_frame(tjde: f64, eps: f64, nutlo: [f64; 2], models: &AstroModels) -> (f64, f64, f64) {
     use crate::constants::{J2000, RADTODEG, SSY_PLANE_INCL, SSY_PLANE_NODE, SSY_PLANE_NODE_E2000};
 
     let eps2000 = crate::obliquity::obliquity(J2000, CalcFlags::empty(), models).eps;
@@ -1891,46 +2289,245 @@ pub fn sidereal_houses_ssypl(
     let mut vel = rotate_x([cart[3], cart[4], cart[5]], -eps2000);
 
     // To mean equator of t.
-    crate::precession::precess(
-        &mut pos,
-        tjde,
-        CalcFlags::empty(),
-        models,
-        PrecessionDirection::J2000ToDate,
-    );
-    crate::precession::precess(
-        &mut vel,
-        tjde,
-        CalcFlags::empty(),
-        models,
-        PrecessionDirection::J2000ToDate,
-    );
+    for v in [&mut pos, &mut vel] {
+        crate::precession::precess(
+            v,
+            tjde,
+            CalcFlags::empty(),
+            models,
+            PrecessionDirection::J2000ToDate,
+        );
+    }
 
     // To true equator of t (identical tail to ecl_t0).
     let x = rotate_to_true_equator(pos, vel, eps, nutlo);
-    let (result, dvpxe) = sidereal_houses_geom_core(x, armc, lat, hsys, sundec)?;
-    // Always positive for dates after 5400 BC (swehouse.c:516) -- no tjde<t0 sign flip here,
-    // unlike ecl_t0.
-    let dvpxe = dvpxe - SSY_PLANE_NODE * RADTODEG;
+    let (dvpx, epsx, dvpxe) = aux_frame(x);
+    // Always positive for dates after 5400 BC -- no tjde<t0 sign flip here, unlike ecl_t0.
+    (dvpx, epsx, dvpxe - SSY_PLANE_NODE * RADTODEG)
+}
 
-    // Ayanamsa between t0 and J2000, measured on the solar-system plane (swehouse.c:518-531).
-    let mut x0 = [1.0, 0.0, 0.0];
-    if t0 != J2000 {
-        crate::precession::precess(
-            &mut x0,
-            t0,
-            CalcFlags::empty(),
-            models,
-            PrecessionDirection::DateToJ2000,
-        );
+/// Subtract `shift` from cusps `1..=ito` and every `ascmc` entry (except `armc`), matching the
+/// C tail shared by `sidereal_houses_ecl_t0`/`_ssypl`. Re-fixes Equal-Aries cusps to exact
+/// 30-degree multiples afterward.
+fn apply_sidereal_shift(
+    mut result: HouseResult,
+    hsys: HouseSystem,
+    ito: usize,
+    shift: f64,
+) -> HouseResult {
+    for cusp in result.cusps.iter_mut().take(ito + 1).skip(1) {
+        *cusp = normalize_degrees(*cusp - shift);
     }
-    let x0 = rotate_x(x0, eps2000);
-    let mut x0pol = cartesian_to_polar(x0);
-    x0pol[0] -= SSY_PLANE_NODE_E2000;
-    let x0cart = rotate_x(polar_to_cartesian(x0pol), SSY_PLANE_INCL);
-    let x00 = (cartesian_to_polar(x0cart)[0] + SSY_PLANE_NODE) * RADTODEG;
 
-    Ok(apply_sidereal_shift(result, hsys, dvpxe + ayan_t0 + x00))
+    result.ascmc.ascendant = normalize_degrees(result.ascmc.ascendant - shift);
+    result.ascmc.mc = normalize_degrees(result.ascmc.mc - shift);
+    result.ascmc.vertex = normalize_degrees(result.ascmc.vertex - shift);
+    result.ascmc.equatorial_ascendant =
+        normalize_degrees(result.ascmc.equatorial_ascendant - shift);
+    result.ascmc.coascendant_koch = normalize_degrees(result.ascmc.coascendant_koch - shift);
+    result.ascmc.coascendant_munkasey =
+        normalize_degrees(result.ascmc.coascendant_munkasey - shift);
+    result.ascmc.polar_ascendant = normalize_degrees(result.ascmc.polar_ascendant - shift);
+
+    if hsys == HouseSystem::EqualAries {
+        for (i, cusp) in result.cusps.iter_mut().enumerate().take(ito + 1).skip(1) {
+            *cusp = (i as f64 - 1.0) * 30.0;
+        }
+    }
+
+    result
+}
+
+/// Which auxiliary frame a geometric sidereal mode projects onto.
+#[derive(Clone, Copy)]
+enum SiderealFrame {
+    /// `SE_SIDBIT_ECL_T0`: ecliptic of the ayanamsa epoch `t0`.
+    EclT0 { t0: f64 },
+    /// `SE_SIDBIT_SSY_PLANE`: solar-system invariable plane.
+    SsyPlane,
+}
+
+impl SiderealFrame {
+    fn frame(self, tjde: f64, eps: f64, nutlo: [f64; 2], models: &AstroModels) -> (f64, f64, f64) {
+        match self {
+            SiderealFrame::EclT0 { t0 } => ecl_t0_frame(tjde, eps, nutlo, t0, models),
+            SiderealFrame::SsyPlane => ssypl_frame(tjde, eps, nutlo, models),
+        }
+    }
+}
+
+/// Add the motion of the auxiliary frame to the speeds of the ECL_T0 / SSY_PLANE modes. Port of
+/// `sidereal_frame_speeds` (C 2.10.04): cusps are `f(armc − dvpx, epsx) − dvpxe − const`, so
+/// `armcx` moves at `ARMCS − d(dvpx)/dt` and the frame turns at `d(dvpxe)/dt`. The rates are
+/// central differences over 0.2 day with that date's obliquity/nutation (as `houses_ex2`); in
+/// ECL_T0 mode, within 0.1 day of `t0` the difference is one-sided on `tjde`'s side because
+/// `dvpxe` changes sign there. 0° Aries cusps stand still; armc takes only the `fac` scaling.
+fn sidereal_frame_speeds(
+    frame: SiderealFrame,
+    tjde: f64,
+    nonut: bool,
+    hsys: HouseSystem,
+    ito: usize,
+    models: &AstroModels,
+    result: &mut HouseResult,
+) {
+    use crate::constants::RADTODEG;
+    let (mut t1, mut t2) = (tjde - 0.1, tjde + 0.1);
+    if let SiderealFrame::EclT0 { t0 } = frame {
+        if tjde >= t0 && t1 < t0 {
+            t1 = tjde;
+            t2 = tjde + 0.2;
+        } else if tjde < t0 && t2 >= t0 {
+            t1 = tjde - 0.2;
+            t2 = tjde;
+        }
+    }
+    let sample = |t: f64| {
+        let epsm = crate::obliquity::obliquity(t, CalcFlags::empty(), models).eps * RADTODEG;
+        let nut = crate::nutation::nutation(t, CalcFlags::empty(), models);
+        let mut nutlo = [nut.dpsi * RADTODEG, nut.deps * RADTODEG];
+        if nonut {
+            nutlo = [0.0, 0.0];
+        }
+        let (dvpx, _epsx, dvpxe) = frame.frame(t, epsm + nutlo[1], nutlo, models);
+        (dvpx, dvpxe)
+    };
+    let (dvpx0, dvpxe0) = sample(t1);
+    let (dvpx1, dvpxe1) = sample(t2);
+    let ddvpx = diff_degrees(dvpx1, dvpx0) / (t2 - t1);
+    let ddvpxe = diff_degrees(dvpxe1, dvpxe0) / (t2 - t1);
+    let fac = 1.0 - ddvpx / ARMCS;
+    if hsys != HouseSystem::EqualAries {
+        for v in result.cusp_speeds.iter_mut().take(ito + 1).skip(1) {
+            *v = *v * fac - ddvpxe;
+        }
+    }
+    shift_ascmc_speeds(&mut result.ascmc_speeds, fac, ddvpxe);
+}
+
+/// Shared body of the two geometric sidereal modes (C 2.10.04 steps 1-9): frame at `tjde`,
+/// houses at the auxiliary armc/obliquity, shift by `shift(dvpxe)`, then frame speeds.
+#[expect(clippy::too_many_arguments, reason = "C sidereal_houses_* signature")]
+fn sidereal_houses_geom(
+    frame: SiderealFrame,
+    tjde: f64,
+    nonut: bool,
+    armc: f64,
+    eps: f64,
+    nutlo: [f64; 2],
+    lat: f64,
+    hsys: HouseSystem,
+    sundec: Option<f64>,
+    shift: impl FnOnce(f64) -> f64,
+    models: &AstroModels,
+) -> Result<HouseResult, Error> {
+    let (dvpx, epsx, dvpxe) = frame.frame(tjde, eps, nutlo, models);
+    let armcx = normalize_degrees(armc - dvpx);
+    let (result, failed) = houses_armc_ex(armcx, lat, epsx, hsys, sundec)?;
+    // On failure only the twelve Porphyry cusps exist (C 2.10.04).
+    let ito = if hsys == HouseSystem::Gauquelin && !failed {
+        36
+    } else {
+        12
+    };
+    let mut result = apply_sidereal_shift(result, hsys, ito, shift(dvpxe));
+    sidereal_frame_speeds(frame, tjde, nonut, hsys, ito, models, &mut result);
+    Ok(result)
+}
+
+/// Sidereal houses projected onto the ecliptic of the ayanamsa epoch `t0`. Port of
+/// `sidereal_houses_ecl_t0` (C 2.10.04). `t0`/`ayan_t0` are
+/// `EphemerisConfig::sidereal_t0`/`sidereal_ayan_t0` passed by the caller *unresolved* — unlike
+/// `swi_get_ayanamsa_ex`'s callers, C's own `sidereal_houses_ecl_t0` reads `sip->t0` raw, with no
+/// `t0_is_UT` deltaT adjustment, so the Rust port must not apply `ayanamsa::resolve_t0` here
+/// either. `nonut` is the caller's `SEFLG_NONUT`, used for the frame-speed samples.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "C sidereal_houses_ecl_t0 signature"
+)]
+pub fn sidereal_houses_ecl_t0(
+    tjde: f64,
+    nonut: bool,
+    armc: f64,
+    eps: f64,
+    nutlo: [f64; 2],
+    lat: f64,
+    hsys: HouseSystem,
+    sundec: Option<f64>,
+    t0: f64,
+    ayan_t0: f64,
+    models: &AstroModels,
+) -> Result<HouseResult, Error> {
+    sidereal_houses_geom(
+        SiderealFrame::EclT0 { t0 },
+        tjde,
+        nonut,
+        armc,
+        eps,
+        nutlo,
+        lat,
+        hsys,
+        sundec,
+        |dvpxe| dvpxe + ayan_t0,
+        models,
+    )
+}
+
+/// Sidereal houses projected onto the solar-system invariable plane. Port of
+/// `sidereal_houses_ssypl` (C 2.10.04). Same `t0`/`ayan_t0` raw-usage caveat as
+/// [`sidereal_houses_ecl_t0`] applies.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "C sidereal_houses_ssypl signature"
+)]
+pub fn sidereal_houses_ssypl(
+    tjde: f64,
+    nonut: bool,
+    armc: f64,
+    eps: f64,
+    nutlo: [f64; 2],
+    lat: f64,
+    hsys: HouseSystem,
+    sundec: Option<f64>,
+    t0: f64,
+    ayan_t0: f64,
+    models: &AstroModels,
+) -> Result<HouseResult, Error> {
+    use crate::constants::{J2000, RADTODEG, SSY_PLANE_INCL, SSY_PLANE_NODE, SSY_PLANE_NODE_E2000};
+
+    // Ayanamsa between t0 and J2000, measured on the solar-system plane (step 7).
+    let x00 = || {
+        let eps2000 = crate::obliquity::obliquity(J2000, CalcFlags::empty(), models).eps;
+        let mut x0 = [1.0, 0.0, 0.0];
+        if t0 != J2000 {
+            crate::precession::precess(
+                &mut x0,
+                t0,
+                CalcFlags::empty(),
+                models,
+                PrecessionDirection::DateToJ2000,
+            );
+        }
+        let x0 = rotate_x(x0, eps2000);
+        let mut x0pol = cartesian_to_polar(x0);
+        x0pol[0] -= SSY_PLANE_NODE_E2000;
+        let x0cart = rotate_x(polar_to_cartesian(x0pol), SSY_PLANE_INCL);
+        (cartesian_to_polar(x0cart)[0] + SSY_PLANE_NODE) * RADTODEG
+    };
+
+    sidereal_houses_geom(
+        SiderealFrame::SsyPlane,
+        tjde,
+        nonut,
+        armc,
+        eps,
+        nutlo,
+        lat,
+        hsys,
+        sundec,
+        |dvpxe| dvpxe + ayan_t0 + x00(),
+        models,
+    )
 }
 
 // ---------------------------------------------------------------------------

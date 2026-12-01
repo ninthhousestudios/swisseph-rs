@@ -601,6 +601,7 @@ impl Ephemeris {
             if bits.contains(SiderealBits::ECL_T0) {
                 crate::houses::sidereal_houses_ecl_t0(
                     tjde,
+                    flags.contains(CalcFlags::NONUT),
                     armc,
                     eps_true,
                     [dpsi_deg, deps_deg],
@@ -614,6 +615,7 @@ impl Ephemeris {
             } else if bits.contains(SiderealBits::SSY_PLANE) {
                 crate::houses::sidereal_houses_ssypl(
                     tjde,
+                    flags.contains(CalcFlags::NONUT),
                     armc,
                     eps_true,
                     [dpsi_deg, deps_deg],
@@ -626,7 +628,24 @@ impl Ephemeris {
                 )?
             } else {
                 let ayanamsa = self.get_ayanamsa_ex(tjde, flags)?;
-                crate::houses::sidereal_houses_trad(armc, geolat, eps_true, hsys, sundec, ayanamsa)?
+                // Its rate, for the speeds (C 2.10.04): a central difference over 0.2 day, or
+                // 0 if either side fails.
+                let ayanamsa_rate = match (
+                    self.get_ayanamsa_ex(tjde - 0.1, flags),
+                    self.get_ayanamsa_ex(tjde + 0.1, flags),
+                ) {
+                    (Ok(ay1), Ok(ay2)) => crate::math::diff_degrees(ay2, ay1) / 0.2,
+                    _ => 0.0,
+                };
+                crate::houses::sidereal_houses_trad(
+                    armc,
+                    geolat,
+                    eps_true,
+                    hsys,
+                    sundec,
+                    ayanamsa,
+                    ayanamsa_rate,
+                )?
             }
         } else {
             crate::houses::houses_armc(armc, geolat, eps_true, hsys, sundec)?
@@ -650,6 +669,19 @@ impl Ephemeris {
             ascmc.coascendant_koch *= DEGTORAD;
             ascmc.coascendant_munkasey *= DEGTORAD;
             ascmc.polar_ascendant *= DEGTORAD;
+            // Speeds are angles per day in the same unit as the angles (C 2.10.04).
+            for v in result.cusp_speeds.iter_mut().take(ito + 1).skip(1) {
+                *v *= DEGTORAD;
+            }
+            let sp = &mut result.ascmc_speeds;
+            sp.ascendant *= DEGTORAD;
+            sp.mc *= DEGTORAD;
+            sp.armc *= DEGTORAD;
+            sp.vertex *= DEGTORAD;
+            sp.equatorial_ascendant *= DEGTORAD;
+            sp.coascendant_koch *= DEGTORAD;
+            sp.coascendant_munkasey *= DEGTORAD;
+            sp.polar_ascendant *= DEGTORAD;
         }
 
         Ok(result)
