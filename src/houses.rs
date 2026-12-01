@@ -1993,8 +1993,8 @@ fn calc_h(
 ///
 /// Since C 2.10.04 every house system computes its cusp speeds analytically
 /// (d(cusp)/d(armc) · ARMCS, obliquity and — for Sunshine — the Sun's
-/// declination held fixed). Whole Sign and Equal/0° Aries cusps report zero
-/// speed. Only a non-finite analytic speed or cusp falls back to central
+/// declination held fixed). Whole Sign (`W`) and 0° Aries (`N`) cusps report
+/// zero speed; Equal (`A`/`E`) cusps move. Only a non-finite analytic speed or cusp falls back to central
 /// finite differences over ARMC.
 pub fn houses_armc(
     armc: f64,
@@ -2306,28 +2306,29 @@ fn ssypl_frame(tjde: f64, eps: f64, nutlo: [f64; 2], models: &AstroModels) -> (f
     (dvpx, epsx, dvpxe - SSY_PLANE_NODE * RADTODEG)
 }
 
-/// Subtract `shift` from cusps `1..=ito` and every `ascmc` entry (except `armc`), matching the
-/// C tail shared by `sidereal_houses_ecl_t0`/`_ssypl`. Re-fixes Equal-Aries cusps to exact
-/// 30-degree multiples afterward.
+/// Subtract the `shifts` terms, one at a time and in order, from cusps `1..=ito` and every
+/// `ascmc` entry (except `armc`), matching the C tail shared by `sidereal_houses_ecl_t0`/`_ssypl`
+/// (`x - dvpxe - ayan_t0 [- x00]`: left to right, not the pre-summed shift, so the rounding is
+/// C's). Re-fixes Equal-Aries cusps to exact 30-degree multiples afterward.
 fn apply_sidereal_shift(
     mut result: HouseResult,
     hsys: HouseSystem,
     ito: usize,
-    shift: f64,
+    shifts: &[f64],
 ) -> HouseResult {
+    let sub = |v: f64| normalize_degrees(shifts.iter().fold(v, |acc, s| acc - s));
     for cusp in result.cusps.iter_mut().take(ito + 1).skip(1) {
-        *cusp = normalize_degrees(*cusp - shift);
+        *cusp = sub(*cusp);
     }
 
-    result.ascmc.ascendant = normalize_degrees(result.ascmc.ascendant - shift);
-    result.ascmc.mc = normalize_degrees(result.ascmc.mc - shift);
-    result.ascmc.vertex = normalize_degrees(result.ascmc.vertex - shift);
-    result.ascmc.equatorial_ascendant =
-        normalize_degrees(result.ascmc.equatorial_ascendant - shift);
-    result.ascmc.coascendant_koch = normalize_degrees(result.ascmc.coascendant_koch - shift);
-    result.ascmc.coascendant_munkasey =
-        normalize_degrees(result.ascmc.coascendant_munkasey - shift);
-    result.ascmc.polar_ascendant = normalize_degrees(result.ascmc.polar_ascendant - shift);
+    let a = &mut result.ascmc;
+    a.ascendant = sub(a.ascendant);
+    a.mc = sub(a.mc);
+    a.vertex = sub(a.vertex);
+    a.equatorial_ascendant = sub(a.equatorial_ascendant);
+    a.coascendant_koch = sub(a.coascendant_koch);
+    a.coascendant_munkasey = sub(a.coascendant_munkasey);
+    a.polar_ascendant = sub(a.polar_ascendant);
 
     if hsys == HouseSystem::EqualAries {
         for (i, cusp) in result.cusps.iter_mut().enumerate().take(ito + 1).skip(1) {
@@ -2406,7 +2407,8 @@ fn sidereal_frame_speeds(
 }
 
 /// Shared body of the two geometric sidereal modes (C 2.10.04 steps 1-9): frame at `tjde`,
-/// houses at the auxiliary armc/obliquity, shift by `shift(dvpxe)`, then frame speeds.
+/// houses at the auxiliary armc/obliquity, shift by `dvpxe`, `ayan_t0` and (SSY_PLANE only)
+/// `x00` in C's order, then frame speeds.
 #[expect(clippy::too_many_arguments, reason = "C sidereal_houses_* signature")]
 fn sidereal_houses_geom(
     frame: SiderealFrame,
@@ -2418,7 +2420,8 @@ fn sidereal_houses_geom(
     lat: f64,
     hsys: HouseSystem,
     sundec: Option<f64>,
-    shift: impl FnOnce(f64) -> f64,
+    ayan_t0: f64,
+    x00: Option<f64>,
     models: &AstroModels,
 ) -> Result<HouseResult, Error> {
     let (dvpx, epsx, dvpxe) = frame.frame(tjde, eps, nutlo, models);
@@ -2430,7 +2433,10 @@ fn sidereal_houses_geom(
     } else {
         12
     };
-    let mut result = apply_sidereal_shift(result, hsys, ito, shift(dvpxe));
+    let mut result = match x00 {
+        Some(x00) => apply_sidereal_shift(result, hsys, ito, &[dvpxe, ayan_t0, x00]),
+        None => apply_sidereal_shift(result, hsys, ito, &[dvpxe, ayan_t0]),
+    };
     sidereal_frame_speeds(frame, tjde, nonut, hsys, ito, models, &mut result);
     Ok(result)
 }
@@ -2468,7 +2474,8 @@ pub fn sidereal_houses_ecl_t0(
         lat,
         hsys,
         sundec,
-        |dvpxe| dvpxe + ayan_t0,
+        ayan_t0,
+        None,
         models,
     )
 }
@@ -2496,7 +2503,7 @@ pub fn sidereal_houses_ssypl(
     use crate::constants::{J2000, RADTODEG, SSY_PLANE_INCL, SSY_PLANE_NODE, SSY_PLANE_NODE_E2000};
 
     // Ayanamsa between t0 and J2000, measured on the solar-system plane (step 7).
-    let x00 = || {
+    let x00 = {
         let eps2000 = crate::obliquity::obliquity(J2000, CalcFlags::empty(), models).eps;
         let mut x0 = [1.0, 0.0, 0.0];
         if t0 != J2000 {
@@ -2525,7 +2532,8 @@ pub fn sidereal_houses_ssypl(
         lat,
         hsys,
         sundec,
-        |dvpxe| dvpxe + ayan_t0 + x00(),
+        ayan_t0,
+        Some(x00),
         models,
     )
 }

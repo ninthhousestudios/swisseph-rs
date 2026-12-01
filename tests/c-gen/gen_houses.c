@@ -13,6 +13,15 @@
 #include <math.h>
 #include "swephexp.h"
 
+/* Pre-fill for the swisseph-rs/163 sections: any element C leaves unwritten shows up as -999
+ * in the golden instead of passing for a deliberate 0 (e.g. Gauquelin 13..36 on failure). */
+#define SENTINEL (-999.0)
+static void fill_sentinel(double *a, int n) {
+    int i;
+    for (i = 0; i < n; i++)
+        a[i] = SENTINEL;
+}
+
 /* Battery reused across all houses sub-tasks. */
 static double armcs[] = { 0.0, 47.5, 123.4, 215.7, 290.1, 350.0 };
 #define N_ARMC (sizeof(armcs) / sizeof(armcs[0]))
@@ -882,8 +891,9 @@ int main(void) {
     /* --- speed_edges (swisseph-rs/163): C 2.10.04 analytic cusp speeds at the inputs the
      * rework was about, across all 25 house-system letters. Non-finite values print as null.
      *   - ecliptic-horizon tangency (armc 90/270 at 66.5607, plus 66.0 / 66.5 near it)
-     *   - Placidus/Gauquelin near the polar circle (66.5 armc 268.7; 66.5606 for G failure,
-     *     which must clear cusps 13..36)
+     *   - Placidus/Gauquelin near the polar circle (66.5 / 66.5606 armc 268.7, both converge);
+     *     the |lat| 70 / 75 points are inside the polar circle, where G fails and must clear
+     *     cusps 13..36
      *   - APC equator band (lat 5e-11, armc 242)
      *   - Sunshine exact landings (Sun dec 0, armc multiple of 30, north and south)
      *   - Sunshine 'I' NaN cusps at -70 / dec -20 (non-finite -> interpolation fallback) */
@@ -919,10 +929,10 @@ int main(void) {
                 char hsys = se_systems[is5];
                 int ito = (hsys == 'G') ? 36 : 12;
                 int retc;
-                memset(cusp, 0, sizeof(cusp));
-                memset(cusp_speed, 0, sizeof(cusp_speed));
-                memset(ascmc, 0, sizeof(ascmc));
-                memset(ascmc_speed, 0, sizeof(ascmc_speed));
+                fill_sentinel(cusp, 40);
+                fill_sentinel(cusp_speed, 40);
+                fill_sentinel(ascmc, 10);
+                fill_sentinel(ascmc_speed, 10);
                 ascmc[9] = se_pts[ip].sundec;
                 retc = swe_houses_armc_ex2(se_pts[ip].armc, se_pts[ip].geolat, eps, hsys,
                                            cusp, ascmc, cusp_speed, ascmc_speed, serr);
@@ -984,10 +994,10 @@ int main(void) {
             int retc;
             if (c->sid_mode >= 0)
                 swe_set_sid_mode(c->sid_mode, 0, 0);
-            memset(cusp, 0, sizeof(cusp));
-            memset(cusp_speed, 0, sizeof(cusp_speed));
-            memset(ascmc, 0, sizeof(ascmc));
-            memset(ascmc_speed, 0, sizeof(ascmc_speed));
+            fill_sentinel(cusp, 40);
+            fill_sentinel(cusp_speed, 40);
+            fill_sentinel(ascmc, 10);
+            fill_sentinel(ascmc_speed, 10);
             retc = swe_houses_ex2(c->tjd_ut, c->iflag, c->geolat, c->geolon, c->hsys, cusp, ascmc,
                                   cusp_speed, ascmc_speed, serr);
             if (!first) printf(",\n");

@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use swisseph::houses::houses_armc;
 use swisseph::types::HouseSystem;
-use swisseph::{CalcFlags, Ephemeris, EphemerisConfig};
+use swisseph::{CalcFlags, Ephemeris, EphemerisConfig, SiderealBits};
 
 #[derive(Deserialize)]
 struct AnglesSpecialCase {
@@ -834,6 +834,17 @@ fn speed_edges() {
             check("cusp", h, c.cusps[h - 1], r.cusps[h]);
             check("cusp_speed", h, c.cusp_speed[h - 1], r.cusp_speeds[h]);
         }
+        // Gauquelin failure (C retc < 0) clears 13..36; C's side is proven by the generator's
+        // -999 pre-fill, so a defined 0 there is C's write, not an untouched element.
+        if c.hsys == "G" {
+            let cleared = (13..=36).all(|h| r.cusps[h] == 0.0 && r.cusp_speeds[h] == 0.0);
+            assert_eq!(
+                cleared,
+                c.retc < 0,
+                "{label}: cusps 13..36 cleared={cleared}, but C retc={}",
+                c.retc
+            );
+        }
         let asp = r.ascmc_speeds.as_array();
         for j in 0..8 {
             assert_rel(
@@ -871,12 +882,18 @@ fn speed_edges_ut() {
         let r = eph
             .houses_ex2(c.tjd_ut, flags, c.geolat, c.geolon, hsys)
             .unwrap_or_else(|e| panic!("{label}: houses_ex2 failed: {e}"));
+        // ECL_T0 / SSY_PLANE positions are exact: the shift subtracts dvpxe, ayan_t0 (and x00)
+        // one at a time like C, not as a pre-summed shift (1 ulp off). The other cases keep
+        // 1e-12 for the Sunshine Sun declination, which is 1 ulp off C on the SE1 path.
+        let geom = SiderealBits::from_bits_truncate(c.sid_mode.max(0) as u32)
+            .intersects(SiderealBits::ECL_T0 | SiderealBits::SSY_PLANE);
+        let pos_tol = if geom { 0.0 } else { 1e-12 };
         for h in 1..=c.cusps.len() {
             assert_rel(
                 &format!("{label} cusp[{h}]"),
                 c.cusps[h - 1],
                 r.cusps[h],
-                1e-12,
+                pos_tol,
             );
             assert_rel(
                 &format!("{label} cusp_speed[{h}]"),
@@ -887,7 +904,7 @@ fn speed_edges_ut() {
         }
         let (a, asp) = (r.ascmc.as_array(), r.ascmc_speeds.as_array());
         for j in 0..8 {
-            assert_rel(&format!("{label} ascmc[{j}]"), c.ascmc[j], a[j], 1e-12);
+            assert_rel(&format!("{label} ascmc[{j}]"), c.ascmc[j], a[j], pos_tol);
             assert_rel(
                 &format!("{label} ascmc_speed[{j}]"),
                 c.ascmc_speed[j],
