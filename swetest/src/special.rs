@@ -32,18 +32,18 @@ fn hms(hours: f64, leading_zeros: bool) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+/// C `hms_from_tjd` (swetest.c:4005): time of day of a JD, with a trailing blank.
 fn hms_from_tjd(tjd: f64) -> String {
-    let mut x = (tjd + 0.5) % 1.0;
-    if x < 0.0 {
-        x += 1.0;
-    }
+    // fmod twice, like C: the first may be negative.
+    let x = ((tjd % 1.0) + 1.5) % 1.0;
     format!("{} ", hms(x * 24.0, true))
 }
 
+/// C `get_gregjul`: calendar suffix glued to eclipse dates, by the input calendar.
 fn get_gregjul(cal: CalendarType, year: i32) -> &'static str {
     match cal {
-        CalendarType::Julian => " jul",
-        CalendarType::Gregorian if year < 1700 => " greg",
+        CalendarType::Julian => "jul",
+        CalendarType::Gregorian if year < 1700 => "greg",
         _ => "",
     }
 }
@@ -86,26 +86,6 @@ fn geopos(args: &SweTestArgs) -> [f64; 3] {
 
 fn build_epheflag(args: &SweTestArgs) -> CalcFlags {
     args.build_iflag() & (CalcFlags::SWIEPH | CalcFlags::JPLEPH | CalcFlags::MOSEPH)
-}
-
-fn saros_str(series: f64, member: f64) -> String {
-    format!("{}/{}", series as i32, member as i32)
-}
-
-fn eclipse_type_str(flags: EclipseFlags) -> &'static str {
-    if flags.contains(EclipseFlags::TOTAL) {
-        "total"
-    } else if flags.contains(EclipseFlags::HYBRID) {
-        "ann-tot"
-    } else if flags.contains(EclipseFlags::ANNULAR) {
-        "annular"
-    } else if flags.contains(EclipseFlags::PARTIAL) {
-        "partial"
-    } else if flags.contains(EclipseFlags::PENUMBRAL) {
-        "penumbral"
-    } else {
-        ""
-    }
 }
 
 /// C `dms(x, BIT_ROUND_SEC)`.
@@ -229,13 +209,7 @@ fn call_rise_set(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
         0.0001
     };
 
-    if args.with_header {
-        print!(
-            "\ngeo. long {:.6}, lat {:.6}, alt {:.6}",
-            geo[0], geo[1], geo[2]
-        );
-    }
-    println!();
+    print_geo_header(args, true);
 
     // Ok(Some) = event found, Ok(None) = C's -2 (circumpolar), Err = C's ERR.
     let rise_trans = |t: f64, rsmi: RiseSetFlags| -> Option<f64> {
@@ -323,721 +297,880 @@ fn call_rise_set(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
     }
 }
 
-fn call_meridian_transit(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
+/// C `call_rise_set` meridian-transit branch (swetest.c:3036-3069). The header and its
+/// blank line come from the shared prologue of `call_rise_set` (swetest.c:2960-2963).
+fn call_meridian_transit(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64, cal: CalendarType) {
     let epheflag = build_epheflag(args);
     let geo = geopos(args);
     let (body, starname) = resolve_first_body(args);
     let body = body.unwrap_or(Body::Sun);
+    let nstep = args.step_count;
 
-    let nstep = if args.step_count == 0 {
-        1
-    } else {
-        args.step_count
-    };
+    print_geo_header(args, true);
 
-    if args.with_header {
-        do_print(
-            &format!(
-                "\ngeo. long {:.6}, lat {:.6}, alt {:.6}\n\n",
-                args.geo_longitude, args.geo_latitude, args.geo_elevation
-            ),
-            args,
-        );
-    }
-
-    let mut t_ut = start_ut;
-
-    for _ in 0..nstep {
-        let mt_result = eph.rise_trans(
-            t_ut,
+    let transit = |t: f64, rsmi: RiseSetFlags| {
+        eph.rise_trans(
+            t,
             body,
             starname.as_deref(),
             epheflag,
-            RiseSetFlags::MTRANSIT,
+            rsmi,
             geo,
             args.atmosphere[0],
             args.atmosphere[1],
-        );
-        let it_search_t = mt_result.as_ref().map(|r| r.time).unwrap_or(t_ut);
-        let it_result = eph.rise_trans(
-            it_search_t,
-            body,
-            starname.as_deref(),
-            epheflag,
-            RiseSetFlags::ITRANSIT,
-            geo,
-            args.atmosphere[0],
-            args.atmosphere[1],
-        );
-
-        let mut line = String::new();
-        line.push_str("mtransit ");
-        if let Ok(r) = &mt_result {
-            let (y, m, d, jut, _) = jd_to_date(r.time);
-            line.push_str(&format!("{d:>2}.{m:02}.{y:04}\t{}    ", hms(jut, true)));
-        } else {
-            line.push_str("         -\t           -    ");
-        }
-        line.push_str("itransit ");
-        if let Ok(r) = &it_result {
-            let (y, m, d, jut, _) = jd_to_date(r.time);
-            line.push_str(&format!("{d:>2}.{m:02}.{y:04}\t{}    ", hms(jut, true)));
-        } else {
-            line.push_str("         -\t           -    ");
-        }
-        line.push('\n');
-        do_print(&line, args);
-
-        if let Ok(r) = mt_result {
-            t_ut = r.time + 0.001;
-        } else {
-            t_ut += 1.0;
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Solar eclipse
-// ---------------------------------------------------------------------------
-
-fn call_solar_eclipse(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
-    let ifl = build_epheflag(args);
-    let ifltype = eclipse_ifltype(&args.eclipse_filters);
-    let geo = geopos(args);
-    let nstep = if args.step_count == 0 {
-        1
-    } else {
-        args.step_count
+        )
+        .map(|r| r.time)
+    };
+    let date_time = |t: f64| {
+        let (y, m, d, jut) = swisseph::date::revjul(t, cal);
+        format!("{d:>2}.{m:02}.{y:04}\t{}", hms(jut, true))
     };
 
-    if args.eclipse_filters.how {
-        call_solar_eclipse_how(args, eph, start_ut, ifl, &geo);
-        return;
-    }
-
-    if args.eclipse_filters.local {
-        if args.with_header {
-            do_print(
-                &format!(
-                    "\ngeo. long {:.6}, lat {:.6}, alt {:.6}\n\n",
-                    args.geo_longitude, args.geo_latitude, args.geo_elevation
-                ),
-                args,
-            );
-        }
-        call_solar_eclipse_local(args, eph, start_ut, ifl, ifltype, &geo, nstep);
-    } else {
-        do_print("\n", args);
-        call_solar_eclipse_global(args, eph, start_ut, ifl, ifltype, nstep);
-    }
-}
-
-fn call_solar_eclipse_how(
-    args: &SweTestArgs,
-    eph: &Ephemeris,
-    tjd_ut: f64,
-    ifl: CalcFlags,
-    geo: &[f64; 3],
-) {
-    match eph.sol_eclipse_how(tjd_ut, ifl, *geo) {
-        Ok(how) => {
-            let typ = eclipse_type_str(how.flags);
-            if typ.is_empty() {
-                do_print("no solar eclipse\n", args);
-            } else {
-                do_print(
-                    &format!("{typ} solar eclipse: {:.6}\n", how.magnitude),
-                    args,
-                );
-            }
-        }
-        Err(e) => eprintln!("error: {e}"),
-    }
-}
-
-fn call_solar_eclipse_local(
-    args: &SweTestArgs,
-    eph: &Ephemeris,
-    start_ut: f64,
-    ifl: CalcFlags,
-    ifltype: EclipseFlags,
-    geo: &[f64; 3],
-    nstep: i32,
-) {
     let mut t_ut = start_ut;
-    let mut ii = 0;
-
-    while ii < nstep {
-        let result = match eph.sol_eclipse_when_loc(t_ut, ifl, *geo, args.backward) {
-            Ok(r) => r,
-            Err(e) => {
-                eprintln!("error: {e}");
-                return;
-            }
-        };
-
-        let ecl = result.attr.flags;
-        if !ifltype.is_empty() && (ecl & ifltype).is_empty() {
-            t_ut = result.time_maximum + (if args.backward { -10.0 } else { 10.0 });
-            continue;
-        }
-
-        let typ = if ecl.contains(EclipseFlags::TOTAL) {
-            "total   "
-        } else if ecl.contains(EclipseFlags::ANNULAR) {
-            "annular "
-        } else {
-            "partial "
-        };
-
-        let tmax = result.time_maximum;
-        let (y, m, d, jut, cal) = jd_to_date(tmax);
-        let sgj = get_gregjul(cal, y);
-        let saros = saros_str(result.attr.saros_series, result.attr.saros_member);
-
-        let mut s = format!(
-            "{typ}solar eclipse\t{d:>2}.{m:02}.{y:04}{sgj}\t{}\t{:.4}/{:.4}/{:.4}\tsaros {saros}\t{tmax:.6}\n",
-            hms(jut, true),
-            result.attr.nasa_magnitude,
-            result.attr.magnitude,
-            result.attr.obscuration,
-        );
-
-        // Contacts
-        let mut cline = String::from("\t");
-        for &(t, _vis) in &[
-            (result.time_first_contact, EclipseFlags::VISIBLE),
-            (result.time_second_contact, EclipseFlags::VISIBLE),
-            (result.time_third_contact, EclipseFlags::VISIBLE),
-            (result.time_fourth_contact, EclipseFlags::VISIBLE),
-        ] {
-            if t != 0.0 {
-                cline.push_str(&format!("{} ", hms_from_tjd(t)));
-            } else {
-                cline.push_str("   -         ");
-            }
-        }
-        let dt = swisseph::deltat::calc_deltat(tmax, eph.config()) * 86400.0;
-        let cline_trimmed = cline.trim_end();
-        s.push_str(cline_trimmed);
-        s.push_str(&format!(" dt={dt:.1}\n"));
-        do_print(&s, args);
-
-        t_ut = tmax + (if args.backward { -10.0 } else { 10.0 });
-        ii += 1;
-    }
-}
-
-fn call_solar_eclipse_global(
-    args: &SweTestArgs,
-    eph: &Ephemeris,
-    start_ut: f64,
-    ifl: CalcFlags,
-    ifltype: EclipseFlags,
-    nstep: i32,
-) {
-    let mut t_ut = start_ut;
-
     for _ in 0..nstep {
-        let result = match eph.sol_eclipse_when_glob(t_ut, ifl, ifltype, args.backward) {
-            Ok(r) => r,
-            Err(e) => {
-                eprintln!("error: {e}");
+        let (mut tm, mut ti) = match (
+            transit(t_ut, RiseSetFlags::MTRANSIT),
+            transit(t_ut, RiseSetFlags::ITRANSIT),
+        ) {
+            (Ok(tm), Ok(ti)) => (tm, ti),
+            (Err(e), _) | (_, Err(e)) => {
+                print!("{e}");
                 return;
             }
         };
-
-        let tmax = result.time_maximum;
-        let ecl = result.flags;
-
-        let where_result = eph.sol_eclipse_where(tmax, ifl);
-        let how_result = if let Ok(ref w) = where_result {
-            eph.sol_eclipse_how(tmax, ifl, [w.central_longitude, w.central_latitude, 0.0])
-                .ok()
+        let tret1sv = ti;
+        tm = ut_to_lmt_lat(eph, args, tm);
+        ti = ut_to_lmt_lat(eph, args, ti);
+        let mut s = String::from("mtransit ");
+        push_gap(&mut s, args);
+        if tm == 0.0 || tm > ti {
+            s.push_str("         -\t           -    ");
         } else {
-            None
-        };
-
-        let mut typ = eclipse_type_str(ecl).to_owned();
-        if ecl.contains(EclipseFlags::NONCENTRAL) && !ecl.contains(EclipseFlags::PARTIAL) {
-            typ.push_str(" non-central");
+            s.push_str(&date_time(tm));
+            s.push_str("    ");
         }
-
-        let (y, m, d, jut, cal) = jd_to_date(tmax);
-        let sgj = get_gregjul(cal, y);
-        let attr = how_result.as_ref();
-        let path_km = attr.map(|a| a.core_diameter_km).unwrap_or(0.0);
-        let nasa_mag = attr.map(|a| a.nasa_magnitude).unwrap_or(0.0);
-        let mag = attr.map(|a| a.magnitude).unwrap_or(0.0);
-        let obsc = attr.map(|a| a.obscuration).unwrap_or(0.0);
-        let saros = attr
-            .map(|a| saros_str(a.saros_series, a.saros_member))
-            .unwrap_or_default();
-
-        let mut s = format!(
-            "{typ} solar\t{d:>2}.{m:02}.{y:04}{sgj}\t{}\t{path_km:.6} km\t{nasa_mag:.4}/{mag:.4}/{obsc:.4}\tsaros {saros}\t{tmax:.6}\n",
-            hms(jut, false),
-        );
-
-        // Contact times
-        let mut cline = String::from("\t");
-        for &t in &[
-            result.time_begin,
-            result.time_totality_begin,
-            result.time_totality_end,
-            result.time_end,
-        ] {
-            if t != 0.0 {
-                cline.push_str(&format!("{} ", hms_from_tjd(t)));
-            } else {
-                cline.push_str("   -         ");
-            }
-        }
-        let dt = swisseph::deltat::calc_deltat(tmax, eph.config()) * 86400.0;
-        let cline_trimmed = cline.trim_end();
-        s.push_str(cline_trimmed);
-        s.push_str(&format!(" dt={dt:.1}\n"));
-
-        // Geographic coordinates of maximum, then a tab and, for central total/
-        // annular eclipses, the duration of totality there (swetest.c:3529-3546).
-        if let Ok(ref w) = where_result {
-            let geopos_max = [w.central_longitude, w.central_latitude, 0.0];
-            s.push_str(&format!(
-                "\t{}\t{}\t",
-                dms_round_sec(geopos_max[0]),
-                dms_round_sec(geopos_max[1]),
-            ));
-            if !ecl.intersects(EclipseFlags::PARTIAL | EclipseFlags::NONCENTRAL) {
-                match eph.sol_eclipse_when_loc(tmax - 10.0, ifl, geopos_max, false) {
-                    Ok(loc) => {
-                        if (loc.time_maximum - tmax).abs() > 2.0 {
-                            s.push_str("when_loc returns wrong date\n");
-                        }
-                        let dt = (loc.time_third_contact - loc.time_second_contact) * 24.0 * 60.0;
-                        s.push_str(&format!("{} min {:4.2} sec", dt as i32, (dt % 1.0) * 60.0));
-                    }
-                    Err(e) => {
-                        do_print(&s, args);
-                        print!("{e}");
-                        return;
-                    }
-                }
-            }
+        push_gap(&mut s, args);
+        s.push_str("itransit ");
+        push_gap(&mut s, args);
+        if ti == 0.0 {
+            s.push_str("         -\t           -    \n");
+        } else {
+            s.push_str(&date_time(ti));
             s.push('\n');
         }
-
         do_print(&s, args);
-
-        t_ut = tmax + (if args.backward { -10.0 } else { 10.0 });
+        t_ut = tret1sv + 0.001;
     }
 }
 
 // ---------------------------------------------------------------------------
-// Lunar eclipse
+// Eclipses and occultations
 // ---------------------------------------------------------------------------
 
-fn call_lunar_eclipse(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
+/// C `ECL_LUN_*` / `ECL_SOL_*` (swetest.c:826-831): eclipse codes of the `-hocal` listing.
+const ECL_LUN_PENUMBRAL: i32 = 1;
+const ECL_LUN_PARTIAL: i32 = 2;
+const ECL_LUN_TOTAL: i32 = 3;
+const ECL_SOL_PARTIAL: i32 = 4;
+const ECL_SOL_ANNULAR: i32 = 5;
+const ECL_SOL_TOTAL: i32 = 6;
+
+/// C `SEARCH_RANGE_LUNAR_CYCLES` (swetest.c:716).
+const SEARCH_RANGE_LUNAR_CYCLES: i32 = 20000;
+
+/// The prologue shared by C's special-event callers: `geo. long ...` (no trailing
+/// newline) under the header when the event is local, then one newline.
+fn print_geo_header(args: &SweTestArgs, local: bool) {
+    if local && args.with_header {
+        print!(
+            "\ngeo. long {:.6}, lat {:.6}, alt {:.6}",
+            args.geo_longitude, args.geo_latitude, args.geo_elevation
+        );
+    }
+    println!();
+}
+
+/// C `if (have_gap_parameter) sprintf(sout + strlen(sout), "\t")`.
+fn push_gap(s: &mut String, args: &SweTestArgs) {
+    if args.have_gap_parameter {
+        s.push('\t');
+    }
+}
+
+/// C's loop `for (i = 0; i < 10; i++) if (tret[i] != 0) ut_to_lmt_lat(...)`.
+fn tret_to_lmt_lat(eph: &Ephemeris, args: &SweTestArgs, tret: &mut [f64; 10]) {
+    for t in tret.iter_mut().filter(|t| **t != 0.0) {
+        *t = ut_to_lmt_lat(eph, args, *t);
+    }
+}
+
+/// C `sprintf(s, "%d min %4.2f sec", (int) dt, fmod(dt, 1) * 60)` of the minutes
+/// between `t_from` and `t_to`.
+fn duration(t_from: f64, t_to: f64) -> String {
+    let dt = (t_to - t_from) * 24.0 * 60.0;
+    format!("{} min {:4.2} sec", dt as i32, (dt % 1.0) * 60.0)
+}
+
+/// C `sprintf(.., "dt=%.1f", swe_deltat_ex(tret[0], whicheph, serr) * 86400.0)`.
+fn deltat_field(eph: &Ephemeris, t: f64) -> String {
+    format!(
+        "dt={:.1}",
+        swisseph::deltat::calc_deltat(t, eph.config()) * 86400.0
+    )
+}
+
+/// A contact column: `"%s "` of `hms_from_tjd(t)` when `show`, else `dash`.
+fn push_contact(s: &mut String, t: f64, show: bool, dash: &str) {
+    if show {
+        s.push_str(&hms_from_tjd(t));
+        s.push(' ');
+    } else {
+        s.push_str(dash);
+    }
+}
+
+/// Second line of a local solar eclipse or occultation: duration of totality, then
+/// the four contacts where visible, then delta T.
+fn push_local_contacts(
+    s: &mut String,
+    args: &SweTestArgs,
+    eph: &Ephemeris,
+    ecl: EclipseFlags,
+    tret: &[f64; 10],
+) {
+    s.push_str(&format!("\t{}\t", duration(tret[2], tret[3])));
+    for (i, vis) in [
+        (1, EclipseFlags::PARTBEG_VISIBLE),
+        (2, EclipseFlags::TOTBEG_VISIBLE),
+        (3, EclipseFlags::TOTEND_VISIBLE),
+        (4, EclipseFlags::PARTEND_VISIBLE),
+    ] {
+        push_contact(s, tret[i], ecl.contains(vis), "   -         ");
+        push_gap(s, args);
+    }
+    s.push_str(&deltat_field(eph, tret[0]));
+    s.push('\n');
+}
+
+/// Second line of a global solar eclipse or occultation: begin, totality begin/end,
+/// end, then delta T.
+fn push_global_contacts(s: &mut String, args: &SweTestArgs, eph: &Ephemeris, tret: &[f64; 10]) {
+    s.push('\t');
+    push_contact(s, tret[2], true, "");
+    push_gap(s, args);
+    push_contact(s, tret[4], tret[4] != 0.0, "   -         ");
+    push_gap(s, args);
+    push_contact(s, tret[5], tret[5] != 0.0, "   -         ");
+    push_gap(s, args);
+    s.push_str(&hms_from_tjd(tret[3]));
+    push_gap(s, args);
+    s.push_str(&deltat_field(eph, tret[0]));
+    s.push('\n');
+}
+
+/// The C `attr[]` array of an `EclipseHow`.
+fn how_attr(how: &swisseph::eclipse::EclipseHow) -> [f64; 11] {
+    [
+        how.magnitude,
+        how.diameter_ratio,
+        how.obscuration,
+        how.core_diameter_km,
+        how.azimuth,
+        how.true_altitude,
+        how.apparent_altitude,
+        how.elongation,
+        how.nasa_magnitude,
+        how.saros_series,
+        how.saros_member,
+    ]
+}
+
+/// C `attr[]` of a lunar `swe_lun_eclipse_how`.
+fn lunar_attr(how: &swisseph::eclipse::LunarEclipseHow) -> [f64; 11] {
+    [
+        how.umbral_magnitude,
+        how.penumbral_magnitude,
+        0.0,
+        0.0,
+        how.azimuth,
+        how.true_altitude,
+        how.apparent_altitude,
+        how.distance_from_opposition,
+        how.umbral_magnitude,
+        how.saros_series,
+        how.saros_member,
+    ]
+}
+
+/// C `sprintf(saros, "%d/%d", (int) attr[9], (int) attr[10])`.
+fn saros(attr: &[f64; 11]) -> String {
+    format!("{}/{}", attr[9] as i32, attr[10] as i32)
+}
+
+/// C `-hocal` line: `"%04d%s %02d %02d %02d.%02d %d",` with the time rounded to minutes.
+fn hocal_line(y: i32, sgj: &str, m: i32, d: i32, jut: f64, ecl_type: i32) -> String {
+    let p = swisseph::math::split_degrees(jut, swisseph::flags::SplitDegFlags::ROUND_MIN);
+    format!(
+        "\"{y:04}{sgj} {m:02} {d:02} {:02}.{:02} {ecl_type}\",\n",
+        p.degrees, p.minutes
+    )
+}
+
+/// The search filter C builds from `-total`, `-partial`, ...: all of `all_types` when
+/// none of them was given (swetest.c:3111, 3363, 3592).
+fn search_flag(args: &SweTestArgs, all_types: EclipseFlags) -> EclipseFlags {
+    let f = eclipse_ifltype(&args.eclipse_filters);
+    if f.intersects(all_types) {
+        f
+    } else {
+        f | all_types
+    }
+}
+
+fn direction(args: &SweTestArgs) -> f64 {
+    if args.backward { -1.0 } else { 1.0 }
+}
+
+/// C `call_solar_eclipse` (swetest.c:3354-3582).
+fn call_solar_eclipse(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64, cal: CalendarType) {
     let ifl = build_epheflag(args);
-    let ifltype = eclipse_ifltype(&args.eclipse_filters);
+    let search = search_flag(args, EclipseFlags::ALLTYPES_SOLAR);
     let geo = geopos(args);
-    let nstep = if args.step_count == 0 {
-        1
-    } else {
-        args.step_count
-    };
+    let local = args.eclipse_filters.local;
+    let dir = direction(args);
 
-    if args.eclipse_filters.how {
-        match eph.lun_eclipse_how(start_ut, ifl, geo) {
-            Ok(how) => {
-                let typ = eclipse_type_str(how.flags);
-                if typ.is_empty() {
-                    do_print("no lunar eclipse\n", args);
-                } else {
-                    do_print(
-                        &format!("{typ} lunar eclipse: {:.6} o/o\n", how.umbral_magnitude),
-                        args,
-                    );
-                }
-            }
-            Err(e) => eprintln!("error: {e}"),
-        }
-        return;
-    }
-
-    if args.eclipse_filters.local {
-        if args.with_header {
-            do_print(
-                &format!(
-                    "\ngeo. long {:.6}, lat {:.6}, alt {:.6}\n\n",
-                    args.geo_longitude, args.geo_latitude, args.geo_elevation
-                ),
-                args,
-            );
-        }
-        call_lunar_eclipse_local(args, eph, start_ut, ifl, ifltype, &geo, nstep);
-    } else {
-        do_print("\n", args);
-        call_lunar_eclipse_global(args, eph, start_ut, ifl, ifltype, &geo, nstep);
-    }
-}
-
-fn call_lunar_eclipse_local(
-    args: &SweTestArgs,
-    eph: &Ephemeris,
-    start_ut: f64,
-    ifl: CalcFlags,
-    ifltype: EclipseFlags,
-    geo: &[f64; 3],
-    nstep: i32,
-) {
-    let mut t_ut = start_ut;
-
-    for _ in 0..nstep {
-        let result = match eph.lun_eclipse_when_loc(t_ut, ifl, *geo, args.backward) {
-            Ok(r) => r,
-            Err(e) => {
-                eprintln!("error: {e}");
-                return;
-            }
-        };
-
-        let ecl = result.attr.flags;
-        if !ifltype.is_empty() && (ecl & ifltype).is_empty() {
-            t_ut = result.time_maximum + (if args.backward { -25.0 } else { 25.0 });
-            continue;
-        }
-
-        let typ = if ecl.contains(EclipseFlags::TOTAL) {
-            "total   "
-        } else if ecl.contains(EclipseFlags::PENUMBRAL) {
-            "penumb. "
-        } else {
-            "partial "
-        };
-
-        let tmax = result.time_maximum;
-        let (y, m, d, jut, cal) = jd_to_date(tmax);
-        let sgj = get_gregjul(cal, y);
-        let saros = saros_str(result.attr.saros_series, result.attr.saros_member);
-
-        let mut s = format!(
-            "{typ}lunar eclipse\t{d:>2}.{m:02}.{y:04}{sgj}\t{}\t{:.4}/{:.4}\tsaros {saros}\t{tmax:.6}\n",
-            hms(jut, true),
-            result.attr.umbral_magnitude,
-            result.attr.penumbral_magnitude,
-        );
-
-        // Visibility-gated phase times
-        let mut cline = String::from("\t");
-        let contacts = [
-            (result.time_penumbral_begin, EclipseFlags::PENUMBBEG_VISIBLE),
-            (result.time_partial_begin, EclipseFlags::PARTBEG_VISIBLE),
-            (result.time_totality_begin, EclipseFlags::TOTBEG_VISIBLE),
-            (result.time_totality_end, EclipseFlags::TOTEND_VISIBLE),
-            (result.time_partial_end, EclipseFlags::PARTEND_VISIBLE),
-        ];
-        for (t, vis_flag) in contacts {
-            if t != 0.0 && ecl.contains(vis_flag) {
-                cline.push_str(&format!("  {} ", hms_from_tjd(t)));
-            } else {
-                cline.push_str("      -         ");
-            }
-        }
-        let dt = swisseph::deltat::calc_deltat(tmax, eph.config()) * 86400.0;
-        let cline_trimmed = cline.trim_end();
-        s.push_str(cline_trimmed);
-        s.push_str(&format!(" dt={dt:.1}\n"));
-        do_print(&s, args);
-
-        t_ut = tmax + (if args.backward { -25.0 } else { 25.0 });
-    }
-}
-
-fn call_lunar_eclipse_global(
-    args: &SweTestArgs,
-    eph: &Ephemeris,
-    start_ut: f64,
-    ifl: CalcFlags,
-    ifltype: EclipseFlags,
-    geo: &[f64; 3],
-    nstep: i32,
-) {
-    let mut t_ut = start_ut;
-
-    for _ in 0..nstep {
-        let result = match eph.lun_eclipse_when(t_ut, ifl, ifltype, args.backward) {
-            Ok(r) => r,
-            Err(e) => {
-                eprintln!("error: {e}");
-                return;
-            }
-        };
-
-        let tmax = result.time_maximum;
-        let ecl = result.flags;
-
-        let how = eph.lun_eclipse_how(tmax, ifl, *geo).ok();
-
-        let typ = if ecl.contains(EclipseFlags::TOTAL) {
-            "total "
-        } else if ecl.contains(EclipseFlags::PENUMBRAL) {
-            "penumb. "
-        } else {
-            "partial "
-        };
-
-        let (y, m, d, jut, cal) = jd_to_date(tmax);
-        let sgj = get_gregjul(cal, y);
-        let attr_mag = how.as_ref().map(|h| h.umbral_magnitude).unwrap_or(0.0);
-        let attr_dr = how.as_ref().map(|h| h.penumbral_magnitude).unwrap_or(0.0);
-        let saros = how
-            .as_ref()
-            .map(|h| saros_str(h.saros_series, h.saros_member))
-            .unwrap_or_default();
-
-        let mut s = format!(
-            "{typ}lunar eclipse\t{d:>2}.{m:02}.{y:04}{sgj}\t{}\t{attr_mag:.4}/{attr_dr:.4}\tsaros {saros}\t{tmax:.6}\n",
-            hms(jut, true),
-        );
-
-        // Contact times (ungated for global)
-        let mut cline = String::from("\t");
-        let contacts = [
-            result.time_penumbral_begin,
-            result.time_partial_begin,
-            result.time_totality_begin,
-            result.time_totality_end,
-            result.time_partial_end,
-            result.time_penumbral_end,
-        ];
-        for t in contacts {
-            if t != 0.0 {
-                cline.push_str(&format!("{} ", hms_from_tjd(t)));
-            } else {
-                cline.push_str("   -         ");
-            }
-        }
-        let dt = swisseph::deltat::calc_deltat(tmax, eph.config()) * 86400.0;
-        let cline_trimmed = cline.trim_end();
-        s.push_str(cline_trimmed);
-        s.push_str(&format!(" dt={dt:.1}\n"));
-        do_print(&s, args);
-
-        t_ut = tmax + (if args.backward { -1.0 } else { 1.0 });
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Occultation
-// ---------------------------------------------------------------------------
-
-fn call_occultation(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
-    let ifl = build_epheflag(args);
-    let ifltype = eclipse_ifltype(&args.eclipse_filters);
-    let geo = geopos(args);
-    let nstep = if args.step_count == 0 {
-        1
-    } else {
-        args.step_count
-    };
-
-    let (mut body, starname) = resolve_first_body(args);
-    if body == Some(Body::Moon) {
-        body = Some(Body::Mercury);
-    }
-    let body = body.unwrap_or(Body::Mercury);
-
-    do_print("\n", args);
-
-    if args.eclipse_filters.local {
-        if args.with_header {
-            do_print(
-                &format!(
-                    "geo. long {:.6}, lat {:.6}, alt {:.6}\n\n",
-                    args.geo_longitude, args.geo_latitude, args.geo_elevation
-                ),
-                args,
-            );
-        }
-        call_occultation_local(
-            args,
-            eph,
-            start_ut,
-            ifl,
-            ifltype,
-            body,
-            starname.as_deref(),
-            &geo,
-            nstep,
-        );
-    } else {
-        call_occultation_global(
-            args,
-            eph,
-            start_ut,
-            ifl,
-            ifltype,
-            body,
-            starname.as_deref(),
-            nstep,
-        );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn call_occultation_local(
-    args: &SweTestArgs,
-    eph: &Ephemeris,
-    start_ut: f64,
-    ifl: CalcFlags,
-    ifltype: EclipseFlags,
-    body: Body,
-    starname: Option<&str>,
-    geo: &[f64; 3],
-    nstep: i32,
-) {
+    print_geo_header(args, local);
     let mut t_ut = start_ut;
     let mut ii = 0;
-
-    while ii < nstep {
-        let result = match eph.lun_occult_when_loc(t_ut, body, starname, ifl, *geo, args.backward) {
-            Ok(r) => r,
+    while ii < args.step_count {
+        let ok = if local {
+            solar_eclipse_local(args, eph, cal, ifl, search, &geo, &mut t_ut)
+        } else {
+            solar_eclipse_global(args, eph, cal, ifl, search, &mut t_ut)
+        };
+        match ok {
+            Ok(true) => ii += 1,
+            Ok(false) => {}
             Err(e) => {
-                eprintln!("error: {e}");
+                print!("{e}");
                 return;
             }
-        };
-
-        let ecl = result.flags;
-        if ecl.is_empty() {
-            t_ut += if args.backward { -10.0 } else { 10.0 };
-            continue;
         }
-
-        if !ifltype.is_empty() && (ecl & ifltype).is_empty() {
-            t_ut = result.time_maximum + (if args.backward { -10.0 } else { 10.0 });
-            continue;
-        }
-
-        let typ = eclipse_type_str(ecl);
-        let tmax = result.time_maximum;
-        let (y, m, d, jut, _cal) = jd_to_date(tmax);
-
-        let mut s = format!(
-            "{typ:<17}{d:>2}.{m:02}.{y:04}\t{}\t{:.6}\t{tmax:.6}\n",
-            hms(jut, true),
-            result.attr.magnitude,
-        );
-
-        // Contacts
-        let mut cline = String::from("\t");
-        for t in [
-            result.time_first_contact,
-            result.time_second_contact,
-            result.time_third_contact,
-            result.time_fourth_contact,
-        ] {
-            if t != 0.0 {
-                cline.push_str(&format!("{} ", hms_from_tjd(t)));
-            } else {
-                cline.push_str("   -         ");
-            }
-        }
-        let dt = swisseph::deltat::calc_deltat(tmax, eph.config()) * 86400.0;
-        let cline_trimmed = cline.trim_end();
-        s.push_str(cline_trimmed);
-        s.push_str(&format!(" dt={dt:.1}\n"));
-        do_print(&s, args);
-
-        t_ut = tmax + (if args.backward { -1.0 } else { 1.0 });
-        ii += 1;
+        t_ut += dir;
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn call_occultation_global(
+/// One step of C's `-solecl -local` loop. Returns whether an eclipse of a requested type
+/// was printed (C's `ii--` otherwise).
+fn solar_eclipse_local(
     args: &SweTestArgs,
     eph: &Ephemeris,
-    start_ut: f64,
+    cal: CalendarType,
     ifl: CalcFlags,
-    ifltype: EclipseFlags,
-    body: Body,
-    starname: Option<&str>,
-    nstep: i32,
-) {
+    search: EclipseFlags,
+    geo: &[f64; 3],
+    t_ut: &mut f64,
+) -> Result<bool, swisseph::Error> {
+    let r = eph.sol_eclipse_when_loc(*t_ut, ifl, *geo, args.backward)?;
+    let ecl = r.flags;
+    let attr = how_attr(&r.attr);
+    let mut tret = [
+        r.time_maximum,
+        r.time_first_contact,
+        r.time_second_contact,
+        r.time_third_contact,
+        r.time_fourth_contact,
+        r.time_sunrise,
+        r.time_sunset,
+        0.0,
+        0.0,
+        0.0,
+    ];
+    *t_ut = tret[0];
+    let mut s = String::new();
+    for (bit, name) in [
+        (EclipseFlags::TOTAL, "total   "),
+        (EclipseFlags::ANNULAR, "annular "),
+        (EclipseFlags::PARTIAL, "partial "),
+    ] {
+        if search.contains(bit) && ecl.contains(bit) {
+            name.clone_into(&mut s);
+        }
+    }
+    if s.is_empty() {
+        return Ok(false);
+    }
+    push_gap(&mut s, args);
+    tret_to_lmt_lat(eph, args, &mut tret);
+    *t_ut = tret[0];
+    let (y, m, d, jut) = swisseph::date::revjul(*t_ut, cal);
+    let sgj = get_gregjul(cal, y);
+    s.push_str(&format!(
+        "{d:>2}.{m:02}.{y:04}{sgj}\t{}\t{:.4}/{:.4}/{:.4}\tsaros {}\t{:.6}\n",
+        hms(jut, true),
+        attr[8],
+        attr[0],
+        attr[2],
+        saros(&attr),
+        *t_ut
+    ));
+    push_local_contacts(&mut s, args, eph, ecl, &tret);
+    do_print(&s, args);
+    Ok(true)
+}
+
+/// One step of C's global `-solecl` loop.
+fn solar_eclipse_global(
+    args: &SweTestArgs,
+    eph: &Ephemeris,
+    cal: CalendarType,
+    ifl: CalcFlags,
+    search: EclipseFlags,
+    t_ut: &mut f64,
+) -> Result<bool, swisseph::Error> {
+    let r = eph.sol_eclipse_when_glob(*t_ut, ifl, search, args.backward)?;
+    let ecl = r.flags;
+    let mut tret = [
+        r.time_maximum,
+        r.time_ra_conjunction,
+        r.time_begin,
+        r.time_end,
+        r.time_totality_begin,
+        r.time_totality_end,
+        r.time_centerline_begin,
+        r.time_centerline_end,
+        0.0,
+        0.0,
+    ];
+    *t_ut = tret[0];
+    let mut s = String::new();
+    let mut ecl_type = 0;
+    for (bit, name, typ) in [
+        (EclipseFlags::TOTAL, "total", ECL_SOL_TOTAL),
+        (EclipseFlags::ANNULAR, "annular", ECL_SOL_ANNULAR),
+        (EclipseFlags::HYBRID, "ann-tot", ECL_SOL_ANNULAR),
+        (EclipseFlags::PARTIAL, "partial", ECL_SOL_PARTIAL),
+    ] {
+        if ecl.contains(bit) {
+            name.clone_into(&mut s);
+            ecl_type = typ;
+        }
+    }
+    if ecl.contains(EclipseFlags::NONCENTRAL) && !ecl.contains(EclipseFlags::PARTIAL) {
+        s.push_str(" non-central");
+    }
+    s.push_str(" solar\t");
+    // C swe_sol_eclipse_where: eclipse_where for the place, eclipse_how there for attr[].
+    let w = eph.sol_eclipse_where(*t_ut, ifl)?;
+    let geopos_max = [w.central_longitude, w.central_latitude, 0.0];
+    let mut attr = how_attr(&eph.eclipse_how_at(*t_ut, Body::Sun, None, ifl, geopos_max)?);
+    attr[3] = w.core_diameter_km;
+    tret_to_lmt_lat(eph, args, &mut tret);
+    let (y, m, d, jut) = swisseph::date::revjul(tret[0], cal);
+    let sgj = get_gregjul(cal, y);
+    let mut short = format!(
+        "{s}\t{d:>2}.{m:>2}.{y:>4}{sgj}\t{}\t{:.3}",
+        hms(jut, false),
+        attr[8]
+    );
+    s.push_str(&format!(
+        "{d:>2}.{m:02}.{y:04}{sgj}\t{}\t{:.6} km\t{:.4}/{:.4}/{:.4}\tsaros {}\t{:.6}\n",
+        hms(jut, false),
+        attr[3],
+        attr[8],
+        attr[0],
+        attr[2],
+        saros(&attr),
+        tret[0]
+    ));
+    push_global_contacts(&mut s, args, eph, &tret);
+    s.push_str(&format!(
+        "\t{}\t{}\t",
+        dms_round_sec(geopos_max[0]),
+        dms_round_sec(geopos_max[1])
+    ));
+    short.push('\t');
+    if !ecl.intersects(EclipseFlags::PARTIAL | EclipseFlags::NONCENTRAL) {
+        let loc = eph.sol_eclipse_when_loc(*t_ut - 10.0, ifl, geopos_max, false)?;
+        if (loc.time_maximum - *t_ut).abs() > 2.0 {
+            println!("when_loc returns wrong date");
+        }
+        attr = how_attr(&loc.attr);
+        let dur = duration(loc.time_second_contact, loc.time_third_contact);
+        s.push_str(&dur);
+        short.push_str(&dur);
+    }
+    short.push_str(&format!("\t{}\t{}", attr[9] as i32, attr[10] as i32));
+    s.push('\n');
+    short.push('\n');
+    if args.eclipse_filters.hocal {
+        s = hocal_line(y, sgj, m, d, jut, ecl_type);
+    }
+    if args.short_output {
+        print!("{short}");
+    } else {
+        do_print(&s, args);
+    }
+    Ok(true)
+}
+
+/// C `call_lunar_eclipse` (swetest.c:3101-3352).
+fn call_lunar_eclipse(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64, cal: CalendarType) {
+    let ifl = build_epheflag(args);
+    let search = search_flag(args, EclipseFlags::ALLTYPES_LUNAR);
+    let geo = geopos(args);
+    let local = args.eclipse_filters.local;
+
+    print_geo_header(args, local);
+    let mut t_ut = start_ut;
+    for _ in 0..args.step_count {
+        let res = if args.eclipse_filters.how {
+            lunar_eclipse_how(args, eph, ifl, &geo, t_ut)
+        } else if local {
+            lunar_eclipse_local(args, eph, cal, ifl, &geo, &mut t_ut)
+        } else {
+            lunar_eclipse_global(args, eph, cal, ifl, search, &geo, &mut t_ut)
+        };
+        if let Err(e) = res {
+            print!("{e}");
+            return;
+        }
+        t_ut += direction(args);
+    }
+}
+
+/// C `-lunecl -how`: eclipse type and umbral magnitude at the given time.
+fn lunar_eclipse_how(
+    args: &SweTestArgs,
+    eph: &Ephemeris,
+    ifl: CalcFlags,
+    geo: &[f64; 3],
+    t_ut: f64,
+) -> Result<(), swisseph::Error> {
+    let how = eph.lun_eclipse_how(t_ut, ifl, *geo)?;
+    let typ = if how.flags.contains(EclipseFlags::TOTAL) {
+        "total"
+    } else if how.flags.contains(EclipseFlags::PARTIAL) {
+        "partial"
+    } else if how.flags.contains(EclipseFlags::PENUMBRAL) {
+        "penumbral"
+    } else {
+        ""
+    };
+    let s = if typ.is_empty() {
+        "no lunar eclipse \n".to_owned()
+    } else {
+        format!("{typ} lunar eclipse: {:.6} o/o \n", how.umbral_magnitude)
+    };
+    do_print(&s, args);
+    Ok(())
+}
+
+/// The lunar eclipse type word (C: `strcpy` in the order total, penumbral, partial,
+/// so the last matching flag wins) and the `-hocal` code.
+fn lunar_type(ecl: EclipseFlags, total: &'static str) -> (&'static str, i32) {
+    let mut out = ("", 0);
+    for (bit, name, typ) in [
+        (EclipseFlags::TOTAL, total, ECL_LUN_TOTAL),
+        (EclipseFlags::PENUMBRAL, "penumb. ", ECL_LUN_PENUMBRAL),
+        (EclipseFlags::PARTIAL, "partial ", ECL_LUN_PARTIAL),
+    ] {
+        if ecl.contains(bit) {
+            out = (name, typ);
+        }
+    }
+    out
+}
+
+/// C `sout_short` of a lunar eclipse.
+fn lunar_short(
+    s: &str,
+    (y, m, d, jut): (i32, i32, i32, f64),
+    sgj: &str,
+    attr: &[f64; 11],
+    tret: &[f64; 10],
+) -> String {
+    format!(
+        "{s}\t{d:>2}.{m:>2}.{y:>4}{sgj}\t{}\t{:.3}\t{}\t{}\n",
+        hms(jut, false),
+        attr[8],
+        duration(tret[2], tret[3]),
+        saros(attr)
+    )
+}
+
+/// One step of C's `-lunecl -local` loop.
+fn lunar_eclipse_local(
+    args: &SweTestArgs,
+    eph: &Ephemeris,
+    cal: CalendarType,
+    ifl: CalcFlags,
+    geo: &[f64; 3],
+    t_ut: &mut f64,
+) -> Result<(), swisseph::Error> {
+    let r = eph.lun_eclipse_when_loc(*t_ut, ifl, *geo, args.backward)?;
+    let ecl = r.flags;
+    let attr = lunar_attr(&r.attr);
+    let mut tret = [
+        r.time_maximum,
+        0.0,
+        r.time_partial_begin,
+        r.time_partial_end,
+        r.time_totality_begin,
+        r.time_totality_end,
+        r.time_penumbral_begin,
+        r.time_penumbral_end,
+        r.time_moonrise,
+        r.time_moonset,
+    ];
+    tret_to_lmt_lat(eph, args, &mut tret);
+    *t_ut = tret[0];
+    let mut s = lunar_type(ecl, "total   ").0.to_owned();
+    s.push_str("lunar eclipse\t");
+    let (y, m, d, jut) = swisseph::date::revjul(*t_ut, cal);
+    let sgj = get_gregjul(cal, y);
+    let short = lunar_short(&s, (y, m, d, jut), sgj, &attr, &tret);
+    s.push_str(&format!(
+        "{d:>2}.{m:02}.{y:04}{sgj}\t{}\t{:.4}/{:.4}\tsaros {}\t{:.6}\n",
+        hms(jut, true),
+        attr[0],
+        attr[1],
+        saros(&attr),
+        *t_ut
+    ));
+    push_gap(&mut s, args);
+    if ecl.contains(EclipseFlags::PENUMBBEG_VISIBLE) {
+        s.push_str(&format!("  {} ", hms_from_tjd(tret[6])));
+    } else {
+        s.push_str("      -         ");
+    }
+    for (i, vis) in [
+        (2, EclipseFlags::PARTBEG_VISIBLE),
+        (4, EclipseFlags::TOTBEG_VISIBLE),
+        (5, EclipseFlags::TOTEND_VISIBLE),
+        (3, EclipseFlags::PARTEND_VISIBLE),
+        (7, EclipseFlags::PENUMBEND_VISIBLE),
+    ] {
+        push_gap(&mut s, args);
+        push_contact(&mut s, tret[i], ecl.contains(vis), "    -         ");
+    }
+    push_gap(&mut s, args);
+    s.push_str(&deltat_field(eph, tret[0]));
+    s.push('\n');
+    print_lunar(args, &s, &short);
+    Ok(())
+}
+
+/// One step of C's global `-lunecl` loop.
+fn lunar_eclipse_global(
+    args: &SweTestArgs,
+    eph: &Ephemeris,
+    cal: CalendarType,
+    ifl: CalcFlags,
+    search: EclipseFlags,
+    geo: &[f64; 3],
+    t_ut: &mut f64,
+) -> Result<(), swisseph::Error> {
+    let r = eph.lun_eclipse_when(*t_ut, ifl, search, args.backward)?;
+    let mut tret = [
+        r.time_maximum,
+        0.0,
+        r.time_partial_begin,
+        r.time_partial_end,
+        r.time_totality_begin,
+        r.time_totality_end,
+        r.time_penumbral_begin,
+        r.time_penumbral_end,
+        0.0,
+        0.0,
+    ];
+    *t_ut = tret[0];
+    let (typ, ecl_type) = lunar_type(r.flags, "total ");
+    let mut s = format!("{typ}lunar eclipse\t");
+    let attr = lunar_attr(&eph.lun_eclipse_how(*t_ut, ifl, *geo)?);
+    tret_to_lmt_lat(eph, args, &mut tret);
+    *t_ut = tret[0];
+    // The place where the Moon is in the zenith at maximum.
+    let xx = eph
+        .calc_ut(*t_ut, Body::Moon, ifl | CalcFlags::EQUATORIAL)?
+        .data;
+    let (y, m, d, jut) = swisseph::date::revjul(*t_ut, cal);
+    let mut lon = swisseph::math::normalize_degrees(
+        xx[0] - swisseph::sidereal_time::sidereal_time(*t_ut, eph.config()) * 15.0,
+    );
+    if lon > 180.0 {
+        lon -= 360.0;
+    }
+    let lat = xx[1];
+    let sgj = get_gregjul(cal, y);
+    let short = lunar_short(&s, (y, m, d, jut), sgj, &attr, &tret);
+    s.push_str(&format!(
+        "{d:>2}.{m:02}.{y:04}{sgj}\t{}\t{:.4}/{:.4}\tsaros {}\t{:.6}\n",
+        hms(jut, true),
+        attr[0],
+        attr[1],
+        saros(&attr),
+        *t_ut
+    ));
+    push_gap(&mut s, args);
+    s.push_str(&format!("  {} ", hms_from_tjd(tret[6])));
+    for i in [2, 4, 5, 3] {
+        push_gap(&mut s, args);
+        push_contact(&mut s, tret[i], tret[i] != 0.0, "   -         ");
+    }
+    push_gap(&mut s, args);
+    s.push_str(&hms_from_tjd(tret[7]));
+    push_gap(&mut s, args);
+    s.push_str(&deltat_field(eph, tret[0]));
+    s.push('\n');
+    if args.eclipse_filters.hocal {
+        s = hocal_line(y, sgj, m, d, jut, ecl_type);
+    }
+    s.push_str(&format!(
+        "\t{}\t{}\n",
+        dms_round_sec(lon),
+        dms_round_sec(lat)
+    ));
+    print_lunar(args, &s, &short);
+    Ok(())
+}
+
+fn print_lunar(args: &SweTestArgs, s: &str, short: &str) {
+    if args.short_output {
+        print!("{short}");
+    } else {
+        do_print(s, args);
+    }
+}
+
+/// C `call_lunar_occultation` (swetest.c:3584-3790).
+fn call_occultation(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64, cal: CalendarType) {
+    let ifl = build_epheflag(args);
+    let mut search = search_flag(args, EclipseFlags::ALLTYPES_SOLAR);
+    let geo = geopos(args);
+    let local = args.eclipse_filters.local;
+    let dir = direction(args);
+
+    let (body, starname) = resolve_first_body(args);
+    let starname = starname.as_deref().filter(|s| !s.is_empty());
+    // C swetest.c:1323: no occultation of the Moon by the Moon.
+    let body = match body {
+        Some(Body::Moon) | None => Body::Mercury,
+        Some(b) => b,
+    };
+    let is_sun = starname.is_none() && body == Body::Sun;
+    if local && !is_sun {
+        search &= !(EclipseFlags::ANNULAR | EclipseFlags::HYBRID);
+        if search.is_empty() {
+            search = EclipseFlags::ALLTYPES_SOLAR;
+        }
+    }
+    let occ = Occultation {
+        body,
+        starname,
+        is_sun,
+        ifl,
+        search,
+    };
+
+    print_geo_header(args, local);
     let mut t_ut = start_ut;
     let mut ii = 0;
-
-    while ii < nstep {
-        let result =
-            match eph.lun_occult_when_glob(t_ut, body, starname, ifl, ifltype, args.backward) {
-                Ok(r) => r,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    return;
-                }
-            };
-
-        let ecl = result.flags;
-        if ecl.is_empty() {
-            t_ut += if args.backward { -1.0 } else { 1.0 };
-            continue;
+    let mut nloops = 0;
+    while ii < args.step_count {
+        nloops += 1;
+        if nloops > SEARCH_RANGE_LUNAR_CYCLES {
+            println!(
+                "event search ended after {SEARCH_RANGE_LUNAR_CYCLES} lunar cycles at jd={t_ut:.6}"
+            );
+            return;
         }
-
-        let tmax = result.time_maximum;
-
-        let mut typ = eclipse_type_str(ecl).to_owned();
-        if ecl.contains(EclipseFlags::NONCENTRAL) && !ecl.contains(EclipseFlags::PARTIAL) {
-            typ.push_str(" non-central");
-        }
-
-        let where_result = eph.lun_occult_where(tmax, body, starname, ifl);
-
-        let (y, m, d, jut, _cal) = jd_to_date(tmax);
-        let path_km = where_result
-            .as_ref()
-            .ok()
-            .map(|w| w.core_diameter_km)
-            .unwrap_or(0.0);
-
-        let mut s = format!(
-            "{typ:<17}{d:>2}.{m:02}.{y:04}\t{}\t{path_km:.6} km\t{tmax:.6}\n",
-            hms(jut, true),
-        );
-
-        // Contact times
-        let mut cline = String::from("\t");
-        for t in [
-            result.time_begin,
-            result.time_totality_begin,
-            result.time_totality_end,
-            result.time_end,
-        ] {
-            if t != 0.0 {
-                cline.push_str(&format!("{} ", hms_from_tjd(t)));
-            } else {
-                cline.push_str("   -         ");
+        let res = if local {
+            occultation_local(args, eph, cal, &occ, &geo, &mut t_ut)
+        } else {
+            occultation_global(args, eph, cal, &occ, &mut t_ut)
+        };
+        match res {
+            Ok(true) => ii += 1,
+            Ok(false) => {}
+            Err(e) => {
+                print!("{e}");
+                return;
             }
         }
-        let dt = swisseph::deltat::calc_deltat(tmax, eph.config()) * 86400.0;
-        let cline_trimmed = cline.trim_end();
-        s.push_str(cline_trimmed);
-        s.push_str(&format!(" dt={dt:.1}\n"));
-
-        // Geographic coordinates
-        if let Ok(ref w) = where_result {
-            s.push_str(&format!(
-                "\t{}\t{}\n",
-                dms_round_sec(w.central_longitude),
-                dms_round_sec(w.central_latitude),
-            ));
-        }
-
-        do_print(&s, args);
-
-        t_ut = tmax + (if args.backward { -1.0 } else { 1.0 });
-        ii += 1;
+        t_ut += dir;
     }
+}
+
+/// The occulted object and search settings shared by the occultation steps.
+struct Occultation<'a> {
+    body: Body,
+    starname: Option<&'a str>,
+    is_sun: bool,
+    ifl: CalcFlags,
+    search: EclipseFlags,
+}
+
+/// One step of C's `-occult -local` loop. C searches one lunar cycle at a time
+/// (`SE_ECL_ONE_TRY`); the library searches until it finds one, which lands on the same
+/// event. Returns whether an occultation of a requested type was printed.
+fn occultation_local(
+    args: &SweTestArgs,
+    eph: &Ephemeris,
+    cal: CalendarType,
+    occ: &Occultation<'_>,
+    geo: &[f64; 3],
+    t_ut: &mut f64,
+) -> Result<bool, swisseph::Error> {
+    let r = eph.lun_occult_when_loc(*t_ut, occ.body, occ.starname, occ.ifl, *geo, args.backward)?;
+    let ecl = r.flags;
+    let attr = how_attr(&r.attr);
+    let mut tret = [
+        r.time_maximum,
+        r.time_first_contact,
+        r.time_second_contact,
+        r.time_third_contact,
+        r.time_fourth_contact,
+        r.time_rise,
+        r.time_set,
+        0.0,
+        0.0,
+        0.0,
+    ];
+    *t_ut = tret[0];
+    tret_to_lmt_lat(eph, args, &mut tret);
+    let mut s = String::new();
+    let mut has_found = false;
+    for (bit, name) in [
+        (EclipseFlags::TOTAL, "total"),
+        (EclipseFlags::ANNULAR, "annular"),
+        (EclipseFlags::PARTIAL, "partial"),
+    ] {
+        if occ.search.contains(bit) && ecl.contains(bit) {
+            s.push_str(name);
+            has_found = true;
+        }
+    }
+    if !occ.is_sun {
+        let beg = ecl.contains(EclipseFlags::OCC_BEG_DAYLIGHT);
+        let end = ecl.contains(EclipseFlags::OCC_END_DAYLIGHT);
+        s.push_str(match (beg, end) {
+            (true, true) => "(daytime)",
+            (true, false) => "(sunset) ",
+            (false, true) => "(sunrise)",
+            (false, false) => "",
+        });
+    }
+    push_gap(&mut s, args);
+    while s.len() < 17 {
+        s.push(' ');
+    }
+    if !has_found {
+        return Ok(false);
+    }
+    let (y, m, d, jut) = swisseph::date::revjul(tret[0], cal);
+    s.push_str(&format!(
+        "{d:>2}.{m:02}.{y:04}\t{}\t{:.6}\t{:.6}\n",
+        hms(jut, true),
+        attr[0],
+        tret[0]
+    ));
+    push_local_contacts(&mut s, args, eph, ecl, &tret);
+    do_print(&s, args);
+    Ok(true)
+}
+
+/// One step of C's global `-occult` loop.
+fn occultation_global(
+    args: &SweTestArgs,
+    eph: &Ephemeris,
+    cal: CalendarType,
+    occ: &Occultation<'_>,
+    t_ut: &mut f64,
+) -> Result<bool, swisseph::Error> {
+    let r = eph.lun_occult_when_glob(
+        *t_ut,
+        occ.body,
+        occ.starname,
+        occ.ifl,
+        occ.search,
+        args.backward,
+    )?;
+    let ecl = r.flags;
+    let mut s = String::new();
+    let mut ecl_type = 0;
+    for (bit, name, typ) in [
+        (EclipseFlags::TOTAL, "total   ", ECL_SOL_TOTAL),
+        (EclipseFlags::ANNULAR, "annular ", ECL_SOL_ANNULAR),
+        (EclipseFlags::HYBRID, "ann-tot ", ECL_SOL_ANNULAR),
+        (EclipseFlags::PARTIAL, "partial ", ECL_SOL_PARTIAL),
+    ] {
+        if ecl.contains(bit) {
+            name.clone_into(&mut s);
+            ecl_type = typ;
+        }
+    }
+    if ecl.contains(EclipseFlags::NONCENTRAL) && !ecl.contains(EclipseFlags::PARTIAL) {
+        s.push_str("non-central ");
+    }
+    let mut tret = [
+        r.time_maximum,
+        r.time_ra_conjunction,
+        r.time_begin,
+        r.time_end,
+        r.time_totality_begin,
+        r.time_totality_end,
+        r.time_centerline_begin,
+        r.time_centerline_end,
+        0.0,
+        0.0,
+    ];
+    *t_ut = tret[0];
+    // C swe_lun_occult_where: eclipse_where for the place, eclipse_how there for attr[].
+    let w = eph.lun_occult_where(*t_ut, occ.body, occ.starname, occ.ifl)?;
+    let geopos_max = [w.central_longitude, w.central_latitude, 0.0];
+    let mut attr =
+        how_attr(&eph.eclipse_how_at(*t_ut, occ.body, occ.starname, occ.ifl, geopos_max)?);
+    attr[3] = w.core_diameter_km;
+    tret_to_lmt_lat(eph, args, &mut tret);
+    let (y, m, d, jut) = swisseph::date::revjul(tret[0], cal);
+    s.push_str(&format!(
+        "{d:>2}.{m:02}.{y:04}\t{}\t{:.6} km\t{:.6}\t{:.6}\n",
+        hms(jut, true),
+        attr[3],
+        attr[0],
+        tret[0]
+    ));
+    push_global_contacts(&mut s, args, eph, &tret);
+    let round_min = |x: f64| format::dms(x, format::DmsFlags::ROUND_MIN, false);
+    s.push_str(&format!(
+        "\t{}\t{}",
+        round_min(geopos_max[0]),
+        round_min(geopos_max[1])
+    ));
+    if !ecl.intersects(EclipseFlags::PARTIAL | EclipseFlags::NONCENTRAL) {
+        let loc = eph.lun_occult_when_loc(
+            *t_ut - 10.0,
+            occ.body,
+            occ.starname,
+            occ.ifl,
+            geopos_max,
+            false,
+        )?;
+        if (loc.time_maximum - *t_ut).abs() > 2.0 {
+            println!("when_loc returns wrong date");
+        }
+        s.push_str(&format!(
+            "\t{}",
+            duration(loc.time_second_contact, loc.time_third_contact)
+        ));
+    }
+    s.push('\n');
+    if args.eclipse_filters.hocal {
+        s = hocal_line(y, "", m, d, jut, ecl_type);
+    }
+    do_print(&s, args);
+    Ok(true)
 }
 
 // ---------------------------------------------------------------------------
@@ -1238,10 +1371,12 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     if let Some(event) = args.special_event {
         match event {
             SpecialEvent::RiseSet => call_rise_set(args, eph, start.tjd_ut),
-            SpecialEvent::MeridianTransit => call_meridian_transit(args, eph, start.tjd_ut),
-            SpecialEvent::SolarEclipse => call_solar_eclipse(args, eph, start.tjd_ut),
-            SpecialEvent::LunarEclipse => call_lunar_eclipse(args, eph, start.tjd_ut),
-            SpecialEvent::Occultation => call_occultation(args, eph, start.tjd_ut),
+            SpecialEvent::MeridianTransit => {
+                call_meridian_transit(args, eph, start.tjd_ut, start.cal)
+            }
+            SpecialEvent::SolarEclipse => call_solar_eclipse(args, eph, start.tjd_ut, start.cal),
+            SpecialEvent::LunarEclipse => call_lunar_eclipse(args, eph, start.tjd_ut, start.cal),
+            SpecialEvent::Occultation => call_occultation(args, eph, start.tjd_ut, start.cal),
             SpecialEvent::Heliacal => call_heliacal(args, eph, start.tjd_ut),
         }
     }
