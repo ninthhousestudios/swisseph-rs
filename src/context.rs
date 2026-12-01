@@ -407,7 +407,20 @@ impl Ephemeris {
         config: &EphemerisConfig,
     ) -> Result<CalcResult, Error> {
         let config = self.effective_config(flags, config);
-        let flags = crate::calc::plaus_iflag(flags, config.ephemeris_source);
+        let mut flags = crate::calc::plaus_iflag(flags, config.ephemeris_source);
+        // Bodies without a Horizons mode (sweph.c:6398-6404).
+        if matches!(
+            body,
+            Body::MeanNode
+                | Body::TrueNode
+                | Body::MeanApogee
+                | Body::OscuApogee
+                | Body::IntpApogee
+                | Body::IntpPerigee
+                | Body::Fictitious(_)
+        ) {
+            flags.remove(CalcFlags::DPSIDEPS_1980 | CalcFlags::JPLHOR_APPROX);
+        }
         if flags.contains(CalcFlags::TOPOCTR) && config.topographic.is_none() {
             return Err(Error::CError(
                 "topocentric requires topographic position".to_string(),

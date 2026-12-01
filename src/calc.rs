@@ -106,7 +106,18 @@ pub fn plaus_iflag(mut flags: CalcFlags, source: EphemerisSource) -> CalcFlags {
         flags.insert(CalcFlags::SPEED3);
     }
 
-    flags.remove(EPHMASK | CalcFlags::DPSIDEPS_1980 | CalcFlags::JPLHOR_APPROX);
+    // Horizons modes only with the JPL file (sweph.c:6390-6397).
+    if source != EphemerisSource::Jpl {
+        flags.remove(CalcFlags::DPSIDEPS_1980 | CalcFlags::JPLHOR_APPROX);
+    }
+    // SEFLG_JPLHOR needs the daily dpsi/deps of an EOP file, which the port does not
+    // load; C in that state falls back to SEFLG_JPLHOR_APPROX (sweph.c:6407-6426).
+    if flags.contains(CalcFlags::DPSIDEPS_1980) {
+        flags.remove(CalcFlags::DPSIDEPS_1980);
+        flags.insert(CalcFlags::JPLHOR_APPROX);
+    }
+
+    flags.remove(EPHMASK);
     match source {
         EphemerisSource::Swiss => flags.insert(CalcFlags::SWIEPH),
         EphemerisSource::Jpl => flags.insert(CalcFlags::JPLEPH),
@@ -3125,6 +3136,25 @@ mod tests {
     use super::*;
     use crate::flags::CalcFlags;
     use crate::types::EphemerisSource;
+
+    /// Horizons modes survive only on the JPL source, and SEFLG_JPLHOR falls back to
+    /// SEFLG_JPLHOR_APPROX there because no EOP file is loaded (sweph.c:6390-6426).
+    #[test]
+    fn plaus_iflag_horizons_modes() {
+        let hor = CalcFlags::DPSIDEPS_1980 | CalcFlags::JPLHOR_APPROX;
+        for src in [EphemerisSource::Swiss, EphemerisSource::Moshier] {
+            assert!(!plaus_iflag(CalcFlags::DPSIDEPS_1980, src).intersects(hor));
+            assert!(!plaus_iflag(CalcFlags::JPLHOR_APPROX, src).intersects(hor));
+        }
+        for f in [CalcFlags::DPSIDEPS_1980, CalcFlags::JPLHOR_APPROX, hor] {
+            assert_eq!(
+                plaus_iflag(f, EphemerisSource::Jpl) & hor,
+                CalcFlags::JPLHOR_APPROX
+            );
+        }
+        let sid = CalcFlags::SIDEREAL | CalcFlags::JPLHOR_APPROX;
+        assert!(!plaus_iflag(sid, EphemerisSource::Jpl).intersects(hor));
+    }
 
     #[test]
     fn requested_source_precedence() {

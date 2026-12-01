@@ -1032,8 +1032,11 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     // after the step loop. The only one reachable here is plaus_iflag's JPLHOR
     // notice (sweph.c:6394): JPLHOR[_APPROX] requested without -ejpl, not stripped
     // first by -sid. The library reports this only via the dropped flag bits.
+    // With -ejpl, -jplhor instead falls back to JPLHOR_APPROX for want of an EOP
+    // file (sweph.c:6407-6426), for every body plaus_iflag leaves the flag on.
     let jplhor_ignored =
         (args.jplhor || args.jplhora) && args.ephemeris != EphemerisChoice::Jpl && !args.sidereal;
+    let jplhor_no_eop = args.jplhor && args.ephemeris == EphemerisChoice::Jpl && !args.sidereal;
     let mut serr_warn: Option<&str> = None;
 
     let mut t = start.tjd_in;
@@ -1103,6 +1106,10 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
                 "JPL Horizons mode (SEFLG_JPLHOR, SEFLG_JPLHOR_APPROX) only with the JPL file; ignored",
             );
         }
+        if jplhor_no_eop && bodies.iter().any(has_horizons_mode) {
+            serr_warn
+                .get_or_insert("file eop_1962_today.txt not found; default to SEFLG_JPLHOR_APPROX");
+        }
         for (bi, spec) in bodies.iter().enumerate() {
             compute_body(
                 eph,
@@ -1130,5 +1137,33 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     }
     if let Some(w) = serr_warn {
         println!("\nwarning: {w}");
+    }
+}
+
+/// Whether C swetest computes this entry through a `swe_calc` that keeps SEFLG_JPLHOR:
+/// not for the lunar nodes/apsides and fictitious bodies, which plaus_iflag strips
+/// (sweph.c:6398-6404), nor for entries computed without `swe_calc` (checked against
+/// C 2.10.04 swetest, one `-p` letter at a time).
+fn has_horizons_mode(spec: &BodySpec) -> bool {
+    match spec {
+        BodySpec::Planet(b) => !matches!(
+            b,
+            Body::MeanNode
+                | Body::TrueNode
+                | Body::MeanApogee
+                | Body::OscuApogee
+                | Body::IntpApogee
+                | Body::IntpPerigee
+                | Body::Fictitious(_)
+        ),
+        BodySpec::Asteroid
+        | BodySpec::FixedStar
+        | BodySpec::PlanetMoon
+        | BodySpec::EclipticNutation
+        | BodySpec::SiderealTime
+        | BodySpec::Ayanamsha => true,
+        BodySpec::Fictitious | BodySpec::Labels | BodySpec::DeltaT | BodySpec::TimeEquation => {
+            false
+        }
     }
 }

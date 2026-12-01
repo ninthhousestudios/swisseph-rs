@@ -1156,6 +1156,12 @@ Six `bitflags!` structs. Most relevant:
 - **DPSIDEPS_1980=262144** (C: SEFLG_JPLHOR)
 - **JPLHOR_APPROX=524288**
 - CENTER_BODY=1048576
+- Horizons flags: `plaus_iflag` keeps them only on the JPL source (not under SIDEREAL), and turns
+  DPSIDEPS_1980 into JPLHOR_APPROX — the port loads no EOP file, which is C's fallback without
+  `eop_1962_today.txt`. `calc_with_config` drops both for nodes/apsides and fictitious bodies.
+  C swetest output for nodes/apsides under -jplhor[a] still differs: C's global obliquity/nutation
+  cache, filled by the header's SE_ECL_NUT call with Horizons flags, leaks into them (C-state
+  artifact, swisseph-rs/190).
 
 ## Constants (src/constants.rs)
 
