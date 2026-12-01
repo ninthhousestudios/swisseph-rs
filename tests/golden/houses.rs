@@ -914,3 +914,53 @@ fn speed_edges_ut() {
         }
     }
 }
+
+/// swisseph-rs/188: `houses_ex` is C's `swe_houses_ex` (NULL speed arrays). It must return the
+/// same positions as `houses_ex2` bit-for-bit, and zero speeds instead of speeds built without
+/// the ayanamsa rate. True Citra exercises the star-based ayanamsa path whose rate sampling the
+/// speedless path skips.
+#[test]
+fn houses_ex_speedless_matches_ex2_positions() {
+    let tjd_ut = 2451545.0;
+    let (geolat, geolon) = (28.6, 77.2);
+    for sid_mode in [
+        0,  /* Fagan/Bradley */
+        1,  /* Lahiri */
+        27, /* True Citra */
+    ] {
+        let mut config = EphemerisConfig {
+            ephe_path: Some(crate::ephe_dir()),
+            ..Default::default()
+        };
+        config.set_sidereal_mode(sid_mode, 0.0, 0.0);
+        let eph = Ephemeris::new(config).unwrap();
+        for flags in [
+            CalcFlags::empty(),
+            CalcFlags::SIDEREAL,
+            CalcFlags::SIDEREAL | CalcFlags::RADIANS,
+        ] {
+            for hsys in [
+                HouseSystem::Placidus,
+                HouseSystem::Koch,
+                HouseSystem::Gauquelin,
+            ] {
+                let label = format!("sid_mode={sid_mode} flags={flags:?} hsys={hsys:?}");
+                let ex = eph.houses_ex(tjd_ut, flags, geolat, geolon, hsys).unwrap();
+                let ex2 = eph.houses_ex2(tjd_ut, flags, geolat, geolon, hsys).unwrap();
+                for i in 0..37 {
+                    assert_eq!(
+                        ex.cusps[i].to_bits(),
+                        ex2.cusps[i].to_bits(),
+                        "{label} cusp[{i}]"
+                    );
+                    assert_eq!(ex.cusp_speeds[i], 0.0, "{label} cusp_speed[{i}]");
+                }
+                let (a, a2) = (ex.ascmc.as_array(), ex2.ascmc.as_array());
+                for i in 0..8 {
+                    assert_eq!(a[i].to_bits(), a2[i].to_bits(), "{label} ascmc[{i}]");
+                }
+                assert_eq!(ex.ascmc_speeds.as_array(), [0.0; 8], "{label} ascmc_speed");
+            }
+        }
+    }
+}

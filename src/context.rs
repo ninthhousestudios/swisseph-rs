@@ -516,7 +516,9 @@ impl Ephemeris {
     /// Tropical houses at `tjd_ut` (UT1), no flags.
     ///
     /// `geolat`/`geolon` in degrees (north/east positive). Returns cusps (degrees) and
-    /// special points (Asc, MC, ARMC, Vertex, etc.).
+    /// special points (Asc, MC, ARMC, Vertex, etc.). Like C's `swe_houses`, no speeds:
+    /// `cusp_speeds` and `ascmc_speeds` are all 0. Use [`houses_ex2`](Self::houses_ex2)
+    /// for speeds.
     #[doc(alias = "swe_houses")]
     pub fn houses(
         &self,
@@ -525,10 +527,13 @@ impl Ephemeris {
         geolon: f64,
         hsys: crate::types::HouseSystem,
     ) -> Result<crate::houses::HouseResult, Error> {
-        self.houses_ex2(tjd_ut, CalcFlags::empty(), geolat, geolon, hsys)
+        self.houses_impl(tjd_ut, CalcFlags::empty(), geolat, geolon, hsys, false)
     }
 
-    /// Houses at `tjd_ut` (UT1) with flags. Speeds are always included in the result.
+    /// Houses at `tjd_ut` (UT1) with flags. Like C's `swe_houses_ex`, no speeds:
+    /// `cusp_speeds` and `ascmc_speeds` are all 0. Use [`houses_ex2`](Self::houses_ex2)
+    /// for speeds; under traditional `SIDEREAL` modes this saves the two extra ayanamsa
+    /// evaluations of the speed path (swisseph-rs/188).
     #[doc(alias = "swe_houses_ex")]
     pub fn houses_ex(
         &self,
@@ -538,7 +543,7 @@ impl Ephemeris {
         geolon: f64,
         hsys: crate::types::HouseSystem,
     ) -> Result<crate::houses::HouseResult, Error> {
-        self.houses_ex2(tjd_ut, flags, geolat, geolon, hsys)
+        self.houses_impl(tjd_ut, flags, geolat, geolon, hsys, false)
     }
 
     /// Houses at `tjd_ut` (UT1) with flags and speeds.
@@ -554,6 +559,23 @@ impl Ephemeris {
         geolat: f64,
         geolon: f64,
         hsys: crate::types::HouseSystem,
+    ) -> Result<crate::houses::HouseResult, Error> {
+        self.houses_impl(tjd_ut, flags, geolat, geolon, hsys, true)
+    }
+
+    /// Shared body of [`houses`](Self::houses) / [`houses_ex`](Self::houses_ex) /
+    /// [`houses_ex2`](Self::houses_ex2). `with_speed = false` is C's NULL `cusp_speed`/
+    /// `ascmc_speed`: the traditional-sidereal ayanamsa rate is not sampled (C 2.10.04
+    /// `sidereal_houses_trad` gates it the same way) and the speed fields are zeroed rather
+    /// than left holding tropical-rate values. Positions do not depend on `with_speed`.
+    fn houses_impl(
+        &self,
+        tjd_ut: f64,
+        flags: CalcFlags,
+        geolat: f64,
+        geolon: f64,
+        hsys: crate::types::HouseSystem,
+        with_speed: bool,
     ) -> Result<crate::houses::HouseResult, Error> {
         use crate::constants::{DEGTORAD, RADTODEG};
         use crate::types::HouseSystem;
@@ -629,13 +651,18 @@ impl Ephemeris {
             } else {
                 let ayanamsa = self.get_ayanamsa_ex(tjde, flags)?;
                 // Its rate, for the speeds (C 2.10.04): a central difference over 0.2 day, or
-                // 0 if either side fails.
-                let ayanamsa_rate = match (
-                    self.get_ayanamsa_ex(tjde - 0.1, flags),
-                    self.get_ayanamsa_ex(tjde + 0.1, flags),
-                ) {
-                    (Ok(ay1), Ok(ay2)) => crate::math::diff_degrees(ay2, ay1) / 0.2,
-                    _ => 0.0,
+                // 0 if either side fails. Skipped when speeds are not wanted -- the result's
+                // speeds are zeroed below, so the rate would be discarded.
+                let ayanamsa_rate = if with_speed {
+                    match (
+                        self.get_ayanamsa_ex(tjde - 0.1, flags),
+                        self.get_ayanamsa_ex(tjde + 0.1, flags),
+                    ) {
+                        (Ok(ay1), Ok(ay2)) => crate::math::diff_degrees(ay2, ay1) / 0.2,
+                        _ => 0.0,
+                    }
+                } else {
+                    0.0
                 };
                 crate::houses::sidereal_houses_trad(
                     armc,
@@ -650,6 +677,20 @@ impl Ephemeris {
         } else {
             crate::houses::houses_armc(armc, geolat, eps_true, hsys, sundec)?
         };
+
+        if !with_speed {
+            result.cusp_speeds = [0.0; 37];
+            result.ascmc_speeds = crate::houses::AscMc {
+                ascendant: 0.0,
+                mc: 0.0,
+                armc: 0.0,
+                vertex: 0.0,
+                equatorial_ascendant: 0.0,
+                coascendant_koch: 0.0,
+                coascendant_munkasey: 0.0,
+                polar_ascendant: 0.0,
+            };
+        }
 
         if flags.contains(CalcFlags::RADIANS) {
             let ito = if hsys == HouseSystem::Gauquelin {

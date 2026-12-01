@@ -24,6 +24,15 @@ Sunshine's Sun declination held fixed), bit-for-bit with C 2.10.04. Callers that
   `MAX_PLAUSIBLE_HOUSE_SPEED` (30000 °/day) cap from swisseph-rs/160 is removed, so large but
   genuine rates (e.g. ~15000 °/day at lat 66.0°, ARMC 270°) are returned as computed.
 
+### Changed — `houses` / `houses_ex` return no speeds (swisseph-rs/188)
+
+`Ephemeris::houses` and `Ephemeris::houses_ex` now match C's `swe_houses` / `swe_houses_ex`
+(NULL speed arrays): `HouseResult::cusp_speeds` and `ascmc_speeds` are all 0. Read speeds from
+`houses_ex2`. Positions are unchanged, bit-for-bit. Under traditional `SEFLG_SIDEREAL` modes this
+skips the two extra ayanamsa evaluations at `tjde ± 0.1` that the speed path uses for the ayanamsa
+rate. For star-based ayanamsas that is the dominant cost: Placidus with True Citra drops from
+~65 to ~26 µs per call (release build), and Lahiri from ~15 to ~9.5 µs.
+
 ### Fixed — house positions (C 2.10.04)
 
 - APC (`Y`) cusps within 1e-10° of the equator (C replaced a 0/0 round trip).
