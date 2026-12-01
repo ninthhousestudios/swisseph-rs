@@ -161,7 +161,7 @@ fn golden_fixstar_positions() {
         .into_iter()
         .filter(|c| !c.flag_name.starts_with("swieph") && !c.flag_name.starts_with("jpl"))
         .collect();
-    let expected_count = 7 * 4 * 7; // NSTARS × NEPOCHS × NFLAGS_MOSHIER
+    let expected_count = 7 * 4 * 9; // NSTARS × NEPOCHS × NFLAGS_MOSHIER
     assert_eq!(
         cases.len(),
         expected_count,
@@ -180,7 +180,7 @@ fn golden_fixstar_positions_sweph() {
         .into_iter()
         .filter(|c| c.flag_name.starts_with("swieph"))
         .collect();
-    let expected_count = 7 * 4 * 3; // NSTARS × NEPOCHS × NFLAGS_SWIEPH
+    let expected_count = 7 * 4 * 5; // NSTARS × NEPOCHS × NFLAGS_SWIEPH
     assert_eq!(
         cases.len(),
         expected_count,
@@ -199,7 +199,7 @@ fn golden_fixstar_positions_jpl() {
         .into_iter()
         .filter(|c| c.flag_name.starts_with("jpl"))
         .collect();
-    let expected_count = 7 * 4 * 3; // NSTARS × NEPOCHS × NFLAGS_JPL
+    let expected_count = 7 * 4 * 5; // NSTARS × NEPOCHS × NFLAGS_JPL
     assert_eq!(
         cases.len(),
         expected_count,

@@ -52,8 +52,15 @@ static struct flag_combo flag_combos[] = {
     { SEFLG_JPLEPH,                           "jpl_base" },
     { SEFLG_JPLEPH | SEFLG_SPEED,            "jpl_SPEED" },
     { SEFLG_JPLEPH | SEFLG_EQUATORIAL,       "jpl_EQUATORIAL" },
+    /* HELCTR/BARYCTR parallax observer (sweph.c:6825; swisseph-rs/186) */
+    { SEFLG_MOSEPH | SEFLG_SPEED | SEFLG_HELCTR,  "HELCTR" },
+    { SEFLG_MOSEPH | SEFLG_SPEED | SEFLG_BARYCTR, "BARYCTR" },
+    { SEFLG_SWIEPH | SEFLG_SPEED | SEFLG_HELCTR,  "swieph_HELCTR" },
+    { SEFLG_SWIEPH | SEFLG_SPEED | SEFLG_BARYCTR, "swieph_BARYCTR" },
+    { SEFLG_JPLEPH | SEFLG_SPEED | SEFLG_HELCTR,  "jpl_HELCTR" },
+    { SEFLG_JPLEPH | SEFLG_SPEED | SEFLG_BARYCTR, "jpl_BARYCTR" },
 };
-#define NFLAGS 13
+#define NFLAGS 19
 
 int main(void) {
     double xx[6];

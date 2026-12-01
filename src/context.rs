@@ -3245,12 +3245,26 @@ impl Ephemeris {
         }
 
         // Step 7: Proper motion + parallax.
-        // xobs is the Earth's position in the backend's native frame
-        // (heliocentric for Moshier, barycentric for SWIEPH/JPL).
+        // Parallax observer `xpo` (sweph.c:6825-6838): none for BARYCTR or Moshier
+        // HELCTR, the barycentric Sun for file-backed HELCTR, otherwise the Earth
+        // (xobs, in the backend's native frame: heliocentric for Moshier, barycentric
+        // for SWIEPH/JPL). `flags` is plausibilized, so TOPOCTR has already cleared
+        // HELCTR/BARYCTR and both force NOABERR|NOGDEFL — steps 8/9 never see them.
+        let xpo = if iflag.contains(CalcFlags::BARYCTR)
+            || (iflag.contains(CalcFlags::HELCTR) && source == EphemerisSource::Moshier)
+        {
+            None
+        } else if iflag.contains(CalcFlags::HELCTR) {
+            Some(&sun_bary)
+        } else {
+            Some(&xobs)
+        };
         for i in 0..3 {
             x[i] += t * x[i + 3]; // proper motion over elapsed days
-            x[i] -= xobs[i]; // subtract observer (parallax)
-            x[i + 3] -= xobs[i + 3]; // subtract observer velocity
+            if let Some(xpo) = xpo {
+                x[i] -= xpo[i]; // subtract observer (parallax)
+                x[i + 3] -= xpo[i + 3]; // subtract observer velocity
+            }
         }
 
         // Step 8: Gravitational deflection (dt=0 for stars, matching C).

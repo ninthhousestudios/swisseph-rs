@@ -6,9 +6,8 @@
 //! exception), `swe_calc_pctr`, and osculating `swe_nod_aps`
 //! (`swi_plan_for_osc_elem`). Without the gate every value is off by ~23 mas.
 //!
-//! Skipped, pending unrelated pre-existing gaps that reproduce with de441 too:
-//! fixstar BARYCTR (swisseph-rs/186) and JPL osculating nod_aps
-//! (swisseph-rs/187). The nod_aps denum gate is therefore unverified until 187.
+//! Skipped, pending an unrelated pre-existing gap that reproduces with de441
+//! too: JPL osculating nod_aps (swisseph-rs/187). The nod_aps denum gate is therefore unverified until 187.
 //! Generator: `tests/c-gen/gen_jpl_denum.c`.
 //!
 //! de200.eph is not shipped; copy it into `ephe/` (the test panics without it).
@@ -85,9 +84,6 @@ fn jpl_denum_200_skips_frame_bias_like_c() {
     let mut fixstars = 0;
     for c in &data.fixstar {
         let flags = CalcFlags::from_bits_truncate(c.flags);
-        if flags.contains(CalcFlags::BARYCTR) {
-            continue; // swisseph-rs/186
-        }
         fixstars += 1;
         let label = format!("fixstar {} jd={} flags={flags:?}", c.star, c.jd);
         match eph.fixstar2(&c.star, c.jd, flags) {
@@ -125,5 +121,5 @@ fn jpl_denum_200_skips_frame_bias_like_c() {
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!((fixstars, data.pctr.len()), (18, 6));
+    assert_eq!((fixstars, data.pctr.len()), (27, 6));
 }
