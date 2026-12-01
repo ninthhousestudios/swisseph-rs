@@ -206,17 +206,31 @@ pub fn planet_helio_velocity_at(
     ])
 }
 
-/// Computes Earth's heliocentric J2000 equatorial velocity at `jd` by finite
-/// difference over `PLAN_SPEED_INTV`, including the Earth-Moon barycenter offset.
-pub fn earth_helio_velocity_at(jd: f64, eps_j2000: &Epsilon, models: &AstroModels) -> [f64; 3] {
-    let eps_date = obliquity(jd, CalcFlags::empty(), models);
-    let earth = earth_position(jd, eps_j2000, &eps_date, models);
-    let earth_prev = earth_position(jd - PLAN_SPEED_INTV, eps_j2000, &eps_date, models);
+/// Earth's heliocentric J2000 equatorial position and finite-difference velocity
+/// over `PLAN_SPEED_INTV`, as C's `swi_moshplan` builds it.
+///
+/// One obliquity of date for both samples: C's `embofs_mosh` reads the global
+/// `swed.oec` (set once per `swe_calc`), not a per-sample value. `models` must be the
+/// caller's -- C's `swi_epsiln`/`swi_precess` follow `swed.astro_models` (swisseph-rs/189).
+fn earth_helio(jd: f64, eps_j2000: &Epsilon, eps_date: &Epsilon, models: &AstroModels) -> [f64; 6] {
+    let earth = earth_position(jd, eps_j2000, eps_date, models);
+    let earth_prev = earth_position(jd - PLAN_SPEED_INTV, eps_j2000, eps_date, models);
     [
+        earth[0],
+        earth[1],
+        earth[2],
         (earth[0] - earth_prev[0]) / PLAN_SPEED_INTV,
         (earth[1] - earth_prev[1]) / PLAN_SPEED_INTV,
         (earth[2] - earth_prev[2]) / PLAN_SPEED_INTV,
     ]
+}
+
+/// Computes Earth's heliocentric J2000 equatorial velocity at `jd` by finite
+/// difference over `PLAN_SPEED_INTV`, including the Earth-Moon barycenter offset.
+pub fn earth_helio_velocity_at(jd: f64, eps_j2000: &Epsilon, models: &AstroModels) -> [f64; 3] {
+    let eps_date = obliquity(jd, CalcFlags::empty(), models);
+    let e = earth_helio(jd, eps_j2000, &eps_date, models);
+    [e[3], e[4], e[5]]
 }
 
 /// Internal: computes heliocentric position/velocity for both `body` and Earth at
@@ -227,21 +241,8 @@ pub fn compute_pipeline(
     eps_j2000: &Epsilon,
     models: &AstroModels,
 ) -> Result<PipelinePositions, Error> {
-    // One obliquity of date for both Earth samples: C's `embofs_mosh` reads the global
-    // `swed.oec` (set once per `swe_calc`), not a per-sample value. `models` must be the
-    // caller's -- C's `swi_epsiln`/`swi_precess` follow `swed.astro_models` (swisseph-rs/189).
     let eps_date = obliquity(jd, CalcFlags::empty(), models);
-
-    let earth = earth_position(jd, eps_j2000, &eps_date, models);
-    let earth_prev = earth_position(jd - PLAN_SPEED_INTV, eps_j2000, &eps_date, models);
-    let earth_helio = [
-        earth[0],
-        earth[1],
-        earth[2],
-        (earth[0] - earth_prev[0]) / PLAN_SPEED_INTV,
-        (earth[1] - earth_prev[1]) / PLAN_SPEED_INTV,
-        (earth[2] - earth_prev[2]) / PLAN_SPEED_INTV,
-    ];
+    let earth_helio = earth_helio(jd, eps_j2000, &eps_date, models);
 
     let planet_helio = match body {
         Body::Sun => [0.0; 6],
