@@ -65,3 +65,43 @@ fn evaluate_body_matches_c() {
         "expected at least 70 cases, only tested {tested}"
     );
 }
+
+/// 2.10.04 `get_new_segment` fix (swisseph-rs/169): the range check accepts
+/// `jd == tfend`, where `(jd - tfstart) / dseg == nndx` indexes one past the
+/// last segment. C now clamps to `nndx - 1`; an unclamped read gives garbage
+/// (upstream: an asteroid at its upper limit returned r = 38 AU, not 3.5 AU).
+/// The position at exactly `tfend` must continue the last segment.
+#[test]
+fn evaluate_body_at_exact_tfend_uses_last_segment() {
+    let dir = crate::ephe_dir();
+    let paths = [
+        dir.join("sepl_18.se1"),
+        dir.join("semo_18.se1"),
+        dir.join("seplm06.se1"),
+        dir.join("ast0/se00005s.se1"),
+    ];
+    let mut checked = 0;
+    for path in &paths {
+        let file = SwissEphFile::open(path).unwrap();
+        for planet in file.planets() {
+            let id = planet.body_id;
+            let label = format!("{}:body{id}@tfend={}", path.display(), planet.tfend);
+            let (at_end, _) = evaluate_body(&file, id, planet.tfend, true)
+                .unwrap_or_else(|e| panic!("{label}: {e}"));
+            let inside = planet.tfend - 1e-3;
+            let (near, _) = evaluate_body(&file, id, inside, true).unwrap();
+            for i in 0..3 {
+                // 1e-3 day of motion: bounded by |v| * 1e-3 plus slack.
+                let tol = near[i + 3].abs() * 2e-3 + 1e-9;
+                assert!(
+                    (at_end[i] - near[i]).abs() <= tol,
+                    "{label}: coord {i} at tfend {} vs inside {} (tol {tol})",
+                    at_end[i],
+                    near[i]
+                );
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked >= 10, "only checked {checked} bodies");
+}

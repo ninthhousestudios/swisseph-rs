@@ -22,7 +22,12 @@ pub(super) fn unpack_segment(
     jd: f64,
     order: ByteOrder,
 ) -> Result<SegmentData, Error> {
-    let iseg = ((jd - planet.tfstart) / planet.dseg) as usize;
+    let mut iseg = ((jd - planet.tfstart) / planet.dseg) as usize;
+    // jd == tfend passes the range check but lands one past the last segment
+    // index; C 2.10.04 get_new_segment clamps to the last segment.
+    if iseg >= planet.nndx && planet.nndx > 0 {
+        iseg = planet.nndx - 1;
+    }
     let tseg0 = planet.tfstart + iseg as f64 * planet.dseg;
     let tseg1 = tseg0 + planet.dseg;
 
