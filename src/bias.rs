@@ -41,6 +41,27 @@ const BIAS_IAU2000: [[f64; 3]; 3] = [
     [ 0.0000000805621715,  0.0000000330604145,  0.9999999999999962],
 ];
 
+/// First JPL ephemeris referred to the ICRS. Older files (DE200, DE102) are already in
+/// the FK5/J2000 frame, so C skips the ICRS→J2000 bias for them.
+pub(crate) const FIRST_ICRS_DENUM: i32 = 403;
+
+/// `models` as C's ICRS→J2000 bias sites see them for an ephemeris of DE number `denum`.
+///
+/// Every such C site is gated on `swi_get_denum(..) >= 403` (sweph.c app_pos_etc_*,
+/// swi_plan_for_osc_elem, swe_calc_pctr, fixstar). A pre-DE403 file disables the
+/// bias exactly like `BiasModel::None` does inside [`frame_bias`]. Moshier counts as
+/// 403 in C, so only the JPL backend can trip this.
+pub(crate) fn models_for_denum(models: &AstroModels, denum: i32) -> AstroModels {
+    if denum >= FIRST_ICRS_DENUM {
+        *models
+    } else {
+        AstroModels {
+            bias: BiasModel::None,
+            ..*models
+        }
+    }
+}
+
 /// Apply the frame-bias rotation between the J2000 mean-equatorial frame and GCRS/ICRS to
 /// `pos` (`[x, y, z, vx, vy, vz]`) in place, per `models.bias` and `direction`. Also applies the
 /// JPL Horizons approximation correction when `JPLHOR_APPROX` is set. Port of C `swi_bias`.

@@ -308,6 +308,25 @@ impl Ephemeris {
         }
     }
 
+    /// `models` for a computation on `source`, with the ICRS→J2000 frame bias
+    /// disabled when that source is a pre-DE403 JPL file (C's
+    /// `swi_get_denum(..) >= 403` gate, see [`crate::bias::models_for_denum`]).
+    /// Pass the source actually used: a Moshier fallback is denum 403 again.
+    pub(crate) fn models_for_source(
+        &self,
+        source: EphemerisSource,
+        models: &crate::types::AstroModels,
+    ) -> crate::types::AstroModels {
+        match source {
+            #[cfg(feature = "jpl")]
+            EphemerisSource::Jpl => match self.jpl_file.as_ref() {
+                Some(f) => crate::bias::models_for_denum(models, f.header().denum),
+                None => *models,
+            },
+            _ => *models,
+        }
+    }
+
     /// Clamp a requested source to what this `Ephemeris` actually loaded.
     /// Cascade: Jpl→Swiss→Moshier (C never hard-errors on missing files in
     /// the calc path — it falls back and signals via flags_used).
@@ -1157,7 +1176,7 @@ impl Ephemeris {
 
         // Strip HELCTR/BARYCTR from user flags (sweph.c:8059)
         let flags = flags & !(CalcFlags::HELCTR | CalcFlags::BARYCTR);
-        let models = &config.astro_models;
+        let models = &self.models_for_source(config.ephemeris_source, &config.astro_models);
         let has_speed = flags.contains(CalcFlags::SPEED);
 
         // §1: Prime obliquity/nutation at tjd + Δt(tjd) — a third, distinct epoch.
@@ -1844,8 +1863,14 @@ impl Ephemeris {
             let (samples, istart, speed_intv, source) =
                 self.osc_moon_samples(jd_tt, jd_calc, flags, config)?;
             // D.2-D.4: node and apogee are computed together; keep the requested half.
-            let (node_out, apog_out) =
-                crate::calc::lunar_osc_elem(jd_tt, flags, models, &samples, istart, speed_intv);
+            let (node_out, apog_out) = crate::calc::lunar_osc_elem(
+                jd_tt,
+                flags,
+                &self.models_for_source(source, models),
+                &samples,
+                istart,
+                speed_intv,
+            );
             // `x2000` carries the J2000 equatorial vector for the SIDEREAL ECL_T0 /
             // SSY_PLANE rigorous branches; `apply_sidereal` consumes it (all-zero
             // for non-sidereal calls, which never read it).
@@ -1934,7 +1959,15 @@ impl Ephemeris {
                         })
                     } else {
                         crate::calc::calc_fictitious_jpl(
-                            jd_tt, body, catalog, ipl, jpl, &eps_j2000, flags, config, models,
+                            jd_tt,
+                            body,
+                            catalog,
+                            ipl,
+                            jpl,
+                            &eps_j2000,
+                            flags,
+                            config,
+                            &self.models_for_source(EphemerisSource::Jpl, models),
                         )
                     };
                     match jpl_result {
@@ -2033,8 +2066,16 @@ impl Ephemeris {
                         source: EphemerisSource::Jpl,
                     })?;
                     match crate::calc::calc_plmoon_jpl(
-                        jd_tt, body, moon_file, moon_id, parent, jpl, &eps_j2000, flags, config,
-                        models,
+                        jd_tt,
+                        body,
+                        moon_file,
+                        moon_id,
+                        parent,
+                        jpl,
+                        &eps_j2000,
+                        flags,
+                        config,
+                        &self.models_for_source(EphemerisSource::Jpl, models),
                     ) {
                         Ok((xr, x2000)) => Ok((xr, x2000, flags)),
                         // Planet moons run through main_planet (iplmoon), so its
@@ -2127,7 +2168,15 @@ impl Ephemeris {
                             .ss;
                         Err(Error::BeyondEphemerisLimits { jd_tt, start, end })
                     } else {
-                        self.calc_body_jpl(jd_tt, jd_calc, body, &eps_j2000, flags, models, config)
+                        self.calc_body_jpl(
+                            jd_tt,
+                            jd_calc,
+                            body,
+                            &eps_j2000,
+                            flags,
+                            &self.models_for_source(EphemerisSource::Jpl, models),
+                            config,
+                        )
                     };
                 match jpl_result {
                     Ok((xr, x2000)) => Ok((xr, x2000, flags)),
@@ -2961,7 +3010,16 @@ impl Ephemeris {
         }
         // Moshier is heliocentric; Sun is at the origin, so sun_bary = 0.
         let sun_bary = [0.0f64; 6];
-        self.calc_fixstar_inner(star, jd, flags, xobs, xobs_dt, sun_bary, config)
+        self.calc_fixstar_inner(
+            star,
+            jd,
+            flags,
+            xobs,
+            xobs_dt,
+            sun_bary,
+            config,
+            EphemerisSource::Moshier,
+        )
     }
 
     /// SWIEPH backend: barycentric Earth for parallax/aberration, sun_bary for deflection.
@@ -3027,7 +3085,16 @@ impl Ephemeris {
             xobs_dt[i] += offset_dt[i];
         }
 
-        self.calc_fixstar_inner(star, jd, flags, xobs, xobs_dt, sun_bary, config)
+        self.calc_fixstar_inner(
+            star,
+            jd,
+            flags,
+            xobs,
+            xobs_dt,
+            sun_bary,
+            config,
+            EphemerisSource::Swiss,
+        )
     }
 
     /// JPL backend: barycentric Earth for parallax/aberration, sun_bary for deflection.
@@ -3060,7 +3127,16 @@ impl Ephemeris {
             xobs_dt[i] += offset_dt[i];
         }
 
-        self.calc_fixstar_inner(star, jd, flags, xobs, xobs_dt, sun_bary, config)
+        self.calc_fixstar_inner(
+            star,
+            jd,
+            flags,
+            xobs,
+            xobs_dt,
+            sun_bary,
+            config,
+            EphemerisSource::Jpl,
+        )
     }
 
     /// Core fixed-star position pipeline (port of `fixstar_calc_from_struct`).
@@ -3082,6 +3158,7 @@ impl Ephemeris {
         xobs_dt: [f64; 6],
         sun_bary: [f64; 6],
         config: &EphemerisConfig,
+        source: EphemerisSource,
     ) -> Result<[f64; 6], Error> {
         use crate::bias::{fk4_fk5, frame_bias, icrs2fk5};
         use crate::calc::{nutate, precess_speed};
@@ -3097,6 +3174,9 @@ impl Ephemeris {
         use crate::types::PrecessionDirection;
 
         let models = &config.astro_models;
+        // C gates both frame-bias steps on swi_get_denum(SEI_SUN) >= 403 (sweph.c:6786,
+        // 6864); pre-DE403 JPL files skip them.
+        let denum_models = self.models_for_source(source, models);
         // Force speed internally; honor caller's SPEED for output (step 18).
         let iflag = flags | CalcFlags::SPEED;
 
@@ -3154,13 +3234,12 @@ impl Ephemeris {
         if star.epoch != 0.0 {
             // FK5 → ICRS.
             icrs2fk5(&mut x, true, true);
-            // ICRS → J2000 frame bias. Applied unconditionally (denum >= 403 for all
-            // modern backends: Moshier returns 403, SWIEPH/JPL use DE430+).
+            // ICRS → J2000 frame bias, only for denum >= 403 ephemerides.
             frame_bias(
                 &mut x,
                 J2000,
                 CalcFlags::SPEED,
-                models,
+                &denum_models,
                 FrameTransform::GcrsToJ2000,
             );
         }
@@ -3217,9 +3296,19 @@ impl Ephemeris {
 
         // Step 10: ICRS → J2000 frame bias.
         // C condition: !(iflag & SEFLG_ICRS) && (denum >= 403 || BARYCTR).
-        // Applied unconditionally for all modern backends (denum >= 403 always true).
         if !iflag.contains(CalcFlags::ICRS) {
-            frame_bias(&mut x, jd, iflag, models, FrameTransform::GcrsToJ2000);
+            let step10_models = if iflag.contains(CalcFlags::BARYCTR) {
+                models
+            } else {
+                &denum_models
+            };
+            frame_bias(
+                &mut x,
+                jd,
+                iflag,
+                step10_models,
+                FrameTransform::GcrsToJ2000,
+            );
         }
 
         // Step 11: Save J2000 equatorial Cartesian for sidereal branch.

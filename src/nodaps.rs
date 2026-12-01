@@ -448,6 +448,9 @@ fn osculating_branch(
     } else {
         (0usize, 0usize)
     };
+    // swi_plan_for_osc_elem's bias is gated on the call's ephemeris denum.
+    let source = eph.effective_config(flags, eph.config()).ephemeris_source;
+    let osc_models = eph.models_for_source(source, &eph.config().astro_models);
     let mut xpos = [[0.0f64; 6]; 3];
     for (i, slot) in xpos.iter_mut().enumerate().take(iend + 1).skip(istart) {
         let t = if istart == iend {
@@ -460,7 +463,7 @@ fn osculating_branch(
             }
         };
         let mut raw = eph.nodaps_osc_body_j2000(t, ipli, ellipse_is_bary, flags)?;
-        plan_for_osc_elem(flags, t, &mut raw, &eph.config().astro_models);
+        plan_for_osc_elem(flags, t, &mut raw, &osc_models);
         *slot = raw;
     }
 

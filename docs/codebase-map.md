@@ -33,6 +33,11 @@ src/
 ├── date.rs             — Julian Day ↔ calendar conversion, delta-T, UTC
 ├── obliquity.rs        — swi_epsiln port: all 11 obliquity models
 ├── bias.rs             — swi_bias port: GCRS↔J2000 frame rotation; icrs2fk5 (RB matrix), fk4_fk5 (B1950 RA correction)
+│                          models_for_denum: C's swi_get_denum>=403 gate on every ICRS→J2000 bias — pre-DE403 JPL
+│                          (DE200/DE102) returns models with BiasModel::None; applied via Ephemeris::models_for_source
+│                          (context.rs) at every JPL-backed entry: calc_body_jpl, fictitious, planet moons, osc node,
+│                          calc_pctr, nod_aps OSCU, fixstar (step-10 keeps bias for BARYCTR, as C). Moshier fallbacks
+│                          keep the caller's models (C: Moshier is denum 403). Golden: tests/golden/jpl_denum.rs (swisseph-rs/185)
 ├── precession.rs       — swi_precess port: 3 algorithm families, 11 models, JPLHOR paths
 ├── deltat/
 │   ├── mod.rs          — calc_deltat dispatcher (delta_t_userdef short-circuit at top,

@@ -1110,8 +1110,8 @@ pub(crate) fn plan_for_osc_elem(
     xx: &mut [f64; 6],
     models: &AstroModels,
 ) {
-    // ICRS -> J2000 bias (unconditional on !ICRS, matching the Moon pipeline;
-    // C gates on swi_get_denum>=403, which holds for every backend here).
+    // ICRS -> J2000 bias. C gates on swi_get_denum>=403; callers pass `models`
+    // through Ephemeris::models_for_source, which disables bias for pre-DE403 files.
     if !flags.contains(CalcFlags::ICRS) {
         frame_bias(xx, tjd, flags, models, FrameTransform::GcrsToJ2000);
     }

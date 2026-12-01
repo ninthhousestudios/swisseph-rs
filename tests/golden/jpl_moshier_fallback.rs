@@ -28,10 +28,6 @@ const START: f64 = 2305424.5;
 /// (position, speed) tolerance per C outcome and body.
 fn tolerance(kind: &str, body: Body, flags: CalcFlags) -> (f64, f64) {
     match (kind, body) {
-        // DE200 is denum 200: C skips the ICRS frame bias, the port does not yet
-        // (swisseph-rs/185). ~23 mas; amplified ~10x for the node.
-        ("JPL", Body::TrueNode) => (5e-5, 1e-5),
-        ("JPL", _) => (1e-5, 1e-5),
         // Moshier node speed: CLAUDE.md <stateless_tolerance> section 3.
         ("MOS", Body::TrueNode) => (1e-9, 5e-6),
         // Stateful-C Moshier asteroid / fictitious class (tests/golden/asteroid.rs).
