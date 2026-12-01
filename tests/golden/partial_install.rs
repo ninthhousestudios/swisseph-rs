@@ -32,7 +32,10 @@ const FIRST_DAY_WINDOW: f64 = 0.3;
 const WINDOW_POS_EPS: f64 = 2e-8;
 /// Speed bound for SPEED3 results computed by Moshier: Rust's pure-Moshier
 /// Moon SPEED3 at 1800 differs from C's pure-Moshier by 1.2e-7 independent of
-/// file selection (no file involved), just above the calc golden's 1e-7.
+/// file selection (no file involved), just above the calc golden's 1e-7. This
+/// is FP noise, not a bug. The three Moon samples differ from C's by ~1.5e-12
+/// deg each, and C's t+dt parabola derivative amplifies that by ~4/dt = 8e4
+/// (docs/golden-testing.md § FP fidelity item 5, swisseph-rs/183).
 const MOSEPH_SPEED3_EPS: f64 = 2e-7;
 
 #[derive(Deserialize)]

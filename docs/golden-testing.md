@@ -81,6 +81,8 @@ When golden tests fail for a multi-step pipeline, **measure before reasoning**:
 
 4. **Read the actual C source for FP work.** The C ref docs capture algorithm structure, not character-level evaluation order. For fidelity debugging, the ref doc is the wrong tool — read the `.c` file directly (or have an agent read it and report the exact expression structure).
 
+5. **SPEED3 amplifies position noise.** C's `calc_speed` returns the parabola's derivative at `t+dt`, `(x0 + x2 - 2*x1 + (x2 - x0)/2) / dt`. A position error ε per sample can move the speed by up to `~4*ε/dt`. For the Moon (`dt = 5e-5`) that is a gain of 8e4, so 1.5e-12° of per-sample noise (about 26 ulp at 346°, well inside the 1e-10 position bound) becomes 1.2e-7°/day. Measured at Moshier jd 2378496.3 (swisseph-rs/183): the Rust samples differ from C's by +1.58e-12 (t-dt), +1.42e-12 (t+dt) and -1.53e-12 (t), which predicts a 1.196e-7 speed gap against the observed 1.188e-7. Do not chase a Moon SPEED3 speed gap below ~2e-7 unless the per-sample positions differ by more than ~1e-11. Measure the three samples first.
+
 ## Deferred
 
 - `utc_to_jd` / `jdet_to_utc` — these depend on a `DeltaT` provider. Golden testing deferred until our delta-T implementation matches the C library's `swe_deltat`. The JSON structure and Rust test stubs will be added at that point.
