@@ -22,7 +22,9 @@
 use bitflags::bitflags;
 
 use crate::bias::frame_bias;
-use crate::calc::{app_pos_rest, extract_output, plan_for_osc_elem, precess_speed};
+use crate::calc::{
+    app_pos_rest, extract_output, plan_for_osc_elem, plan_for_osc_elem_with, precess_speed,
+};
 use crate::constants::{
     AST_OFFSET, AUNIT, CLIGHT, DEGTORAD, EARTH_MOON_MRAT, GEOGCONST, HELGRAVCONST, IPL_TO_ELEM,
     J2000, MOON_MEAN_DIST, MOON_MEAN_ECC, MOON_MEAN_INCL, NODE_CALC_INTV, NPLANETS, NUT_SPEED_INTV,
@@ -197,14 +199,19 @@ fn el_poly(ep: &[f64; 4], t: f64) -> f64 {
     ep[0] + ep[1] * t + ep[2] * t * t + ep[3] * t * t * t
 }
 
-/// `swe_nod_aps` (swecl.c:5075-5654) — mean branch only (PNOC 4). Osculating
-/// (`OSCU`/`OSCU_BAR`) returns a not-yet-implemented error until PNOC 5.
+/// `swe_nod_aps` (swecl.c:5075-5654).
+///
+/// `prior_calc_flags` emulates C's date-keyed obliquity cache (`swed.oec`;
+/// see [`oec_flags`]): `Some(f)` means the call
+/// directly follows a `swe_calc(tjd_et, _, f)` whose `f` has already been
+/// through `plaus_iflag`. `None` is a cold cache (every value fresh).
 pub(crate) fn nod_aps(
     eph: &Ephemeris,
     tjd_et: f64,
     ipl: Body,
     flags: CalcFlags,
     method: NodApsMethod,
+    prior_calc_flags: Option<CalcFlags>,
 ) -> Result<NodesApsides, Error> {
     // A.1 — special-case remap: asteroid-number Pluto -> SE_PLUTO (swecl.c:5116).
     let ipl = match ipl {
@@ -248,6 +255,7 @@ pub(crate) fn nod_aps(
     let use_mean = (method.is_empty() || method.contains(NodApsMethod::MEAN)) && mean_eligible;
 
     let models = &eph.config().astro_models;
+    let oec_flags = oec_flags(flags, prior_calc_flags);
 
     // A.3 (mean) — heliocentric ecliptic-of-date cartesian, pos + speed — or
     // A.4 (osculating): the instantaneous two-body ellipse. Pluto/asteroids/
@@ -256,7 +264,7 @@ pub(crate) fn nod_aps(
         (mean_branch(ipl, t, do_focal_point), false, false)
     } else {
         let (points, ellipse_is_bary) =
-            osculating_branch(eph, tjd_et, ipli, flags, method, do_focal_point)?;
+            osculating_branch(eph, tjd_et, ipli, flags, method, do_focal_point, oec_flags)?;
         (points, ellipse_is_bary, true)
     };
 
@@ -273,6 +281,7 @@ pub(crate) fn nod_aps(
         ellipse_is_bary,
         models,
         tjd_et,
+        oec_flags,
     )?;
 
     Ok(NodesApsides {
@@ -398,6 +407,30 @@ fn mean_branch(ipl: Body, t: f64, do_focal_point: bool) -> [[f64; 6]; 4] {
     points
 }
 
+/// The flags C's obliquity cache `swed.oec` at `tjd_et` holds when
+/// `swe_nod_aps` reads it (swisseph-rs/207).
+///
+/// C keys `swed.oec` by date only (`swi_check_ecliptic`, sweph.c:6294-6311), and
+/// `swi_plan_for_osc_elem` and the output tail read it whenever the date matches
+/// (sweph.c:6069-6077, swecl.c:5440-5446). After `swe_calc(te, _, prior)`, a
+/// non-SPEED `swe_nod_aps(te)` never evaluates off `te`, so `prior`'s obliquity
+/// survives the whole call even though `swe_nod_aps` strips JPLHOR/JPLHOR_APPROX
+/// from its own flags. Under JPLHOR_APPROX that obliquity differs (Vondrak plus
+/// the dcor_eps_jpl offset, or IAU 1976 before 1962; swephlib.c:899-965), which
+/// tilts the osculating node/apsis frame. With SPEED, the first sample at
+/// `te - dt` refreshes the cache.
+///
+/// Nutation does not leak: `swed.nut` is also keyed by date, but the
+/// `swe_calc(te, ipli, iflg0)` at swecl.c:5248 runs for every body, the Moon
+/// included, and carries SPEED without NONUT. That recomputes the cache, which a
+/// non-SPEED `prior` filled without SPEED (sweph.c:6322-6324).
+fn oec_flags(flags: CalcFlags, prior_calc_flags: Option<CalcFlags>) -> CalcFlags {
+    match prior_calc_flags {
+        Some(prior) if !flags.contains(CalcFlags::SPEED) => prior,
+        _ => flags,
+    }
+}
+
 /// A.4 — osculating branch (swecl.c:5249-5400): the instantaneous two-body
 /// (angular-momentum) ellipse, sampled at up to 3 epochs (`istart..=iend`) for
 /// a central-difference speed. Returns the four raw `[ascending, descending,
@@ -411,6 +444,7 @@ fn osculating_branch(
     flags: CalcFlags,
     method: NodApsMethod,
     do_focal_point: bool,
+    oec_flags: CalcFlags,
 ) -> Result<([[f64; 6]; 4], bool), Error> {
     let has_speed = flags.contains(CalcFlags::SPEED);
 
@@ -477,7 +511,15 @@ fn osculating_branch(
             &osc_models,
             FrameTransform::GcrsToJ2000,
         );
-        plan_for_osc_elem(iflg0, ts, &mut raw, &osc_models);
+        // Without SPEED the single sample sits at `tjd_et`, where C reads the
+        // cached obliquity (see `oec_flags`).
+        if istart == iend {
+            let oe = obliquity(ts, oec_flags, &osc_models);
+            let nut = (!iflg0.contains(CalcFlags::NONUT)).then(|| nutation(ts, iflg0, &osc_models));
+            plan_for_osc_elem_with(iflg0, ts, &mut raw, &osc_models, &oe, nut.as_ref());
+        } else {
+            plan_for_osc_elem(iflg0, ts, &mut raw, &osc_models);
+        }
         *slot = raw;
         t += dt;
     }
@@ -633,6 +675,7 @@ pub(crate) fn transform_nodaps_output(
     ellipse_is_bary: bool,
     models: &AstroModels,
     tjd_et: f64,
+    oec_flags: CalcFlags,
 ) -> Result<[[f64; 6]; 4], Error> {
     let has_speed = flags.contains(CalcFlags::SPEED);
     let is_moseph = eph.effective_config(flags, eph.config()).ephemeris_source
@@ -642,7 +685,7 @@ pub(crate) fn transform_nodaps_output(
     let oe = if flags.contains(CalcFlags::J2000) {
         obliquity(J2000, flags, models)
     } else {
-        obliquity(tjd_et, flags, models)
+        obliquity(tjd_et, oec_flags, models)
     };
 
     // Observer frame at tjd_et (xsun / xear / topo), then A.5.1's xobs selection.

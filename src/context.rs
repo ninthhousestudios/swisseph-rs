@@ -1114,7 +1114,34 @@ impl Ephemeris {
                 "topocentric requires topographic position".to_string(),
             ));
         }
-        crate::nodaps::nod_aps(self, tjd_et, body, flags, method)
+        crate::nodaps::nod_aps(self, tjd_et, body, flags, method, None)
+    }
+
+    /// [`nod_aps`](Self::nod_aps) as C's `swe_nod_aps` returns it when called
+    /// directly after `swe_calc(tjd_et, _, flags)` — the sequence swetest runs.
+    ///
+    /// C keys its obliquity/nutation caches by date only, so without
+    /// `CalcFlags::SPEED` the osculating elements are built in the obliquity
+    /// that preceding `swe_calc` left behind, including its JPL Horizons
+    /// approximation, which `swe_nod_aps` otherwise strips. The difference
+    /// reaches ~1e-4 degrees in the osculating node longitudes under
+    /// `JPLHOR_APPROX`. With `SPEED`, or without a Horizons flag, this equals
+    /// [`nod_aps`](Self::nod_aps).
+    pub fn nod_aps_after_calc(
+        &self,
+        tjd_et: f64,
+        body: Body,
+        flags: CalcFlags,
+        method: crate::nodaps::NodApsMethod,
+    ) -> Result<crate::nodaps::NodesApsides, Error> {
+        let eff = self.effective_config(flags, &self.config);
+        if flags.contains(CalcFlags::TOPOCTR) && eff.topographic.is_none() {
+            return Err(Error::CError(
+                "topocentric requires topographic position".to_string(),
+            ));
+        }
+        let prior = crate::calc::plaus_iflag(flags, eff.ephemeris_source);
+        crate::nodaps::nod_aps(self, tjd_et, body, flags, method, Some(prior))
     }
 
     /// UT-based [`nod_aps`](Self::nod_aps): converts UT→TT via Delta T, then delegates.

@@ -715,7 +715,7 @@ fn format_char(
                 swisseph::nodaps::NodApsMethod::OSCU
             };
             let result = eph
-                .nod_aps(ctx.tjd_tt, body, ctx.args.build_iflag(), imeth)
+                .nod_aps_after_calc(ctx.tjd_tt, body, ctx.args.build_iflag(), imeth)
                 .ok()?;
             let use_dms_here = ctx.args.dms;
             let mut s = if use_dms_here {
@@ -739,13 +739,15 @@ fn format_char(
                 swisseph::nodaps::NodApsMethod::OSCU
             };
             let iflag = ctx.args.build_iflag();
-            let result = eph.nod_aps(ctx.tjd_tt, body, iflag, imeth).ok()?;
+            let result = eph
+                .nod_aps_after_calc(ctx.tjd_tt, body, iflag, imeth)
+                .ok()?;
             let mut s = fmt_decimal(result.perihelion[0], ep);
             s.push_str(gap);
             s.push_str(&fmt_decimal(result.aphelion[0], ep));
             // focal point
             let imeth_foc = imeth | swisseph::nodaps::NodApsMethod::FOPOINT;
-            if let Ok(foc) = eph.nod_aps(ctx.tjd_tt, body, iflag, imeth_foc) {
+            if let Ok(foc) = eph.nod_aps_after_calc(ctx.tjd_tt, body, iflag, imeth_foc) {
                 s.push_str(gap);
                 s.push_str(&fmt_decimal(foc.aphelion[0], ep));
             }

@@ -411,3 +411,74 @@ fn nod_aps_rejects_topoctr_without_config() {
         "unexpected error: {err}"
     );
 }
+
+/// `nod_aps_after_calc` reproduces C's `swe_calc(te, ipl, fl)` followed by
+/// `swe_nod_aps(te, ipl, fl, OSCU)` with `fl` lacking SPEED, the sequence swetest
+/// runs (swisseph-rs/207). C's date-keyed obliquity cache then carries the
+/// JPLHOR_APPROX obliquity into `swe_nod_aps`, which strips the flag itself.
+/// Nutation is refreshed by `swe_nod_aps`'s own SPEED calc, including before
+/// 1962, where JPLHOR_APPROX switches nutation to IAU 1980 (the 2430000.5 Moon
+/// row catches a stale-nutation model). Without a Horizons flag the two entry
+/// points agree.
+///
+/// Expected values: C 2.10.04 libswe, de441.eph, `swe_close` between cases,
+/// `fl = SEFLG_JPLEPH | (hor ? SEFLG_JPLHOR : 0)` (no EOP file, so JPLHOR
+/// falls back to JPLHOR_APPROX); columns asc, desc, peri, aphe longitude.
+#[test]
+fn oscu_after_calc_keeps_jplhor_obliquity() {
+    if !crate::ephe_dir().join("de441.eph").exists() {
+        eprintln!("SKIP: ephe/de441.eph not found");
+        return;
+    }
+    #[rustfmt::skip]
+    let cases: [(f64, i32, bool, [f64; 4]); 12] = [
+        (2451544.5, 1, false, [123.97967671994289, 303.97967671994354, 72.23231017580147, 252.23231017580096]),
+        (2451544.5, 1, true, [123.97976593486982, 303.97976593486976, 72.23230995899229, 252.23230995899232]),
+        (2451544.5, 3, false, [321.32979573922216, 270.0320996002021, 234.45911112730818, 293.3801227468003]),
+        (2451544.5, 3, true, [321.3296778561941, 270.03216776611333, 234.45911075169644, 293.380122662559]),
+        (2451544.5, 9, false, [110.54356903461623, 289.9826330406393, 226.60006721566464, 44.035118368562365]),
+        (2451544.5, 9, true, [110.543599783489, 289.98266222249697, 226.60006535326673, 44.035116356231114]),
+        (2430000.5, 1, false, [185.5521543308337, 5.552154330833079, 202.37992154498593, 22.37992154498503]),
+        (2430000.5, 1, true, [185.5521455140813, 5.552145514080984, 202.3799213537473, 22.37992135374772]),
+        (2430000.5, 3, false, [330.04212825851096, 272.9592187016898, 242.52023175435252, 296.21441398899844]),
+        (2430000.5, 3, true, [330.0420742802858, 272.9592740646689, 242.52023147219145, 296.2144139134416]),
+        (2430000.5, 9, false, [109.59351600863515, 289.36157083328806, 225.40470858666592, 42.65665802614042]),
+        (2430000.5, 9, true, [109.59354131501549, 289.36159484048113, 225.4047070212719, 42.65665634233182]),
+    ];
+    let mut cache = HashMap::new();
+    let eph = ephemeris_for(&mut cache, CalcFlags::JPLEPH);
+    for (jd, ipl, hor, want) in cases {
+        let body = Body::try_from(ipl).expect("valid body");
+        let flags = if hor {
+            CalcFlags::JPLEPH | CalcFlags::DPSIDEPS_1980
+        } else {
+            CalcFlags::JPLEPH
+        };
+        let r = eph
+            .nod_aps_after_calc(jd, body, flags, NodApsMethod::OSCU)
+            .expect("nod_aps_after_calc");
+        let got = [
+            r.ascending[0],
+            r.descending[0],
+            r.perihelion[0],
+            r.aphelion[0],
+        ];
+        for k in 0..4 {
+            assert!(
+                (got[k] - want[k]).abs() < 1e-9,
+                "jd={jd} ipl={ipl} hor={hor} point {k}: got {} want {}",
+                got[k],
+                want[k]
+            );
+        }
+        if !hor {
+            let cold = eph
+                .nod_aps(jd, body, flags, NodApsMethod::OSCU)
+                .expect("nod_aps");
+            assert_eq!(
+                cold, r,
+                "jd={jd} ipl={ipl}: no Horizons flag, no cache effect"
+            );
+        }
+    }
+}

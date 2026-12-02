@@ -1162,6 +1162,24 @@ pub(crate) fn plan_for_osc_elem(
     xx: &mut [f64; 6],
     models: &AstroModels,
 ) {
+    let oe = obliquity(tjd, flags, models);
+    let nut = (!flags.contains(CalcFlags::NONUT)).then(|| nutation(tjd, flags, models));
+    plan_for_osc_elem_with(flags, tjd, xx, models, &oe, nut.as_ref());
+}
+
+/// [`plan_for_osc_elem`] with the obliquity and nutation supplied by the caller.
+/// C reads them from its date-keyed `swed.oec`/`swed.nut` caches whenever
+/// `tjd` equals the cached date (sweph.c:6069-6097), so a caller that has to
+/// reproduce a cache filled under other flags passes those values here.
+/// `nut` is `None` exactly when `flags` carries `NONUT`.
+pub(crate) fn plan_for_osc_elem_with(
+    flags: CalcFlags,
+    tjd: f64,
+    xx: &mut [f64; 6],
+    models: &AstroModels,
+    oe: &Epsilon,
+    nut: Option<&NutationType>,
+) {
     // ICRS -> J2000 bias. C gates on swi_get_denum>=403; callers pass `models`
     // through Ephemeris::models_for_source, which disables bias for pre-DE403 files.
     if !flags.contains(CalcFlags::ICRS) {
@@ -1189,16 +1207,9 @@ pub(crate) fn plan_for_osc_elem(
     xx[0..3].copy_from_slice(&pos3);
     xx[3..6].copy_from_slice(&vel3);
 
-    let oe = obliquity(tjd, flags, models);
-    let nut_opt = if flags.contains(CalcFlags::NONUT) {
-        None
-    } else {
-        Some(nutation(tjd, flags, models))
-    };
-
     // Equatorial nutation matrix (pure rotation of pos + speed, no rate term).
-    if let Some(nut_val) = nut_opt.as_ref() {
-        nutate(xx, &oe, nut_val, None, true, false);
+    if let Some(nut_val) = nut {
+        nutate(xx, oe, nut_val, None, true, false);
     }
 
     // Equatorial -> ecliptic (rotate by +obliquity), pos + speed.
@@ -1208,7 +1219,7 @@ pub(crate) fn plan_for_osc_elem(
     xx[3..6].copy_from_slice(&v);
 
     // Ecliptic nutation (rotate by nutation-in-obliquity), pos + speed.
-    if let Some(nut_val) = nut_opt.as_ref() {
+    if let Some(nut_val) = nut {
         let (sn, cn) = (nut_val.deps.sin(), nut_val.deps.cos());
         let p = rotate_x_sincos([xx[0], xx[1], xx[2]], sn, cn);
         let v = rotate_x_sincos([xx[3], xx[4], xx[5]], sn, cn);

@@ -534,7 +534,12 @@ src/
 │                          pipeline, reused unchanged by both branches with is_true_nodaps=true for
 │                          osculating: ecl->equ, precess to J2000, barycenter/observer,
 │                          deflect_light+aberr_light, precess back, app_pos_rest tail,
-│                          apply_sidereal, extract_output). Goes through calc/context, not backends
+│                          apply_sidereal, extract_output). prior_calc_flags/oec_flags: C's
+                          date-keyed swed.oec cache — Ephemeris::nod_aps_after_calc (what swetest
+                          calls) models swe_nod_aps right after swe_calc(te,_,flags): without SPEED
+                          the obliquity at te keeps the caller's JPLHOR_APPROX model, via
+                          calc::plan_for_osc_elem_with + the A.5 oe; nutation does NOT leak
+                          (swecl.c:5248 refreshes it) (swisseph-rs/207). Goes through calc/context, not backends
 │                          (app-uses-calc-not-backends:nodaps): Moon elements via
 │                          calc::mean_lunar_elements re-export; observer vectors via
 │                          Ephemeris::nodaps_observer (all 3 backends: Moshier xear=heliocentric
