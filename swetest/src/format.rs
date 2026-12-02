@@ -28,6 +28,8 @@ bitflags::bitflags! {
 
 pub struct FormatContext<'a> {
     pub name: String,
+    /// `-d`/`-D` labels; `None` outside diff mode and for house/ayanamsa rows.
+    pub diff: Option<DiffLabels>,
     pub ipl: i32,
     pub body: Option<Body>,
     pub jd: f64,
@@ -54,6 +56,12 @@ pub struct FormatContext<'a> {
     pub is_house: bool,
     pub is_ayanamsa: bool,
     pub is_first: bool,
+}
+
+/// What C prints for 'P' and 'p' in diff mode: "Sun-Moo" (unpadded) and "0-1".
+pub struct DiffLabels {
+    pub name: String,
+    pub ipl: String,
 }
 
 pub struct FormatNeeds {
@@ -351,8 +359,14 @@ fn format_char(
             let y_frac = (ctx.jd - t2) / 365.0;
             Some(format!("{:.2}", ctx.year as f64 + y_frac))
         }
-        'p' => Some(format!("{}", ctx.ipl)),
-        'P' => Some(format!("{:<15}", ctx.name)),
+        'p' => Some(match &ctx.diff {
+            Some(d) => d.ipl.clone(),
+            None => format!("{}", ctx.ipl),
+        }),
+        'P' => Some(match &ctx.diff {
+            Some(d) => d.name.clone(),
+            None => format!("{:<15}", ctx.name),
+        }),
         'J' => {
             let y_frac = (ctx.jd - ctx.jd.floor()) * 100.0;
             if y_frac.floor() != y_frac {

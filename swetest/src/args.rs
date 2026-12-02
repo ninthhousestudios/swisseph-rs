@@ -811,7 +811,14 @@ pub fn parse_args(args: &[String]) -> Result<SweTestArgs, String> {
             } else {
                 a.diff_mode = DiffMode::DiffAbs;
             }
-            a.diff_planet = rest.chars().next().unwrap_or('0');
+            // C: `if (ipldiff < 0) ipldiff = SE_SUN` — every letter without a
+            // planet number (s, v, z, f, n, o, e, q, ..., unknown) means the Sun;
+            // -xs/-xv/-xz are not consulted.
+            a.diff_planet = rest
+                .chars()
+                .next()
+                .filter(|&c| matches!(letter_to_body(c), BodySpec::Planet(_)))
+                .unwrap_or('0');
         } else if arg == "-roundsec" {
             a.round_sec = true;
         } else if arg == "-roundmin" {
@@ -1037,13 +1044,14 @@ impl SweTestArgs {
             config.jpl_filename = Some(self.jpl_file.clone());
         }
 
-        if self.topocentric && self.have_geopos {
-            config.topographic = Some(TopoPosition {
-                longitude: self.geo_longitude,
-                latitude: self.geo_latitude,
-                altitude: self.geo_elevation,
-            });
-        }
+        // C calls swe_set_topo unconditionally (swetest.c:1393), with the
+        // Greenwich default when no -topo/-geopos was given: the azalt columns
+        // calc with TOPOCTR even without -topo.
+        config.topographic = Some(TopoPosition {
+            longitude: self.geo_longitude,
+            latitude: self.geo_latitude,
+            altitude: self.geo_elevation,
+        });
 
         if self.sidereal || self.do_ayanamsa {
             config.set_sidereal_mode(
@@ -1148,6 +1156,18 @@ mod tests {
         assert_eq!(c_atof("1e"), 1.0);
         assert_eq!(c_atof(".5"), 0.5);
         assert_eq!(c_atof("mo"), 0.0);
+    }
+
+    #[test]
+    fn diff_letter_without_planet_number_means_sun() {
+        // C: `if (ipldiff < 0) ipldiff = SE_SUN` (swetest.c:1258), so -ds ignores -xs.
+        let diff = |args: &[&str]| parse_args(&argv(args)).unwrap().diff_planet;
+        for letter in ["s", "v", "z", "f", "n", "o", "e", "x", "b", "a", "%", ""] {
+            assert_eq!(diff(&[&format!("-d{letter}"), "-xs50"]), '0', "-d{letter}");
+        }
+        assert_eq!(diff(&["-dh4"]), '4');
+        assert_eq!(diff(&["-DD"]), 'D');
+        assert_eq!(diff(&["-dw"]), 'w');
     }
 
     #[test]

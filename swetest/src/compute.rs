@@ -504,6 +504,7 @@ pub(crate) fn spec_ipl(spec: &BodySpec, args: &SweTestArgs) -> i32 {
         BodySpec::Asteroid => c_atoi(&args.asteroid_number).saturating_add(AST_OFFSET),
         BodySpec::PlanetMoon => c_atoi(&args.planet_moon),
         BodySpec::Fictitious => c_atoi(&args.fictitious).saturating_add(FICT_OFFSET_1),
+        BodySpec::FixedStar => -10, // SE_FIXSTAR
         _ => 0,
     }
 }
@@ -866,104 +867,105 @@ fn compute_body(
             eph, body, star_name, failed, tjd_tt, tjd_ut, iflag, needs, args,
         );
 
-    // Differential/midpoint mode
-    let calc_name = if args.diff_mode != DiffMode::None {
+    // Differential/midpoint mode (swetest.c:1818-1840, 1853-1954). C's swe_calc
+    // zeroes x2 on failure, so a failing reference body still diffs (against
+    // zeros); only the main-position calc prints its `error: <serr>`.
+    let diff = if args.diff_mode != DiffMode::None {
         let diff_spec = crate::args::letter_to_body(args.diff_planet);
-        if let Some(ref_body) = resolve_body(&diff_spec, args) {
-            let diff_iflag = if args.diff_mode == DiffMode::DiffHelio {
-                iflag | CalcFlags::HELCTR
-            } else {
-                iflag
-            };
-            if let Ok(ref_result) = eph.calc(tjd_tt, ref_body, diff_iflag) {
-                let x2 = ref_result.data;
-                match args.diff_mode {
-                    DiffMode::Diff | DiffMode::DiffHelio => {
-                        data[0] = swisseph::math::diff_degrees(data[0], x2[0]);
-                        for i in 1..6 {
-                            data[i] -= x2[i];
-                        }
-                    }
-                    DiffMode::DiffAbs => {
-                        data[0] = swisseph::math::midpoint_degrees(data[0], x2[0]);
-                        for i in 1..6 {
-                            data[i] = (data[i] + x2[i]) / 2.0;
-                        }
-                    }
-                    DiffMode::None => unreachable!(),
+        let ref_body = resolve_body(&diff_spec, args);
+        let helio = if args.diff_mode == DiffMode::DiffHelio {
+            CalcFlags::HELCTR
+        } else {
+            CalcFlags::empty()
+        };
+        let ref_calc = |fl: CalcFlags| -> Result<[f64; 6], Option<swisseph::Error>> {
+            match ref_body {
+                Some(b) => eph
+                    .calc(tjd_tt, b, fl | helio)
+                    .map(|r| r.data)
+                    .map_err(Some),
+                None => Err(None),
+            }
+        };
+        let x2 = ref_calc(iflag).unwrap_or_else(|e| {
+            let ipl2 = spec_ipl(&diff_spec, args);
+            let serr = crate::serr::calc_serr(&diff_spec, ipl2, e.as_ref(), args, tjd_tt);
+            println!("error: {serr}");
+            [0.0; 6]
+        });
+        apply_diff(&mut data, &x2, args.diff_mode);
+        if let Some(ref mut eq) = xequ {
+            apply_diff(
+                eq,
+                &ref_calc(iflag | CalcFlags::EQUATORIAL).unwrap_or([0.0; 6]),
+                args.diff_mode,
+            );
+        }
+        if let Some(ref mut cart) = xcart {
+            apply_diff(
+                cart,
+                &ref_calc(iflag | CalcFlags::XYZ).unwrap_or([0.0; 6]),
+                args.diff_mode,
+            );
+        }
+        if let Some(ref mut ecart) = xecart {
+            let fl = iflag | CalcFlags::XYZ | CalcFlags::EQUATORIAL;
+            apply_diff(ecart, &ref_calc(fl).unwrap_or([0.0; 6]), args.diff_mode);
+        }
+        if let Some(ref mut az) = xaz {
+            let whicheph = iflag & (CalcFlags::SWIEPH | CalcFlags::JPLEPH | CalcFlags::MOSEPH);
+            let xt =
+                ref_calc(whicheph | CalcFlags::EQUATORIAL | CalcFlags::TOPOCTR).unwrap_or([0.0; 6]);
+            let az2 = eph.azalt(
+                tjd_ut,
+                swisseph::azalt::AzAltDir::EquToHor,
+                [args.geo_longitude, args.geo_latitude, args.geo_elevation],
+                args.atmosphere[0],
+                args.atmosphere[1],
+                0.0,
+                [xt[0], xt[1]],
+            );
+            match args.diff_mode {
+                DiffMode::Diff | DiffMode::DiffHelio => {
+                    az[0] = swisseph::math::diff_degrees(az[0], az2[0]);
+                    az[1] -= az2[1];
+                    az[2] -= az2[2];
                 }
-                if let Some(ref mut eq) = xequ {
-                    let eq2_iflag = diff_iflag | CalcFlags::EQUATORIAL;
-                    if let Ok(r2) = eph.calc(tjd_tt, ref_body, eq2_iflag) {
-                        apply_diff(eq, &r2.data, args.diff_mode);
-                    }
+                DiffMode::DiffAbs => {
+                    az[0] = swisseph::math::midpoint_degrees(az[0], az2[0]);
+                    az[1] = (az[1] + az2[1]) / 2.0;
+                    az[2] = (az[2] + az2[2]) / 2.0;
                 }
-                if let Some(ref mut cart) = xcart {
-                    let c2_iflag = diff_iflag | CalcFlags::XYZ;
-                    if let Ok(r2) = eph.calc(tjd_tt, ref_body, c2_iflag) {
-                        apply_diff(cart, &r2.data, args.diff_mode);
-                    }
-                }
-                if let Some(ref mut ecart) = xecart {
-                    let e2_iflag = diff_iflag | CalcFlags::XYZ | CalcFlags::EQUATORIAL;
-                    if let Ok(r2) = eph.calc(tjd_tt, ref_body, e2_iflag) {
-                        apply_diff(ecart, &r2.data, args.diff_mode);
-                    }
-                }
-                if let Some(ref mut az) = xaz {
-                    let az2_iflag = diff_iflag
-                        & (CalcFlags::SWIEPH | CalcFlags::JPLEPH | CalcFlags::MOSEPH)
-                        | CalcFlags::EQUATORIAL
-                        | CalcFlags::TOPOCTR;
-                    if let Ok(r2) = eph.calc(tjd_tt, ref_body, az2_iflag) {
-                        let geopos = [args.geo_longitude, args.geo_latitude, args.geo_elevation];
-                        let xin2 = [r2.data[0], r2.data[1]];
-                        let az2 = eph.azalt(
-                            tjd_ut,
-                            swisseph::azalt::AzAltDir::EquToHor,
-                            geopos,
-                            args.atmosphere[0],
-                            args.atmosphere[1],
-                            0.0,
-                            xin2,
-                        );
-                        match args.diff_mode {
-                            DiffMode::Diff | DiffMode::DiffHelio => {
-                                az[0] = swisseph::math::diff_degrees(az[0], az2[0]);
-                                az[1] -= az2[1];
-                                az[2] -= az2[2];
-                            }
-                            DiffMode::DiffAbs => {
-                                az[0] = swisseph::math::midpoint_degrees(az[0], az2[0]);
-                                az[1] = (az[1] + az2[1]) / 2.0;
-                                az[2] = (az[2] + az2[2]) / 2.0;
-                            }
-                            DiffMode::None => unreachable!(),
-                        }
-                    }
-                }
-                if let Some(hp) = hpos {
-                    hpos = Some(0.0);
-                    hposj = Some(0.0);
-                    let _ = hp;
-                }
+                DiffMode::None => unreachable!(),
             }
         }
-        let ref_name = body_name(eph, &crate::args::letter_to_body(args.diff_planet), args);
-        let pn = &calc_name[..calc_name.len().min(3)];
-        let rn = &ref_name[..ref_name.len().min(3)];
-        match args.diff_mode {
-            DiffMode::Diff => format!("{pn}-{rn}"),
-            DiffMode::DiffAbs => format!("{pn}/{rn}"),
-            DiffMode::DiffHelio => format!("{pn}-{rn}Hel"),
-            DiffMode::None => unreachable!(),
+        if hpos.is_some() {
+            hpos = Some(0.0);
+            hposj = Some(0.0);
         }
+        // C prints 'P' as "%.3s-%.3s" with no padding, and 'p' as "ipl-ipldiff";
+        // the "Hel" suffix only reaches the -list_hor label (swetest.c:2185, 2224-2250).
+        let ref_name = body_name(eph, &diff_spec, args);
+        let pn: String = calc_name.chars().take(3).collect();
+        let rn: String = ref_name.chars().take(3).collect();
+        let ipl2 = spec_ipl(&diff_spec, args);
+        let (name, ipl_label) = match args.diff_mode {
+            DiffMode::Diff => (format!("{pn}-{rn}"), format!("{ipl}-{ipl2}")),
+            DiffMode::DiffHelio => (format!("{pn}-{rn}"), format!("{ipl}-{ipl2}hel")),
+            DiffMode::DiffAbs => (format!("{pn}/{rn}"), format!("{ipl}/{ipl2}")),
+            DiffMode::None => unreachable!(),
+        };
+        Some(crate::format::DiffLabels {
+            name,
+            ipl: ipl_label,
+        })
     } else {
-        calc_name
+        None
     };
 
     let ctx = FormatContext {
         name: calc_name,
+        diff,
         ipl,
         body,
         jd: if info.is_ut { tjd_ut } else { tjd_tt },
@@ -1054,6 +1056,7 @@ fn print_houses(args: &SweTestArgs, eph: &Ephemeris, info: &EpochInfo, iflag: Ca
 
         let ctx = FormatContext {
             name,
+            diff: None,
             ipl: ipl as i32,
             body: None,
             jd: if info.is_ut { info.tjd_ut } else { info.tjd_tt },
@@ -1158,6 +1161,7 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
                     data[0] = aya;
                     let ctx = FormatContext {
                         name,
+                        diff: None,
                         ipl: -1,
                         body: None,
                         jd: if info.is_ut { tjd_ut } else { tjd_tt },

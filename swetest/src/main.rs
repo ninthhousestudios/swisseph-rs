@@ -9,8 +9,39 @@ mod special;
 use std::process;
 
 use swisseph::Ephemeris;
+use swisseph::types::EphemerisSource;
 
-use args::parse_args;
+use args::{EphemerisChoice, SweTestArgs, parse_args};
+
+/// C opens ephemeris files lazily and falls back per calc, JPL -> Swiss -> Moshier
+/// (sweph.c main_planet), with no swetest error. Our backends load at construction,
+/// so a missing file fails `Ephemeris::new`: retry on the next source down. The
+/// iflag keeps the requested ephemeris bit, and `effective_config` clamps each calc
+/// to the loaded backend just as C's fallback does (swisseph-rs/200).
+fn open_ephemeris(parsed: &SweTestArgs) -> swisseph::Result<Ephemeris> {
+    let cascade: &[EphemerisSource] = match parsed.ephemeris {
+        EphemerisChoice::Jpl => &[
+            EphemerisSource::Jpl,
+            EphemerisSource::Swiss,
+            EphemerisSource::Moshier,
+        ],
+        EphemerisChoice::Swiss => &[EphemerisSource::Swiss, EphemerisSource::Moshier],
+        EphemerisChoice::Moshier => &[EphemerisSource::Moshier],
+    };
+    let open = |source: EphemerisSource| {
+        let mut config = parsed.to_ephemeris_config();
+        config.ephemeris_source = source;
+        Ephemeris::new(config)
+    };
+    let mut result = open(cascade[0]);
+    for &source in &cascade[1..] {
+        if result.is_ok() {
+            break;
+        }
+        result = open(source);
+    }
+    result
+}
 
 fn print_help() {
     eprintln!(
@@ -160,9 +191,7 @@ fn main() {
         }
     };
 
-    let config = parsed.to_ephemeris_config();
-
-    match Ephemeris::new(config) {
+    match open_ephemeris(&parsed) {
         Ok(eph) => {
             // C swetest.c:1352 echoes argv, each followed by a space, before any
             // dispatch; the header's leading "\n" (or a special event's) ends the line.
