@@ -1367,17 +1367,19 @@ pub(crate) fn print_orbital_elements(
 
 pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     let start = compute::resolve_start_jd(args, eph.config());
+    // C hands the RAW input JD (`tjd`, swetest.c:1511) to do_special_event as `t_ut`, before
+    // any ET->UT or LMT->UT conversion: special events treat the -b date as UT in every
+    // time mode. `tjd_ut` would shift the search start by delta T (swisseph-rs/193).
+    let t_ut = start.tjd_in;
 
     if let Some(event) = args.special_event {
         match event {
-            SpecialEvent::RiseSet => call_rise_set(args, eph, start.tjd_ut),
-            SpecialEvent::MeridianTransit => {
-                call_meridian_transit(args, eph, start.tjd_ut, start.cal)
-            }
-            SpecialEvent::SolarEclipse => call_solar_eclipse(args, eph, start.tjd_ut, start.cal),
-            SpecialEvent::LunarEclipse => call_lunar_eclipse(args, eph, start.tjd_ut, start.cal),
-            SpecialEvent::Occultation => call_occultation(args, eph, start.tjd_ut, start.cal),
-            SpecialEvent::Heliacal => call_heliacal(args, eph, start.tjd_ut),
+            SpecialEvent::RiseSet => call_rise_set(args, eph, t_ut),
+            SpecialEvent::MeridianTransit => call_meridian_transit(args, eph, t_ut, start.cal),
+            SpecialEvent::SolarEclipse => call_solar_eclipse(args, eph, t_ut, start.cal),
+            SpecialEvent::LunarEclipse => call_lunar_eclipse(args, eph, t_ut, start.cal),
+            SpecialEvent::Occultation => call_occultation(args, eph, t_ut, start.cal),
+            SpecialEvent::Heliacal => call_heliacal(args, eph, t_ut),
         }
     }
 }
