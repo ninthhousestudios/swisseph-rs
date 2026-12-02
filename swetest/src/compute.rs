@@ -545,6 +545,7 @@ pub(crate) fn calc_body(
 
 fn compute_supplementary(
     eph: &Ephemeris,
+    x: &[f64; 6],
     body: Option<Body>,
     star: Option<&str>,
     failed: bool,
@@ -651,8 +652,10 @@ fn compute_supplementary(
             let xobl = ecl_nut.data[0];
             let hsys = swisseph::types::HouseSystem::try_from(args.house_system as u8)
                 .unwrap_or(swisseph::types::HouseSystem::Placidus);
-            // Get the ecliptic position for house_pos
-            if let Some(xsv) = calc(iflag) {
+            // C's house_pos reads the primary `x` (swetest.c:1953): planetocentric
+            // under -pc, and stale after a failed swe_calc_pctr.
+            {
+                let xsv = *x;
                 if args.hpos_method >= 2 && hsys == swisseph::types::HouseSystem::Gauquelin {
                     let geopos = [args.geo_longitude, args.geo_latitude, args.geo_elevation];
                     // With a star name the body is ignored.
@@ -744,6 +747,21 @@ fn apply_diff(x: &mut [f64; 6], x2: &[f64; 6], mode: DiffMode) {
     }
 }
 
+/// C swetest's run-wide state that outlives a body: `serr_save` (swetest.c:1813)
+/// and the file-static result arrays `x`/`xequ`/`xcart`/`xcartq` (swetest.c:781).
+/// `swe_calc` zeroes its output on failure, but `swe_calc_pctr` returns ERR
+/// without touching it (sweph.c:8383, 8397-8402), so under `-pc` a failed body
+/// prints the arrays the previous body left behind — post-diff, and zeros only
+/// before the first body. (swisseph-rs/201)
+#[derive(Default)]
+pub(crate) struct CStatics {
+    serr_save: String,
+    x: [f64; 6],
+    xequ: [f64; 6],
+    xcart: [f64; 6],
+    xcartq: [f64; 6],
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compute_body(
     eph: &Ephemeris,
@@ -756,7 +774,7 @@ fn compute_body(
     info: &EpochInfo,
     is_first: bool,
     show_file_limit: &mut bool,
-    serr_save: &mut String,
+    statics: &mut CStatics,
 ) {
     let name = body_name(eph, spec, args);
 
@@ -826,13 +844,17 @@ fn compute_body(
         }
     };
     let failed = result.is_err();
+    // A failed swe_calc_pctr leaves C's static arrays as the last body left them.
+    let pctr_failed =
+        args.planetocentric.is_some() && !is_fixstar && matches!(result, Err(Some(_)));
     let (calc_name, mut data) = result.unwrap_or_else(|e| {
         let serr = crate::serr::calc_serr(spec, ipl, e.as_ref(), args, tjd_tt);
-        if serr != *serr_save && crate::serr::prints_calc_error(spec, ipl) {
+        if serr != statics.serr_save && crate::serr::prints_calc_error(spec, ipl) {
             println!("error: {serr}");
         }
-        *serr_save = serr;
-        (name.clone(), [0.0; 6])
+        statics.serr_save = serr;
+        let x = if pctr_failed { statics.x } else { [0.0; 6] };
+        (name.clone(), x)
     });
 
     let body = resolve_body(spec, args);
@@ -864,8 +886,20 @@ fn compute_body(
     // C's follow-up swe_calc calls fail the same way and leave their arrays zeroed.
     let (mut xequ, mut xaz, mut xcart, mut xecart, mut hpos, mut hposj, armc, attr) =
         compute_supplementary(
-            eph, body, star_name, failed, tjd_tt, tjd_ut, iflag, needs, args,
+            eph, &data, body, star_name, failed, tjd_tt, tjd_ut, iflag, needs, args,
         );
+    if pctr_failed {
+        // The xequ/xcart/xcartq swe_calc_pctr calls fail the same way.
+        for (col, stale) in [
+            (&mut xequ, statics.xequ),
+            (&mut xcart, statics.xcart),
+            (&mut xecart, statics.xcartq),
+        ] {
+            if let Some(v) = col {
+                *v = stale;
+            }
+        }
+    }
 
     // Differential/midpoint mode (swetest.c:1818-1840, 1853-1954). C's swe_calc
     // zeroes x2 on failure, so a failing reference body still diffs (against
@@ -962,6 +996,17 @@ fn compute_body(
     } else {
         None
     };
+
+    statics.x = data;
+    for (stale, col) in [
+        (&mut statics.xequ, xequ),
+        (&mut statics.xcart, xcart),
+        (&mut statics.xcartq, xecart),
+    ] {
+        if let Some(v) = col {
+            *stale = v;
+        }
+    }
 
     let ctx = FormatContext {
         name: calc_name,
@@ -1113,8 +1158,8 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     };
 
     let mut show_file_limit = args.show_file_limit;
-    // C's serr_save (swetest.c:1813): the last failed calc's serr, for the whole run.
-    let mut serr_save = String::new();
+    // C's serr_save and static result arrays, for the whole run.
+    let mut statics = CStatics::default();
 
     // C's loop variables: `t` accumulates `tstep` (swetest.c:1516) and `jut` holds
     // the previous step's revjul hour, which the year/month steps reuse.
@@ -1224,7 +1269,7 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
                 &info,
                 is_first,
                 &mut show_file_limit,
-                &mut serr_save,
+                &mut statics,
             );
             is_first = false;
             if args.orbital_elements {
