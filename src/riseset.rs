@@ -214,8 +214,14 @@ pub(crate) fn rise_trans_true_hor(
     let mut detect: Vec<f64> = Vec::with_capacity(JMAX + 1);
     let mut tculm: Vec<f64> = Vec::new();
 
+    // `t` is ACCUMULATED (`t += twohrs`, swecl.c:4464), not `tjd_ut - twohrs + ii * twohrs`:
+    // the two differ by ULPs of the JD, which move the bisection brackets and so every
+    // rise/set result by multiples of ~0.04 ms (swisseph-rs/193).
+    let mut t = tjd_ut - TWOHRS;
     for ii in 0..=JMAX {
-        let t = tjd_ut - TWOHRS + (ii as f64) * TWOHRS;
+        if ii > 0 {
+            t += TWOHRS;
+        }
         let (h, detect_alt) = sample(t)?;
         tc.push(t);
         hv.push(h);
@@ -232,9 +238,13 @@ pub(crate) fn rise_trans_true_hor(
                 tcu += dtint + dt;
                 dt /= 3.0;
                 while dt > 0.0001 {
-                    let a0 = refine_sample(tcu - dt)?;
-                    let a1 = refine_sample(tcu)?;
-                    let a2 = refine_sample(tcu + dt)?;
+                    // Accumulated like C's `tt = tcu - dt; ...; tt += dt` (swecl.c:4534).
+                    let tt0 = tcu - dt;
+                    let tt1 = tt0 + dt;
+                    let tt2 = tt1 + dt;
+                    let a0 = refine_sample(tt0)?;
+                    let a1 = refine_sample(tt1)?;
+                    let a2 = refine_sample(tt2)?;
                     let (dtint, _) = crate::math::find_maximum(a0, a1, a2, dt);
                     tcu += dtint + dt;
                     dt /= 3.0;
