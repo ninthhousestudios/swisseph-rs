@@ -97,10 +97,13 @@ pub struct SweTestArgs {
 
     // Body selection
     pub planet_selection: String,
-    pub asteroid_number: Option<String>,
+    /// `-xs` text (C `sastno`, default "433" = Eros); read with `c_atoi`.
+    pub asteroid_number: String,
     pub star_name: Option<String>,
-    pub planet_moon: Option<String>,
-    pub fictitious: Option<String>,
+    /// `-xv` text (C `spmoon`, default "9501" = Io); read with `c_atoi`.
+    pub planet_moon: String,
+    /// `-xz` text (C `shyp`, default "1" = Cupido); read with `c_atoi`.
+    pub fictitious: String,
 
     /// `-astposDDD[,orb]`: list named asteroids within `astpos_orb` degrees of
     /// ecliptic longitude `DDD`. `None` unless the option is given.
@@ -220,10 +223,10 @@ impl Default for SweTestArgs {
             time_mode: TimeMode::ET,
 
             planet_selection: PLSEL_D.to_owned(),
-            asteroid_number: None,
+            asteroid_number: "433".to_owned(),
             star_name: None,
-            planet_moon: None,
-            fictitious: None,
+            planet_moon: "9501".to_owned(),
+            fictitious: "1".to_owned(),
             astpos: None,
             astpos_orb: 0.5,
 
@@ -748,13 +751,13 @@ pub fn parse_args(args: &[String]) -> Result<SweTestArgs, String> {
                 _ => a.planet_selection = rest.to_owned(),
             }
         } else if let Some(rest) = arg.strip_prefix("-xs") {
-            a.asteroid_number = Some(rest.to_owned());
+            a.asteroid_number = rest.to_owned();
         } else if let Some(rest) = arg.strip_prefix("-xv") {
-            a.planet_moon = Some(rest.to_owned());
+            a.planet_moon = rest.to_owned();
         } else if let Some(rest) = arg.strip_prefix("-xf") {
             a.star_name = Some(rest.to_owned());
         } else if let Some(rest) = arg.strip_prefix("-xz") {
-            a.fictitious = Some(rest.to_owned());
+            a.fictitious = rest.to_owned();
         } else if let Some(rest) = arg.strip_prefix("-x") {
             a.star_name = Some(rest.to_owned());
         } else if arg == "-nut" {
@@ -981,14 +984,26 @@ impl SweTestArgs {
             config.ephe_path = Some(PathBuf::from("."));
         }
 
-        // Numbered asteroids are loaded eagerly (stateless design), so their
-        // catalog numbers must be declared before construction. `-xs` names one;
-        // `-astpos` needs every named asteroid whose .se1 file is actually
-        // present (an absent file would abort construction, so filter first).
+        // Numbered asteroids and planetary moons are loaded eagerly (stateless
+        // design), so their numbers must be declared before construction. An
+        // absent file would abort construction, whereas C only fails the one
+        // body's row — so declare only files that are present, and only when
+        // the selection uses them (`s` -> `-xs`, `v` -> `-xv`, incl. C's defaults).
+        // `-astpos` needs every named asteroid whose .se1 file is present.
         if let Some(ref dir) = config.ephe_path {
             let mut nums: Vec<i32> = Vec::new();
-            if let Some(n) = self.asteroid_number.as_ref().and_then(|s| s.parse().ok()) {
-                nums.push(n);
+            let ast = c_atoi(&self.asteroid_number);
+            if self.planet_selection.contains('s')
+                && swisseph::sweph_file::asteroid_file_exists(dir, ast)
+            {
+                nums.push(ast);
+            }
+            let pm = c_atoi(&self.planet_moon);
+            if self.planet_selection.contains('v')
+                && (9000..=9999).contains(&pm)
+                && swisseph::sweph_file::open_planet_moon_file(dir, pm).is_ok()
+            {
+                config.planet_moon_numbers.push(pm);
             }
             if self.astpos.is_some()
                 && let Some(dir_str) = dir.to_str()
@@ -1081,6 +1096,25 @@ fn c_atof(s: &str) -> f64 {
     s[..end].parse().unwrap_or(0.0)
 }
 
+/// C `atoi`: optional leading whitespace and sign, then the leading decimal
+/// digits; anything after is ignored and no digits gives 0 (`"5abc"` -> 5,
+/// `""` -> 0). swetest reads `-xs`/`-xv`/`-xz` this way.
+pub(crate) fn c_atoi(s: &str) -> i32 {
+    let t = s.trim_start();
+    let (neg, digits) = match t.as_bytes().first() {
+        Some(b'-') => (true, &t[1..]),
+        Some(b'+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let n = digits
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .fold(0i32, |acc, d| {
+            acc.saturating_mul(10).saturating_add(i32::from(d - b'0'))
+        });
+    if neg { -n } else { n }
+}
+
 #[cfg(test)]
 mod tests {
     use super::parse_args;
@@ -1099,6 +1133,37 @@ mod tests {
         assert_eq!(c_atof("1e"), 1.0);
         assert_eq!(c_atof(".5"), 0.5);
         assert_eq!(c_atof("mo"), 0.0);
+    }
+
+    #[test]
+    fn body_numbers_use_c_defaults_and_atoi() {
+        use super::{BodySpec, c_atoi};
+        use crate::compute::resolve_body;
+        use swisseph::types::Body;
+        assert_eq!(c_atoi(" -12x"), -12);
+        assert_eq!(c_atoi("5abc"), 5);
+        assert_eq!(c_atoi(""), 0);
+        let body =
+            |args: &[&str], spec: BodySpec| resolve_body(&spec, &parse_args(&argv(args)).unwrap());
+        // C defaults: shyp "1" (+39 = Cupido), sastno "433", spmoon "9501".
+        assert_eq!(
+            body(&["-pz"], BodySpec::Fictitious),
+            Body::fictitious(40).ok()
+        );
+        assert_eq!(
+            body(&["-pz", "-xz5abc"], BodySpec::Fictitious),
+            Body::fictitious(44).ok()
+        );
+        assert_eq!(body(&["-ps"], BodySpec::Asteroid), Body::asteroid(433).ok());
+        assert_eq!(
+            body(&["-pv"], BodySpec::PlanetMoon),
+            Body::planet_moon(501).ok()
+        );
+        // C passes atoi(spmoon) straight through: -xv5 is Jupiter.
+        assert_eq!(
+            body(&["-pv", "-xv5"], BodySpec::PlanetMoon),
+            Some(Body::Jupiter)
+        );
     }
 
     fn argv(rest: &[&str]) -> Vec<String> {

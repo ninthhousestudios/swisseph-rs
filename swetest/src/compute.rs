@@ -1,8 +1,9 @@
+use swisseph::constants::{AST_OFFSET, FICT_OFFSET_1};
 use swisseph::flags::CalcFlags;
 use swisseph::types::{Body, CalendarType};
 use swisseph::{Ephemeris, EphemerisConfig};
 
-use crate::args::{BodySpec, DiffMode, EphemerisChoice, StepUnit, SweTestArgs, TimeMode};
+use crate::args::{BodySpec, DiffMode, EphemerisChoice, StepUnit, SweTestArgs, TimeMode, c_atoi};
 use crate::format::{self, FormatContext, FormatNeeds};
 
 const VERSION: &str = "0.1.0";
@@ -358,24 +359,10 @@ pub(crate) fn print_header(
     true
 }
 
-pub(crate) fn parse_int_arg(s: &Option<String>) -> Option<i32> {
-    s.as_ref().and_then(|v| v.parse::<i32>().ok())
-}
-
 pub(crate) fn make_asteroid_body(num: i32) -> Option<Body> {
     swisseph::types::AsteroidId::new(num)
         .ok()
         .map(Body::Asteroid)
-}
-
-fn make_plmoon_body(id: i32) -> Option<Body> {
-    swisseph::types::PlanetMoonId::new(id)
-        .ok()
-        .map(Body::PlanetMoon)
-}
-
-fn make_fictitious_body(id: i32) -> Option<Body> {
-    Body::fictitious(id).ok()
 }
 
 pub(crate) fn body_to_ipl(body: Body) -> i32 {
@@ -413,28 +400,13 @@ pub(crate) fn body_to_ipl(body: Body) -> i32 {
 pub(crate) fn body_name(eph: &Ephemeris, spec: &BodySpec, args: &SweTestArgs) -> String {
     match spec {
         BodySpec::Planet(body) => eph.get_planet_name(*body),
-        BodySpec::Asteroid => {
-            if let Some(body) = parse_int_arg(&args.asteroid_number).and_then(make_asteroid_body) {
-                eph.get_planet_name(body)
-            } else {
-                "asteroid ?".into()
+        BodySpec::Asteroid | BodySpec::PlanetMoon | BodySpec::Fictitious => {
+            match resolve_body(spec, args) {
+                Some(body) => eph.get_planet_name(body),
+                None => spec_ipl(spec, args).to_string(),
             }
         }
         BodySpec::FixedStar => args.star_name.clone().unwrap_or_else(|| "star ?".into()),
-        BodySpec::PlanetMoon => {
-            if let Some(id) = parse_int_arg(&args.planet_moon) {
-                format!("planet moon {id}")
-            } else {
-                "planet moon ?".into()
-            }
-        }
-        BodySpec::Fictitious => {
-            if let Some(body) = parse_int_arg(&args.fictitious).and_then(make_fictitious_body) {
-                eph.get_planet_name(body)
-            } else {
-                "fictitious ?".into()
-            }
-        }
         BodySpec::EclipticNutation => "Ecl. Nut.".into(),
         BodySpec::Labels => String::new(),
         BodySpec::DeltaT => "Delta T".into(),
@@ -444,12 +416,25 @@ pub(crate) fn body_name(eph: &Ephemeris, spec: &BodySpec, args: &SweTestArgs) ->
     }
 }
 
+/// C body number for a selection letter (swetest.c 1690-1695): `s` ->
+/// `atoi(sastno) + 10000`, `v` -> `atoi(spmoon)`, `z` -> `atoi(shyp) +
+/// SE_FICT_OFFSET_1`; 0 for selections that are not bodies.
+pub(crate) fn spec_ipl(spec: &BodySpec, args: &SweTestArgs) -> i32 {
+    match spec {
+        BodySpec::Planet(b) => body_to_ipl(*b),
+        BodySpec::Asteroid => c_atoi(&args.asteroid_number).saturating_add(AST_OFFSET),
+        BodySpec::PlanetMoon => c_atoi(&args.planet_moon),
+        BodySpec::Fictitious => c_atoi(&args.fictitious).saturating_add(FICT_OFFSET_1),
+        _ => 0,
+    }
+}
+
 pub(crate) fn resolve_body(spec: &BodySpec, args: &SweTestArgs) -> Option<Body> {
     match spec {
         BodySpec::Planet(body) => Some(*body),
-        BodySpec::Asteroid => parse_int_arg(&args.asteroid_number).and_then(make_asteroid_body),
-        BodySpec::PlanetMoon => parse_int_arg(&args.planet_moon).and_then(make_plmoon_body),
-        BodySpec::Fictitious => parse_int_arg(&args.fictitious).and_then(make_fictitious_body),
+        BodySpec::Asteroid | BodySpec::PlanetMoon | BodySpec::Fictitious => {
+            Body::try_from(spec_ipl(spec, args)).ok()
+        }
         BodySpec::EclipticNutation => Some(Body::EclipticNutation),
         _ => None,
     }
@@ -869,13 +854,7 @@ fn compute_body(
         calc_name
     };
 
-    let ipl = match spec {
-        BodySpec::Planet(b) => body_to_ipl(*b),
-        BodySpec::Asteroid => parse_int_arg(&args.asteroid_number).unwrap_or(0),
-        BodySpec::PlanetMoon => parse_int_arg(&args.planet_moon).unwrap_or(0),
-        BodySpec::Fictitious => parse_int_arg(&args.fictitious).unwrap_or(0),
-        _ => 0,
-    };
+    let ipl = spec_ipl(spec, args);
 
     let ctx = FormatContext {
         name: calc_name,

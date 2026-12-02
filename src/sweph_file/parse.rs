@@ -257,7 +257,7 @@ pub(super) fn parse_file(
     let mut mpc_line: Option<&[u8]> = None;
     for line_idx in 0..num_text_lines {
         let crlf = find_crlf(data, pos)?;
-        if line_idx == 3 && file_type == FileType::Asteroid {
+        if line_idx == 3 && matches!(file_type, FileType::Asteroid | FileType::PlanetaryMoon) {
             mpc_line = Some(&data[pos..crlf]);
         }
         pos = crlf + 2;
@@ -300,23 +300,29 @@ pub(super) fn parse_file(
         ipl.push(id);
     }
 
-    // Asteroid name + 30-byte field handling (c-ref-asteroid.md §3.3)
-    let asteroid = if let Some(line) = mpc_line {
-        let (h, g, diameter_km) = parse_mpc_elements(line);
-        let ipl0 = ipl.first().copied().unwrap_or(0);
-        let name_field_30 = r.read_bytes(30)?;
-        let name = extract_asteroid_name(line, ipl0, name_field_30);
-        Some(AsteroidMeta {
-            h,
-            g,
-            diameter_km,
-            name,
-        })
-    } else if file_type == FileType::PlanetaryMoon {
-        r.skip(30)?;
-        None
-    } else {
-        None
+    // Asteroid / planetary-moon name + 30-byte field handling (c-ref-asteroid.md
+    // §3.3). C treats both as SEI_FILE_ANY_AST and names them the same way.
+    let ipl0 = ipl.first().copied().unwrap_or(0);
+    let (asteroid, planet_moon_name) = match mpc_line {
+        Some(line) if file_type == FileType::PlanetaryMoon => {
+            let name_field_30 = r.read_bytes(30)?;
+            (None, Some(extract_asteroid_name(line, ipl0, name_field_30)))
+        }
+        Some(line) => {
+            let (h, g, diameter_km) = parse_mpc_elements(line);
+            let name_field_30 = r.read_bytes(30)?;
+            let name = extract_asteroid_name(line, ipl0, name_field_30);
+            (
+                Some(AsteroidMeta {
+                    h,
+                    g,
+                    diameter_km,
+                    name,
+                }),
+                None,
+            )
+        }
+        None => (None, None),
     };
 
     // CRC32 field (skip — not validating)
@@ -394,6 +400,7 @@ pub(super) fn parse_file(
         denum,
         byte_order: order,
         asteroid,
+        planet_moon_name,
     };
 
     Ok((header, planets))

@@ -3993,8 +3993,36 @@ impl Ephemeris {
                 5145 => "Pholus".into(),
                 mpc => self.asteroid_name(mpc),
             },
-            Body::PlanetMoon(_) => format!("{}", body.to_raw_id()),
+            Body::PlanetMoon(_) => {
+                let raw = body.to_raw_id();
+                self.try_planet_moon_name_from_file(raw)
+                    .unwrap_or_else(|| format!("{raw}: not found (planetary moon)"))
+            }
         }
+    }
+
+    /// Planetary-moon name from the sepm file header (C sweph.c:7392-7406:
+    /// the loaded file's `astnam`, else open it). Prefers an already-loaded file.
+    #[cfg(feature = "swisseph-files")]
+    fn try_planet_moon_name_from_file(&self, raw: i32) -> Option<String> {
+        let name_of = |f: &crate::sweph_file::SwissEphFile| f.header().planet_moon_name.clone();
+        if let Some(f) = self
+            .planet_moon_files
+            .iter()
+            .find(|f| f.planets().first().is_some_and(|p| p.body_id == raw))
+        {
+            return name_of(f);
+        }
+        let dir = self.config.ephe_path.as_ref()?;
+        crate::sweph_file::open_planet_moon_file(dir, raw)
+            .ok()
+            .and_then(|f| name_of(&f))
+    }
+
+    /// Without `swisseph-files`, planetary-moon names are never available.
+    #[cfg(not(feature = "swisseph-files"))]
+    fn try_planet_moon_name_from_file(&self, _raw: i32) -> Option<String> {
+        None
     }
 
     fn asteroid_name(&self, mpc: i32) -> String {

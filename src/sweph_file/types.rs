@@ -140,6 +140,10 @@ pub struct FileHeader {
     pub byte_order: ByteOrder,
     /// Asteroid-specific metadata, present only for individual asteroid files.
     pub asteroid: Option<AsteroidMeta>,
+    /// Display name (e.g. "Io/Jupiter") from a planetary-moon file's elements
+    /// line, which C reads into `fdp->astnam` like an asteroid name
+    /// (sweph.c:4865-5000). `None` for every other file type.
+    pub planet_moon_name: Option<String>,
 }
 
 /// Per-body metadata and orbital elements parsed from an `.se1` file's per-planet block.

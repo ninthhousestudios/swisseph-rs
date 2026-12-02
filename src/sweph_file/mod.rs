@@ -553,6 +553,7 @@ mod tests {
         assert_eq!(f.planets()[0].ncoe, 39);
         assert_eq!(f.planets()[0].rmax, 100.0 / 1_000_000.0);
         assert!(f.header().asteroid.is_none());
+        assert_eq!(f.header().planet_moon_name.as_deref(), Some("Jupiter/COB"));
     }
 
     #[test]
