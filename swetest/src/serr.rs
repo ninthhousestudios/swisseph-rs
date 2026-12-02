@@ -1,4 +1,6 @@
-//! C swetest's `serr_warn` for plaus_iflag's JPLHOR notice (swisseph-rs/191).
+//! C swetest's `serr_warn` for plaus_iflag's JPLHOR notice (swisseph-rs/191), its
+//! EOP notice, and the JPL -> Swiss / Swiss -> Moshier fallback notices
+//! (swisseph-rs/202, see [`OpenFiles::calc_warning`]), plus a failed calc's `serr`.
 //!
 //! plaus_iflag (sweph.c:6394) writes "JPL Horizons mode ... only with the JPL file;
 //! ignored" into `serr` on every `swe_calc` that requests JPLHOR[_APPROX] without the
