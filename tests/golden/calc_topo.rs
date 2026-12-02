@@ -143,3 +143,20 @@ fn golden_calc_topo() {
         panic!("{n} element failures (showing first 60)");
     }
 }
+
+/// C's swi_get_observer fails until swe_set_topo is called, for planets and fixed
+/// stars alike; the star path used to fall through to a geocentric position
+/// (swisseph-rs/200).
+#[test]
+fn topoctr_without_observer_fails_for_planet_and_star() {
+    let eph = Ephemeris::new(EphemerisConfig {
+        ephemeris_source: EphemerisSource::Swiss,
+        ephe_path: Some(crate::ephe_dir()),
+        ..Default::default()
+    })
+    .expect("sweph opens");
+    let fl = CalcFlags::SWIEPH | CalcFlags::TOPOCTR;
+    assert!(eph.calc(2451545.0, swisseph::Body::Sun, fl).is_err());
+    assert!(eph.fixstar2("sirius", 2451545.0, fl).is_err());
+    assert!(eph.fixstar2("sirius", 2451545.0, CalcFlags::SWIEPH).is_ok());
+}

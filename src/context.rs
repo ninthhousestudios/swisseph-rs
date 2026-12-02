@@ -2984,6 +2984,13 @@ impl Ephemeris {
         config: &EphemerisConfig,
     ) -> Result<(String, CalcResult), Error> {
         let config = self.effective_config(flags, config);
+        // C's swi_get_observer fails when swe_set_topo was never called; without
+        // this the star silently comes back geocentric (swisseph-rs/200).
+        if flags.contains(CalcFlags::TOPOCTR) && config.topographic.is_none() {
+            return Err(Error::CError(
+                "topocentric requires topographic position".to_string(),
+            ));
+        }
         // C's TT-domain swe_fixstar2 returns the caller's input iflag *unchanged*
         // (it passes iflag by value to fixstar_calc_from_struct, which plausibilizes
         // its own local copy, then `return iflag;` on the original). Unlike swe_calc
