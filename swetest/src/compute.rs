@@ -3,7 +3,7 @@ use swisseph::flags::CalcFlags;
 use swisseph::types::{Body, CalendarType};
 use swisseph::{Ephemeris, EphemerisConfig};
 
-use crate::args::{BodySpec, DiffMode, EphemerisChoice, StepUnit, SweTestArgs, TimeMode, c_atoi};
+use crate::args::{BodySpec, DiffMode, StepUnit, SweTestArgs, TimeMode, c_atoi};
 use crate::format::{self, FormatContext, FormatNeeds};
 
 const VERSION: &str = "0.1.0";
@@ -1164,14 +1164,14 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     // C's loop variables: `t` accumulates `tstep` (swetest.c:1516) and `jut` holds
     // the previous step's revjul hour, which the year/month steps reuse.
     // C's serr_warn (swetest.c:1814): the first non-fatal swe_calc warning, printed
-    // after the step loop. The only ones reachable here: plaus_iflag's JPLHOR notice
+    // after the step loop. The ones reachable here: plaus_iflag's JPLHOR notice
     // (sweph.c:6394) when JPLHOR[_APPROX] is requested without -ejpl and not stripped
-    // first by -sid — whether it survives the calc depends on C's open-file state, see
-    // serr.rs — and, with -ejpl, -jplhor falling back to JPLHOR_APPROX for want of an
-    // EOP file (sweph.c:6407-6426), for every body plaus_iflag leaves the flag on.
-    let jplhor_ignored =
-        (args.jplhor || args.jplhora) && args.ephemeris != EphemerisChoice::Jpl && !args.sidereal;
-    let jplhor_no_eop = args.jplhor && args.ephemeris == EphemerisChoice::Jpl && !args.sidereal;
+    // first by -sid; the ephemeris fallback notices, JPL -> Swiss when the -ejpl file
+    // is missing and Swiss -> Moshier when a planet/moon file is — whether these
+    // survive the calc depends on C's open-file state, see serr.rs — and, with -ejpl,
+    // -jplhor falling back to JPLHOR_APPROX for want of an EOP file
+    // (sweph.c:6407-6426), for every body plaus_iflag leaves the flag on.
+    let warn_state = crate::serr::WarnState::for_run(args, eph);
     let mut serr_warn: Option<String> = None;
     let mut open_files = crate::serr::OpenFiles::default();
     let diff_body = (args.diff_mode != DiffMode::None)
@@ -1241,22 +1241,17 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
         }
 
         let bodies = args.body_specs();
-        if jplhor_no_eop && bodies.iter().any(has_horizons_mode) {
-            serr_warn.get_or_insert_with(|| {
-                "file eop_1962_today.txt not found; default to SEFLG_JPLHOR_APPROX".to_owned()
-            });
-        }
         let mut is_first = true;
         for spec in &bodies {
             if skipped_for_center(resolve_body(spec, args), iflag, args.orbital_elements) {
                 continue;
             }
-            if jplhor_ignored {
-                let serr = open_files.jplhor_ignored_serr(eph, spec, args, iflag, tjd_tt);
+            if warn_state.any() {
+                let serr = open_files.calc_warning(eph, spec, args, iflag, tjd_tt, warn_state);
                 if serr_warn.is_none() {
                     serr_warn = serr;
                 }
-                open_files.touch_diff_body(eph, diff_body, tjd_tt);
+                open_files.touch_diff_body(eph, args, diff_body, tjd_tt);
             }
             compute_body(
                 eph,
@@ -1313,7 +1308,7 @@ fn skipped_for_center(body: Option<Body>, iflag: CalcFlags, orbital_elements: bo
 /// not for the lunar nodes/apsides and fictitious bodies, which plaus_iflag strips
 /// (sweph.c:6398-6404), nor for entries computed without `swe_calc` (checked against
 /// C 2.10.04 swetest, one `-p` letter at a time).
-fn has_horizons_mode(spec: &BodySpec) -> bool {
+pub(crate) fn has_horizons_mode(spec: &BodySpec) -> bool {
     match spec {
         BodySpec::Planet(b) => !matches!(
             b,

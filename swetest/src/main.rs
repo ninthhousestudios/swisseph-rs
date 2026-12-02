@@ -18,7 +18,7 @@ use args::{EphemerisChoice, SweTestArgs, parse_args};
 /// so a missing file fails `Ephemeris::new`: retry on the next source down. The
 /// iflag keeps the requested ephemeris bit, and `effective_config` clamps each calc
 /// to the loaded backend just as C's fallback does (swisseph-rs/200).
-fn open_ephemeris(parsed: &SweTestArgs) -> swisseph::Result<Ephemeris> {
+pub(crate) fn open_ephemeris(parsed: &SweTestArgs) -> swisseph::Result<Ephemeris> {
     let cascade: &[EphemerisSource] = match parsed.ephemeris {
         EphemerisChoice::Jpl => &[
             EphemerisSource::Jpl,

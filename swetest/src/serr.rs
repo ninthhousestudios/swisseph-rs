@@ -24,10 +24,10 @@ use std::path::PathBuf;
 
 use swisseph::Ephemeris;
 use swisseph::flags::CalcFlags;
-use swisseph::types::{Body, FileDataKind};
+use swisseph::types::{Body, EphemerisSource, FileDataKind};
 
-use crate::args::{BodySpec, SweTestArgs};
-use crate::compute::resolve_body;
+use crate::args::{BodySpec, EphemerisChoice, SweTestArgs};
+use crate::compute::{has_horizons_mode, resolve_body};
 
 const JPLHOR_IGNORED: &str =
     "JPL Horizons mode (SEFLG_JPLHOR, SEFLG_JPLHOR_APPROX) only with the JPL file; ignored";
@@ -37,6 +37,8 @@ const JPLHOR_IGNORED: &str =
 pub(crate) struct OpenFiles {
     planet: Option<PathBuf>,
     moon: Option<PathBuf>,
+    /// The planetary-moon (sepm) file slot.
+    plmoon: Option<PathBuf>,
 }
 
 /// Which file slots a C calc reads.
@@ -51,25 +53,26 @@ enum Slots {
 
 impl OpenFiles {
     /// Point `slot` at the file serving `tjd`; true if that is a newly opened file.
-    fn open(slot: &mut Option<PathBuf>, eph: &Ephemeris, kind: FileDataKind, tjd: f64) -> bool {
-        let Some(fd) = eph.file_data(kind, tjd) else {
+    fn open(slot: &mut Option<PathBuf>, path: Option<PathBuf>) -> bool {
+        let Some(path) = path else {
             return false;
         };
-        if slot.as_ref() == Some(&fd.path) {
+        if slot.as_ref() == Some(&path) {
             return false;
         }
-        *slot = Some(fd.path);
+        *slot = Some(path);
         true
     }
 
     /// Record the files a calc at `tjd` reads; true if C would have opened one.
-    fn touch(&mut self, eph: &Ephemeris, slots: Slots, tjd: f64) -> bool {
+    fn touch(&mut self, eph: &Ephemeris, args: &SweTestArgs, slots: Slots, tjd: f64) -> bool {
+        let file = |kind| century_file(eph, args, kind, tjd);
         match slots {
             Slots::None => false,
-            Slots::Moon => Self::open(&mut self.moon, eph, FileDataKind::Moon, tjd),
+            Slots::Moon => Self::open(&mut self.moon, file(FileDataKind::Moon)),
             Slots::PlanetAndMoon => {
-                let planet = Self::open(&mut self.planet, eph, FileDataKind::Planet, tjd);
-                let moon = Self::open(&mut self.moon, eph, FileDataKind::Moon, tjd);
+                let planet = Self::open(&mut self.planet, file(FileDataKind::Planet));
+                let moon = Self::open(&mut self.moon, file(FileDataKind::Moon));
                 planet || moon
             }
         }
@@ -77,21 +80,66 @@ impl OpenFiles {
 
     /// Record the files read by the `-d` reference body's `swe_calc`. Its `serr` is
     /// never copied into `serr_warn` (swetest.c:1819), but its file opens persist.
-    pub(crate) fn touch_diff_body(&mut self, eph: &Ephemeris, body: Option<Body>, tjd: f64) {
+    pub(crate) fn touch_diff_body(
+        &mut self,
+        eph: &Ephemeris,
+        args: &SweTestArgs,
+        body: Option<Body>,
+        tjd: f64,
+    ) {
         if let Some(b) = body {
-            self.touch(eph, body_slots(b), tjd);
+            self.touch(eph, args, body_slots(b), tjd);
         }
     }
 
-    /// The `serr` C's swetest is left with after computing `spec`, when plaus_iflag
-    /// strips JPLHOR for want of the JPL file. Updates the slot model either way.
-    pub(crate) fn jplhor_ignored_serr(
+    /// Like [`touch`](Self::touch), but for the Swiss chain, where a slot's file may
+    /// be missing: C's sweph() then returns NOT_AVAILABLE with swi_fopen's "not found"
+    /// in `serr` and main_planet/swemoon/lunar_osc_elem append their Moshier notice
+    /// (sweph.c:1756, 2019, 5608). Nothing clears that text afterwards in the calc.
+    /// Returns (file opened, missing-file serr).
+    fn touch_swiss(
+        &mut self,
+        eph: &Ephemeris,
+        slots: Slots,
+        args: &SweTestArgs,
+        tjd: f64,
+    ) -> (bool, Option<String>) {
+        let file = |kind| century_file(eph, args, kind, tjd);
+        match slots {
+            Slots::None => (false, None),
+            Slots::Moon if file(FileDataKind::Moon).is_none() => (
+                false,
+                Some(planet_file_serr(true, args, tjd) + USING_MOSHIER),
+            ),
+            Slots::Moon => (self.touch(eph, args, slots, tjd), None),
+            // The planet (EMB) file is read first; a miss returns before the Moon.
+            Slots::PlanetAndMoon if file(FileDataKind::Planet).is_none() => (
+                false,
+                Some(planet_file_serr(false, args, tjd) + USING_MOSHIER),
+            ),
+            Slots::PlanetAndMoon => {
+                let planet = Self::open(&mut self.planet, file(FileDataKind::Planet));
+                let Some(moon_file) = file(FileDataKind::Moon) else {
+                    let serr = planet_file_serr(true, args, tjd) + USING_MOSHIER_FOR_MOON;
+                    return (planet, Some(serr));
+                };
+                let moon = Self::open(&mut self.moon, Some(moon_file));
+                (planet || moon, None)
+            }
+        }
+    }
+
+    /// The `serr` C's swetest is left with after a successful swe_calc of `spec`
+    /// (copied into `serr_warn` if it is the first), for the notices `state` makes
+    /// reachable. Updates the slot model either way.
+    pub(crate) fn calc_warning(
         &mut self,
         eph: &Ephemeris,
         spec: &BodySpec,
         args: &SweTestArgs,
         iflag: CalcFlags,
         tjd_tt: f64,
+        state: WarnState,
     ) -> Option<String> {
         let body = resolve_body(spec, args);
         let fmt = args.format.as_str();
@@ -110,7 +158,24 @@ impl OpenFiles {
             BodySpec::DeltaT | BodySpec::SiderealTime | BodySpec::Ayanamsha => Slots::None,
             _ => body.map_or(Slots::None, body_slots),
         };
-        let opened = self.touch(eph, slots, tjd_tt);
+        // A planetary moon's sepm file opens before its parent's and the Earth's
+        // calcs, so it clears the plaus_iflag notices but not the JPL one.
+        let plmoon_opened = match body {
+            Some(b @ Body::PlanetMoon(_)) => match eph.file_data_for_body(b, tjd_tt) {
+                Some(fd) if self.plmoon.as_ref() != Some(&fd.path) => {
+                    self.plmoon = Some(fd.path);
+                    true
+                }
+                Some(_) => false,
+                None => return None, // no sepm file: the calc fails
+            },
+            _ => false,
+        };
+        let (opened, missing) = if state.swiss_chain {
+            self.touch_swiss(eph, slots, args, tjd_tt)
+        } else {
+            (self.touch(eph, args, slots, tjd_tt), None)
+        };
         // A topocentric body that reads the files gets its observer from
         // swi_get_observer, whose swe_deltat_ex clears serr (sweph.c:7658,
         // swephlib.c:2733); the mean node/apogee and interpolated apsides do not.
@@ -121,16 +186,152 @@ impl OpenFiles {
                 BodySpec::FixedStar => fmt.contains('='),
                 _ => fmt.contains(['+', '-', '*', '/', '=']),
             };
-        if opened || overwritten {
+        // swe_time_equ's own Sun calc fails over to Moshier with the same notice,
+        // which then survives its deltaT (C: `-pmy` with no sepl file warns).
+        let keeps_missing = matches!(spec, BodySpec::TimeEquation) && missing.is_some();
+        if overwritten && !keeps_missing {
             return None;
         }
-        match body {
-            Some(Body::TrueNode | Body::OscuApogee) => None,
-            _ if matches!(spec, BodySpec::Asteroid) => Some(format!("sun: {JPLHOR_IGNORED}")),
-            Some(b) if is_asteroid(b) => Some(format!("sun: {JPLHOR_IGNORED}")),
-            _ => Some(JPLHOR_IGNORED.to_owned()),
+        let asteroid = matches!(spec, BodySpec::Asteroid) || body.is_some_and(is_asteroid);
+        if asteroid && body.is_some_and(|b| eph.file_data_for_body(b, tjd_tt).is_none()) {
+            // The asteroid's own file is missing: the calc fails (an error, not a warning).
+            return None;
+        }
+        if matches!(body, Some(Body::Fictitious(_))) && !seorbel_found(args) {
+            // swi_osc_el_plan's "'seorbel.txt' not found" replaces serr, and swetest
+            // never copies that one into serr_warn (swetest.c:1815).
+            return None;
+        }
+        if matches!(spec, BodySpec::FixedStar) && !sefstars_found(args) {
+            return None; // the star calc fails
+        }
+        // A fixed star reads the Earth twice, at tjd - dt and tjd (sweph.c:6795-6798):
+        // the second read writes the JPL notice again after the first opened the files.
+        let jpl_notice_survives_open = matches!(spec, BodySpec::FixedStar);
+        let serr = match missing {
+            Some(m) => m,
+            // swi_open_jpl_file's text plus main_planet's (sweph.c:1709); retried
+            // on every calc, since the JPL file never opens.
+            None if state.jpl_missing
+                && !matches!(slots, Slots::None)
+                && (!opened || jpl_notice_survives_open) =>
+            {
+                format!(
+                    "SwissEph file '{}' not found in PATH '{}' \ntrying Swiss Eph; ",
+                    args.jpl_file,
+                    ephe_path_display(args)
+                )
+            }
+            // plaus_iflag's EOP notice (sweph.c:6407-6426). With the JPL file open no
+            // SE1 file is read; without it, jplplan's swi_fopen replaces it in every
+            // calc that reaches the JPL file, leaving those that read none.
+            None if plmoon_opened && !state.jpl_missing => return None,
+            None if state.jplhor_no_eop
+                && has_horizons_mode(spec)
+                && (state.jpl_loaded || matches!(slots, Slots::None)) =>
+            {
+                // swed.eop_dpsi_loaded is set when the JPL file opens; never, if not.
+                if state.jpl_loaded {
+                    "file eop_1962_today.txt not found; default to SEFLG_JPLHOR_APPROX"
+                } else {
+                    "you did not call swe_set_jpl_file(); default to SEFLG_JPLHOR_APPROX"
+                }
+                .to_owned()
+            }
+            None if opened => return None,
+            // lunar_osc_elem clears plaus_iflag's notice (sweph.c:5531).
+            None if state.jplhor_ignored
+                && !matches!(body, Some(Body::TrueNode | Body::OscuApogee)) =>
+            {
+                JPLHOR_IGNORED.to_owned()
+            }
+            None => return None,
+        };
+        if asteroid {
+            // sweph.c:1115-1143: the Earth step's serr, restored as "sun: ...".
+            Some(format!("sun: {serr}"))
+        } else {
+            Some(serr)
         }
     }
+}
+
+/// Which `serr` notices a run of swe_calc can leave (see [`OpenFiles::calc_warning`]).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct WarnState {
+    /// plaus_iflag's JPLHOR notice: JPLHOR[_APPROX] requested without -ejpl.
+    pub jplhor_ignored: bool,
+    /// -ejpl requested but its file did not open: C retries it on every calc.
+    pub jpl_missing: bool,
+    /// Swiss files are read (requested, or the JPL fallback): a missing one means
+    /// the Moshier fallback notice.
+    pub swiss_chain: bool,
+    /// -ejpl -jplhor: JPLHOR falls back to JPLHOR_APPROX for want of an EOP file.
+    pub jplhor_no_eop: bool,
+    /// The -ejpl file opened.
+    pub jpl_loaded: bool,
+}
+
+impl WarnState {
+    pub(crate) fn for_run(args: &SweTestArgs, eph: &Ephemeris) -> Self {
+        let jpl_loaded = eph.config().ephemeris_source == EphemerisSource::Jpl;
+        Self {
+            jplhor_ignored: (args.jplhor || args.jplhora)
+                && args.ephemeris != EphemerisChoice::Jpl
+                && !args.sidereal,
+            jpl_missing: args.ephemeris == EphemerisChoice::Jpl && !jpl_loaded,
+            swiss_chain: args.ephemeris != EphemerisChoice::Moshier && !jpl_loaded,
+            jplhor_no_eop: args.jplhor && args.ephemeris == EphemerisChoice::Jpl && !args.sidereal,
+            jpl_loaded,
+        }
+    }
+
+    pub(crate) fn any(self) -> bool {
+        self.jplhor_ignored || self.jpl_missing || self.swiss_chain || self.jplhor_no_eop
+    }
+}
+
+const USING_MOSHIER: &str = " \nusing Moshier eph.; ";
+const USING_MOSHIER_FOR_MOON: &str = " \nusing Moshier eph. for moon; ";
+
+/// The planet or Moon file C reads for `tjd`, if installed and covering it. This
+/// port's Ephemeris falls back to Moshier wholesale when a file set is incomplete,
+/// where C still reads whichever century file is there: then look on disk.
+fn century_file(
+    eph: &Ephemeris,
+    args: &SweTestArgs,
+    kind: FileDataKind,
+    tjd: f64,
+) -> Option<PathBuf> {
+    if let Some(fd) = eph.file_data(kind, tjd) {
+        return Some(fd.path);
+    }
+    // -emos reads no file at all.
+    if args.ephemeris == EphemerisChoice::Moshier
+        || !matches!(kind, FileDataKind::Planet | FileDataKind::Moon)
+    {
+        return None;
+    }
+    let name = swisseph::sweph_file::century_file_name(tjd, kind == FileDataKind::Moon);
+    let path = std::path::Path::new(args.ephe_dir.as_deref().unwrap_or(".")).join(name);
+    let f = swisseph::sweph_file::SwissEphFile::open(&path).ok()?;
+    let (t0, t1) = f.header().time_range;
+    (t0..=t1).contains(&tjd).then_some(path)
+}
+
+fn seorbel_found(args: &SweTestArgs) -> bool {
+    ephe_file_exists(args, "seorbel.txt")
+}
+
+/// C falls back to the old `fixstars.cat` name (sweph.c:7845-7847).
+fn sefstars_found(args: &SweTestArgs) -> bool {
+    ephe_file_exists(args, "sefstars.txt") || ephe_file_exists(args, "fixstars.cat")
+}
+
+fn ephe_file_exists(args: &SweTestArgs, name: &str) -> bool {
+    std::path::Path::new(args.ephe_dir.as_deref().unwrap_or("."))
+        .join(name)
+        .is_file()
 }
 
 fn body_slots(body: Body) -> Slots {
@@ -255,6 +456,25 @@ pub(crate) fn calc_serr(
         (Error::EphemerisNotAvailable { .. }, Some(Body::Asteroid(_))) => {
             asteroid_serr(ipl - swisseph::constants::AST_OFFSET, args, tjd_tt)
         }
+        // sweph.c:2637 for the sepm file, named without its "sat/" subdirectory.
+        (Error::EphemerisNotAvailable { .. }, Some(Body::PlanetMoon(_)))
+            if !ephe_file_exists(args, &format!("sat/sepm{ipl}.se1"))
+                && !ephe_file_exists(args, &format!("sepm{ipl}.se1")) =>
+        {
+            format!(
+                "SwissEph file 'sepm{ipl}.se1' not found in PATH '{}'",
+                ephe_path_display(args)
+            )
+        }
+        // Chiron..Vesta read the century-named seas file (sweph.c:2637).
+        (Error::EphemerisNotAvailable { .. }, Some(b)) if is_asteroid(b) => {
+            let name =
+                swisseph::sweph_file::century_file_name(tjd_tt, false).replacen("sepl", "seas", 1);
+            format!(
+                "SwissEph file '{name}' not found in PATH '{}'",
+                ephe_path_display(args)
+            )
+        }
         (Error::BeyondEphemerisLimits { jd_tt, .. }, Some(b @ (Body::Chiron | Body::Pholus))) => {
             let (name, start, end) = if b == Body::Chiron {
                 ("Chiron", CHIRON_START, CHIRON_END)
@@ -337,6 +557,14 @@ pub(crate) fn calc_serr(
         }
         // sweph.c:8383: C's text ends in a newline, printed as an empty line.
         (Error::CError(msg), _) if msg.ends_with("must not be identical") => format!("{msg}\n"),
+        (Error::FileFormat(msg), _)
+            if msg.starts_with("star not found: ") && !sefstars_found(args) =>
+        {
+            format!(
+                "SwissEph file 'sefstars.txt' not found in PATH '{}'",
+                ephe_path_display(args)
+            )
+        }
         (Error::FileFormat(msg), _) if msg.starts_with("star not found: ") => {
             // sweph.c:7907
             format!("star {} not found", &msg["star not found: ".len()..])
@@ -400,23 +628,108 @@ mod tests {
     /// `steps` dates (days after 1.1.2000), the body loop of compute.rs without output.
     fn first_warning(opts: &[&str], steps: &[f64]) -> Option<String> {
         let edir = format!("-edir{}/../ephe", env!("CARGO_MANIFEST_DIR"));
-        let argv: Vec<String> = ["swetest", edir.as_str(), "-b1.1.2000", "-jplhor"]
+        let mut all = vec![edir.as_str(), "-jplhor"];
+        all.extend_from_slice(opts);
+        warning_in(&all, steps)
+    }
+
+    /// As `first_warning`, with the -edir and every other option given in `opts`, the
+    /// Ephemeris opened with main's JPL -> Swiss -> Moshier fallback.
+    fn warning_in(opts: &[&str], steps: &[f64]) -> Option<String> {
+        let argv: Vec<String> = ["swetest", "-b1.1.2000"]
             .iter()
             .chain(opts)
             .map(|s| (*s).to_owned())
             .collect();
         let args = parse_args(&argv).expect("valid swetest args");
-        let eph = Ephemeris::new(args.to_ephemeris_config()).expect("ephemeris opens");
+        let eph = crate::open_ephemeris(&args).expect("ephemeris opens");
         let iflag = args.build_iflag();
+        let state = WarnState::for_run(&args, &eph);
         let mut files = OpenFiles::default();
         let mut warn = None;
         for dt in steps {
             for spec in args.body_specs() {
-                let serr = files.jplhor_ignored_serr(&eph, &spec, &args, iflag, 2451544.5 + dt);
+                let serr = files.calc_warning(&eph, &spec, &args, iflag, 2451544.5 + dt, state);
                 warn = warn.or(serr);
             }
         }
         warn
+    }
+
+    /// A scratch ephemeris directory holding copies of `files` from ephe/.
+    fn scratch_dir(name: &str, files: &[&str]) -> String {
+        let dir = std::env::temp_dir().join(format!("swetest-serr-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create scratch dir");
+        for f in files {
+            let src = format!("{}/../ephe/{f}", env!("CARGO_MANIFEST_DIR"));
+            std::fs::copy(src, dir.join(f)).expect("copy ephemeris file");
+        }
+        dir.to_str().expect("utf-8 temp path").to_owned()
+    }
+
+    // C 2.10.04 swetest, swisseph-rs/202.
+    #[test]
+    fn missing_jpl_file_notice_survives_unless_a_file_opens() {
+        let dir = format!("{}/../ephe/", env!("CARGO_MANIFEST_DIR"));
+        let edir = format!("-edir{dir}");
+        let de999 =
+            format!("SwissEph file 'de999.eph' not found in PATH '{dir}' \ntrying Swiss Eph; ");
+        let w = |opts: &[&str]| {
+            let mut all = vec![edir.as_str(), "-ejplde999.eph"];
+            all.extend_from_slice(opts);
+            warning_in(&all, &[0.0])
+        };
+        assert_eq!(w(&["-p0"]), None);
+        assert_eq!(w(&["-pt"]), None);
+        assert_eq!(w(&["-p0m"]), None);
+        assert_eq!(w(&["-p01"]), Some(de999.clone()));
+        assert_eq!(w(&["-p0t"]), Some(de999.clone()));
+        assert_eq!(w(&["-p0D"]), Some(format!("sun: {de999}")));
+        // The star reads the Earth twice; the second read rewrites it.
+        assert_eq!(w(&["-pf", "-xfAldebaran"]), Some(de999.clone()));
+        // A sepm file opening clears plaus_iflag notices, not this one.
+        assert_eq!(w(&["-pv", "-xv9599"]), None);
+        assert_eq!(w(&["-p0v", "-xv9599"]), Some(de999.clone()));
+        // -jplhor keeps JPLHOR (iflag has JPLEPH); no EOP was ever loaded.
+        assert_eq!(w(&["-p0123", "-jplhor"]), Some(de999));
+        assert_eq!(
+            w(&["-pb", "-jplhor"]).as_deref(),
+            Some("you did not call swe_set_jpl_file(); default to SEFLG_JPLHOR_APPROX")
+        );
+    }
+
+    #[test]
+    fn missing_swiss_file_notice_always_survives() {
+        let empty = scratch_dir("empty", &[]);
+        let sepl = format!("SwissEph file 'sepl_18.se1' not found in PATH '{empty}/' ");
+        let moshier = format!("{sepl}\nusing Moshier eph.; ");
+        let edir = format!("-edir{empty}");
+        assert_eq!(warning_in(&[&edir, "-p0"], &[0.0]), Some(moshier.clone()));
+        assert_eq!(
+            warning_in(&[&edir, "-ejplde999.eph", "-p1"], &[0.0]),
+            Some(moshier.clone())
+        );
+        assert_eq!(warning_in(&[&edir, "-pmy"], &[0.0]), Some(moshier));
+        assert_eq!(warning_in(&[&edir, "-pm"], &[0.0]), None);
+        assert_eq!(warning_in(&[&edir, "-p0", "-topo10,50,0"], &[0.0]), None);
+        assert_eq!(warning_in(&[&edir, "-p0", "-emos"], &[0.0]), None);
+
+        let planets = scratch_dir("planets", &["sepl_18.se1"]);
+        let semo = format!("SwissEph file 'semo_18.se1' not found in PATH '{planets}/' ");
+        let edir = format!("-edir{planets}");
+        assert_eq!(
+            warning_in(&[&edir, "-p0"], &[0.0]),
+            Some(format!("{semo}\nusing Moshier eph. for moon; "))
+        );
+        assert_eq!(
+            warning_in(&[&edir, "-pt"], &[0.0]),
+            Some(format!("{semo}\nusing Moshier eph.; "))
+        );
+
+        // The node reads only the (installed) Moon file, which clears the JPL notice.
+        let moon = scratch_dir("moon", &["semo_18.se1"]);
+        let edir = format!("-edir{moon}");
+        assert_eq!(warning_in(&[&edir, "-ejplde999.eph", "-pt"], &[0.0]), None);
     }
 
     const W: &str = JPLHOR_IGNORED;

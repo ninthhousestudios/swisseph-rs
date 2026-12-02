@@ -127,8 +127,11 @@ pub fn plaus_iflag(mut flags: CalcFlags, source: EphemerisSource) -> CalcFlags {
         flags.insert(CalcFlags::SPEED3);
     }
 
-    // Horizons modes only with the JPL file (sweph.c:6390-6397).
-    if source != EphemerisSource::Jpl {
+    // Horizons modes only with the JPL file (sweph.c:6390-6397). C tests the
+    // REQUESTED ephemeris bit: plaus_iflag runs before main_planet discovers a missing
+    // JPL file and falls back, so -ejpl with no file keeps JPLHOR[_APPROX] and applies
+    // it to the Swiss/Moshier fallback (swisseph-rs/202). `source` is the clamped one.
+    if requested_source(flags).unwrap_or(source) != EphemerisSource::Jpl {
         flags.remove(CalcFlags::DPSIDEPS_1980 | CalcFlags::JPLHOR_APPROX);
     }
     // SEFLG_JPLHOR needs the daily dpsi/deps of an EOP file, which the port does not
@@ -3195,6 +3198,15 @@ mod tests {
         }
         let sid = CalcFlags::SIDEREAL | CalcFlags::JPLHOR_APPROX;
         assert!(!plaus_iflag(sid, EphemerisSource::Jpl).intersects(hor));
+        // C tests the requested bit, before the missing JPL file's fallback
+        // (swisseph-rs/202): the Swiss fallback keeps JPLHOR_APPROX.
+        let jpl = CalcFlags::JPLEPH | CalcFlags::DPSIDEPS_1980;
+        assert_eq!(
+            plaus_iflag(jpl, EphemerisSource::Swiss) & (hor | EPHMASK),
+            CalcFlags::JPLHOR_APPROX | CalcFlags::SWIEPH
+        );
+        let swi = CalcFlags::SWIEPH | CalcFlags::JPLHOR_APPROX;
+        assert!(!plaus_iflag(swi, EphemerisSource::Jpl).intersects(hor));
     }
 
     #[test]
