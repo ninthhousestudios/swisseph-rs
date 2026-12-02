@@ -50,6 +50,27 @@ pub(crate) fn in_moshier_window(body: Body, tjd: f64) -> bool {
     }
 }
 
+/// Bodies C computes through `main_planet`/the Moon branch of `swecalc`: Sun
+/// (= Earth, SEI_EARTH), Moon and Mercury..Pluto — the ones whose file-backend
+/// failure falls back to Moshier only inside [`in_moshier_window`].
+#[cfg(any(feature = "jpl", feature = "swisseph-files"))]
+pub(crate) fn is_main_planet(body: Body) -> bool {
+    matches!(
+        body,
+        Body::Sun
+            | Body::Earth
+            | Body::Moon
+            | Body::Mercury
+            | Body::Venus
+            | Body::Mars
+            | Body::Jupiter
+            | Body::Saturn
+            | Body::Uranus
+            | Body::Neptune
+            | Body::Pluto
+    )
+}
+
 /// Extract the caller's requested ephemeris source from the EPHMASK bits in
 /// `flags`, using C's precedence (sweph.c:375-381): MOSEPH > JPLEPH > SWIEPH.
 /// Returns `None` when no EPHMASK bit is set (caller accepts the config default).

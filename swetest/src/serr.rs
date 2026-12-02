@@ -345,6 +345,15 @@ pub(crate) fn calc_serr(
     }
 }
 
+/// sweph.c:2494-2499: where `tjd` falls outside a file's `(start, end)`.
+fn limit_text(tjd: f64, (t0, t1): (f64, f64)) -> String {
+    if tjd < t0 {
+        format!("{} < lower limit {};", jd_and_date(tjd), jd_and_date(t0))
+    } else {
+        format!("{} > upper limit {};", jd_and_date(tjd), jd_and_date(t1))
+    }
+}
+
 /// sweph.c:2385-2393 (file named for `tjd` not installed) or sweph.c:2472-2503
 /// (installed, `tjd` outside its range) for the planet or Moon file.
 fn planet_file_serr(moon: bool, args: &SweTestArgs, tjd: f64) -> String {
@@ -352,12 +361,7 @@ fn planet_file_serr(moon: bool, args: &SweTestArgs, tjd: f64) -> String {
     let path = std::path::Path::new(args.ephe_dir.as_deref().unwrap_or(".")).join(&name);
     match swisseph::sweph_file::SwissEphFile::open(&path) {
         Ok(f) => {
-            let (t0, t1) = f.header().time_range;
-            let lim = if tjd < t0 {
-                format!("{} < lower limit {};", jd_and_date(tjd), jd_and_date(t0))
-            } else {
-                format!("{} > upper limit {};", jd_and_date(tjd), jd_and_date(t1))
-            };
+            let lim = limit_text(tjd, f.header().time_range);
             let kind = if moon { "moon" } else { "planets" };
             format!("{kind} eph. file ({name}): {lim}")
         }
@@ -375,12 +379,7 @@ fn asteroid_serr(mpc: i32, args: &SweTestArgs, tjd: f64) -> String {
     match swisseph::sweph_file::open_asteroid_file(dir, mpc) {
         // C names the file it generated (the long name), not the one it opened.
         Ok(f) => {
-            let (t0, t1) = f.header().time_range;
-            let lim = if tjd < t0 {
-                format!("{} < lower limit {};", jd_and_date(tjd), jd_and_date(t0))
-            } else {
-                format!("{} > upper limit {};", jd_and_date(tjd), jd_and_date(t1))
-            };
+            let lim = limit_text(tjd, f.header().time_range);
             format!("asteroid No. {mpc} ({stem}.se1): {lim}")
         }
         Err(_) => {

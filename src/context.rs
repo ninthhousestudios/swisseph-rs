@@ -2218,20 +2218,8 @@ impl Ephemeris {
                     // Moshier only inside the Moshier window (sweph.c:729, 1752); outside
                     // it C returns the file error ("SwissEph file ... not found").
                     Err(e @ Error::BeyondEphemerisLimits { .. })
-                        if matches!(
-                            body,
-                            Body::Sun
-                                | Body::Earth
-                                | Body::Moon
-                                | Body::Mercury
-                                | Body::Venus
-                                | Body::Mars
-                                | Body::Jupiter
-                                | Body::Saturn
-                                | Body::Uranus
-                                | Body::Neptune
-                                | Body::Pluto
-                        ) && (!crate::calc::in_moshier_window(body, jd_tt)
+                        if crate::calc::is_main_planet(body)
+                            && (!crate::calc::in_moshier_window(body, jd_tt)
                             // The barycentric Sun has no fallback at all (sweph.c:815).
                             || (body == Body::Sun && flags.contains(CalcFlags::BARYCTR))) =>
                     {
@@ -2300,20 +2288,8 @@ impl Ephemeris {
                     // 756-762, 1709-1719, 1733-1742). The barycentric Sun has no fallback.
                     Err(e @ Error::BeyondEphemerisLimits { .. }) => {
                         let fallback = is_asteroid
-                            || (matches!(
-                                body,
-                                Body::Sun
-                                    | Body::Earth
-                                    | Body::Moon
-                                    | Body::Mercury
-                                    | Body::Venus
-                                    | Body::Mars
-                                    | Body::Jupiter
-                                    | Body::Saturn
-                                    | Body::Uranus
-                                    | Body::Neptune
-                                    | Body::Pluto
-                            ) && !(body == Body::Sun && flags.contains(CalcFlags::BARYCTR))
+                            || (crate::calc::is_main_planet(body)
+                                && !(body == Body::Sun && flags.contains(CalcFlags::BARYCTR))
                                 && crate::calc::in_moshier_window(body, jd_tt));
                         if !fallback {
                             return Err(e);
