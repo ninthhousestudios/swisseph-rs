@@ -292,6 +292,37 @@ pub(crate) fn calc_serr(
             };
             format!("jd {jd_tt:.6} outside {which} {start:.2} .. {end:.2} ")
         }
+        // The file backend's sentinel range: no file serves the date and C did not
+        // fall back to Moshier (outside its window), so sweph() returned its serr.
+        (Error::BeyondEphemerisLimits { jd_tt, start, end }, Some(b))
+            if *start == 0.0
+                && *end == 0.0
+                && matches!(
+                    b,
+                    Body::Sun
+                        | Body::Earth
+                        | Body::Moon
+                        | Body::Mercury
+                        | Body::Venus
+                        | Body::Mars
+                        | Body::Jupiter
+                        | Body::Saturn
+                        | Body::Uranus
+                        | Body::Neptune
+                        | Body::Pluto
+                        | Body::TrueNode
+                        | Body::OscuApogee
+                ) =>
+        {
+            // The node/apogee read the Moon file first (swemoon) and name it by the
+            // failing sample's date; everything else opens the planet file for the
+            // Earth/barycentric Sun first, chosen by the calc date.
+            if matches!(b, Body::TrueNode | Body::OscuApogee) {
+                planet_file_serr(true, args, *jd_tt)
+            } else {
+                planet_file_serr(false, args, tjd_tt)
+            }
+        }
         (Error::FileFormat(msg), Some(Body::Fictitious(_)))
             if msg.starts_with("elements for planet") =>
         {
@@ -304,11 +335,36 @@ pub(crate) fn calc_serr(
                 ipl - swisseph::constants::FICT_OFFSET
             )
         }
+        // sweph.c:8383: C's text ends in a newline, printed as an empty line.
+        (Error::CError(msg), _) if msg.ends_with("must not be identical") => format!("{msg}\n"),
         (Error::FileFormat(msg), _) if msg.starts_with("star not found: ") => {
             // sweph.c:7907
             format!("star {} not found", &msg["star not found: ".len()..])
         }
         _ => err.to_string(),
+    }
+}
+
+/// sweph.c:2385-2393 (file named for `tjd` not installed) or sweph.c:2472-2503
+/// (installed, `tjd` outside its range) for the planet or Moon file.
+fn planet_file_serr(moon: bool, args: &SweTestArgs, tjd: f64) -> String {
+    let name = swisseph::sweph_file::century_file_name(tjd, moon);
+    let path = std::path::Path::new(args.ephe_dir.as_deref().unwrap_or(".")).join(&name);
+    match swisseph::sweph_file::SwissEphFile::open(&path) {
+        Ok(f) => {
+            let (t0, t1) = f.header().time_range;
+            let lim = if tjd < t0 {
+                format!("{} < lower limit {};", jd_and_date(tjd), jd_and_date(t0))
+            } else {
+                format!("{} > upper limit {};", jd_and_date(tjd), jd_and_date(t1))
+            };
+            let kind = if moon { "moon" } else { "planets" };
+            format!("{kind} eph. file ({name}): {lim}")
+        }
+        Err(_) => format!(
+            "SwissEph file '{name}' not found in PATH '{}'",
+            ephe_path_display(args)
+        ),
     }
 }
 
@@ -438,7 +494,7 @@ mod tests {
         let spec = args.body_specs().remove(0);
         let ipl = crate::compute::spec_ipl(&spec, &args);
         let err = resolve_body(&spec, &args).map(|b| {
-            eph.calc(jd, b, args.build_iflag())
+            crate::compute::calc_body(&eph, &args, jd, b, args.build_iflag())
                 .err()
                 .expect("calc fails")
         });
@@ -446,6 +502,63 @@ mod tests {
             calc_serr(&spec, ipl, err.as_ref(), &args, jd),
             prints_calc_error(&spec, ipl),
         )
+    }
+
+    // C 2.10.04 swetest output (swisseph-rs/199).
+    const JD_M20000: f64 = -5583942.5; // 1.1.-20000
+
+    #[test]
+    fn moshier_outside_its_range_fails() {
+        let (serr, printed) = failed_serr(&["-p0", "-emos"], JD_M20000);
+        assert_eq!(
+            serr,
+            "jd -5583942.500000 outside Moshier planet range 625000.50 .. 2818000.50 "
+        );
+        assert!(printed);
+        let (serr, _) = failed_serr(&["-p1", "-emos"], JD_M20000);
+        assert_eq!(
+            serr,
+            "jd -5583942.500000 outside Moshier's Moon range 625000.50 .. 2818000.50 "
+        );
+    }
+
+    #[test]
+    fn swiss_without_a_file_outside_the_moshier_window_names_the_file() {
+        let dir = format!("{}/../ephe/", env!("CARGO_MANIFEST_DIR"));
+        for body in ["-p0", "-p1"] {
+            let (serr, printed) = failed_serr(&[body], JD_M20000);
+            assert_eq!(
+                serr,
+                format!("SwissEph file 'seplm204.se1' not found in PATH '{dir}'")
+            );
+            assert!(printed);
+        }
+        let (serr, _) = failed_serr(&["-p0"], 9025909.5); // 1.1.20000
+        assert_eq!(
+            serr,
+            format!("SwissEph file 'sepl_198.se1' not found in PATH '{dir}'")
+        );
+        // The node names the Moon file by its first sample (tjd - 1e-4), here
+        // in the year -13201.
+        let (serr, _) = failed_serr(&["-pt"], -3100242.5);
+        assert_eq!(
+            serr,
+            format!("SwissEph file 'semom138.se1' not found in PATH '{dir}'")
+        );
+        let (serr, _) = failed_serr(&["-pt"], -3100240.5);
+        assert_eq!(
+            serr,
+            "moon eph. file (semom132.se1): JD -3100240.500100 = 02.01.-13200j 23:59:51 TT \
+             < lower limit JD -3027203.379535 = 21.12.-13001j 2:53:28 TT;"
+        );
+    }
+
+    #[test]
+    fn planetocentric_errors() {
+        let (serr, _) = failed_serr(&["-p0", "-pc"], 2451544.5);
+        assert_eq!(serr, "ipl and iplctr (= 0) must not be identical\n");
+        let (serr, _) = failed_serr(&["-p1", "-pc", "-emos"], 2451544.5);
+        assert_eq!(serr, "barycentric Moshier positions are not supported.");
     }
 
     #[test]

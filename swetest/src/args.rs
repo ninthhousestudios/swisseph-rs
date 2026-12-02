@@ -741,7 +741,7 @@ pub fn parse_args(args: &[String]) -> Result<SweTestArgs, String> {
             a.backward = true;
             a.direction = -1;
         } else if let Some(rest) = arg.strip_prefix("-pc") {
-            a.planetocentric = Some(rest.parse::<i32>().unwrap_or(0));
+            a.planetocentric = Some(c_atoi(rest));
         } else if let Some(rest) = arg.strip_prefix("-p") {
             match rest.chars().next() {
                 Some('d') => a.planet_selection = PLSEL_D.to_owned(),

@@ -40,8 +40,8 @@ pub(crate) const EPHMASK: CalcFlags = CalcFlags::MOSEPH
 
 /// C's gate for a file-backend → Moshier fallback: `tjd` strictly inside the
 /// Moshier window (MOSHLUEPH for the Moon, MOSHPLEPH otherwise, sweph.c:713,
-/// 1712). Stricter than the Moshier backend's own ±0.2/0.3-day tolerance.
-#[cfg(feature = "jpl")]
+/// 729, 1712, 1752). Outside it C returns the file backend's error. Stricter than the Moshier backend's own ±0.2/0.3-day tolerance.
+#[cfg(any(feature = "jpl", feature = "swisseph-files"))]
 pub(crate) fn in_moshier_window(body: Body, tjd: f64) -> bool {
     if body == Body::Moon {
         tjd > MOSHLUEPH_START && tjd < MOSHLUEPH_END

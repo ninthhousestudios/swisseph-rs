@@ -521,6 +521,27 @@ pub(crate) fn resolve_body(spec: &BodySpec, args: &SweTestArgs) -> Option<Body> 
 
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::type_complexity)]
+/// The body calc swetest makes for the position, equator and cartesian columns:
+/// `swe_calc_pctr` around the `-pc` center, else `swe_calc` (swetest.c:1721,
+/// 1848, 1917, 1939). Other calcs (azalt, house position, diff body) stay
+/// geocentric, as in C.
+pub(crate) fn calc_body(
+    eph: &Ephemeris,
+    args: &SweTestArgs,
+    tjd_tt: f64,
+    body: Body,
+    iflag: CalcFlags,
+) -> Result<[f64; 6], swisseph::Error> {
+    match args.planetocentric {
+        Some(ctr) => {
+            let center = Body::try_from(ctr).map_err(|_| swisseph::Error::InvalidBody(ctr))?;
+            eph.calc_pctr(tjd_tt, body, center, iflag)
+        }
+        None => eph.calc(tjd_tt, body, iflag),
+    }
+    .map(|r| r.data)
+}
+
 fn compute_supplementary(
     eph: &Ephemeris,
     body: Option<Body>,
@@ -564,10 +585,17 @@ fn compute_supplementary(
                 .map(|r| r.data),
         }
     };
+    // The columns C computes with swe_calc_pctr under -pc.
+    let calc_pos = |fl: CalcFlags| -> Option<[f64; 6]> {
+        if failed || star.is_some() {
+            return calc(fl);
+        }
+        body.and_then(|b| calc_body(eph, args, tjd_tt, b, fl).ok())
+    };
 
     if needs.equatorial {
         let iflag2 = iflag | CalcFlags::EQUATORIAL;
-        xequ = calc(iflag2);
+        xequ = calc_pos(iflag2);
     }
 
     if needs.azalt {
@@ -606,12 +634,12 @@ fn compute_supplementary(
 
     if needs.ecl_cartesian {
         let iflag2 = iflag | CalcFlags::XYZ;
-        xcart = calc(iflag2);
+        xcart = calc_pos(iflag2);
     }
 
     if needs.equ_cartesian {
         let iflag2 = iflag | CalcFlags::XYZ | CalcFlags::EQUATORIAL;
-        xecart = calc(iflag2);
+        xecart = calc_pos(iflag2);
     }
 
     if needs.house_pos {
@@ -790,9 +818,8 @@ fn compute_body(
             .map_err(Some)
     } else {
         match resolve_body(spec, args) {
-            Some(body) => eph
-                .calc(tjd_tt, body, iflag)
-                .map(|result| (name.clone(), result.data))
+            Some(body) => calc_body(eph, args, tjd_tt, body, iflag)
+                .map(|data| (name.clone(), data))
                 .map_err(Some),
             None => Err(None),
         }

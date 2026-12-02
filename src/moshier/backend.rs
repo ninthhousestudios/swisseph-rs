@@ -241,6 +241,12 @@ pub fn compute_pipeline(
     eps_j2000: &Epsilon,
     models: &AstroModels,
 ) -> Result<PipelinePositions, Error> {
+    // C swi_moshmoon (swemmoon.c) and swi_moshplan (swemplan.c) range gates: the
+    // Moon is checked first, and Earth (needed by every body) at the planet range.
+    if body == Body::Moon {
+        check_moon_range(jd)?;
+    }
+    check_planet_range(jd)?;
     let eps_date = obliquity(jd, CalcFlags::empty(), models);
     let earth_helio = earth_helio(jd, eps_j2000, &eps_date, models);
 
@@ -268,6 +274,32 @@ pub fn compute_pipeline(
     })
 }
 
+/// C swi_moshmoon's range gate: `MOSHLUEPH` with a 0.2-day tolerance.
+fn check_moon_range(jd: f64) -> Result<(), Error> {
+    if (MOSHLUEPH_START - 0.2..=MOSHLUEPH_END + 0.2).contains(&jd) {
+        Ok(())
+    } else {
+        Err(Error::BeyondEphemerisLimits {
+            jd_tt: jd,
+            start: MOSHLUEPH_START,
+            end: MOSHLUEPH_END,
+        })
+    }
+}
+
+/// C swi_moshplan's range gate: `MOSHPLEPH` with a 0.3-day tolerance.
+fn check_planet_range(jd: f64) -> Result<(), Error> {
+    if (MOSHPLEPH_START - 0.3..=MOSHPLEPH_END + 0.3).contains(&jd) {
+        Ok(())
+    } else {
+        Err(Error::BeyondEphemerisLimits {
+            jd_tt: jd,
+            start: MOSHPLEPH_START,
+            end: MOSHPLEPH_END,
+        })
+    }
+}
+
 /// Computes `body`'s geocentric J2000 equatorial position and velocity at `jd`
 /// using the Moshier analytical series, erroring if `jd` is outside the series'
 /// valid ephemeris range.
@@ -279,13 +311,7 @@ pub fn compute(
 ) -> Result<[f64; 6], Error> {
     match body {
         Body::Moon => {
-            if !(MOSHLUEPH_START - 0.2..=MOSHLUEPH_END + 0.2).contains(&jd) {
-                return Err(Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: MOSHLUEPH_START,
-                    end: MOSHLUEPH_END,
-                });
-            }
+            check_moon_range(jd)?;
             let eps_date = obliquity(jd, CalcFlags::empty(), models);
             Ok(compute_moon(jd, &eps_date, models))
         }
@@ -308,13 +334,7 @@ pub fn compute(
                     });
                 }
             };
-            if !(MOSHPLEPH_START - 0.3..=MOSHPLEPH_END + 0.3).contains(&jd) {
-                return Err(Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: MOSHPLEPH_START,
-                    end: MOSHPLEPH_END,
-                });
-            }
+            check_planet_range(jd)?;
             let eps_date = obliquity(jd, CalcFlags::empty(), models);
             Ok(compute_planet(jd, table, eps_j2000, &eps_date, models))
         }

@@ -264,6 +264,16 @@ fn nominal_block(jd: f64) -> i32 {
     icty
 }
 
+/// File name C's `swi_gen_filename` (swephlib.c:3793) gives the planet
+/// (`moon == false`, `sepl`) or Moon (`semo`) file for date `jd`:
+/// `sepl_18.se1`, `seplm204.se1`.
+pub fn century_file_name(jd: f64, moon: bool) -> String {
+    let icty = nominal_block(jd);
+    let prefix = if moon { "semo" } else { "sepl" };
+    let sign = if icty < 0 { 'm' } else { '_' };
+    format!("{prefix}{sign}{:02}.se1", icty.abs())
+}
+
 /// The file C's `sweph()` opens when choosing by date `t` (before checking
 /// that it contains the evaluation date). For century-named files: the file
 /// `swi_gen_filename(t)` names, except within the first day of that file

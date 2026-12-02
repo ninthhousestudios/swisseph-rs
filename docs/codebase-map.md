@@ -20,6 +20,10 @@ src/
 │                          calc, calc_ut, calc_inner, calc_speed3, extract_for_body, fixstar2, fixstar2_with_config (swisseph-rs/79, mirrors calc_with_config — threads an explicit &EphemerisConfig into calc_fixstar/calc_fixstar_moshier/_sweph/_jpl so TOPOCTR gets a per-call topographic override instead of always reading self.config; fixstar2 delegates to it with &self.config), fixstar2_ut, fixstar2_mag, calc_fixstar, houses/houses_ex/houses_ex2 — UT-based house wrappers over private houses_impl(.., with_speed) (houses/houses_ex pass false = C NULL speed arrays: zeroed speeds, no ayanamsa-rate sampling; swisseph-rs/188): ARMC+eps+nutation setup, Sun-declination resolution for Sunshine, traditional-sidereal dispatch, RADIANS conversion, gauquelin_sector_geometric — swe_gauquelin_sector imeth 0/1 port: own ARMC/eps/nutation setup using the caller's flags directly (NOT houses_ex2's forced TIDAL_DEFAULT — swe_gauquelin_sector's C deltaT call genuinely carries the caller's ephemeris-source iflag), calc() or fixstar2() per starname, house_pos with hsys=Gauquelin (swisseph-rs/97: starname threaded through); gauquelin_sector — full swe_gauquelin_sector dispatcher (swisseph-rs/89, PNOC 8): imeth 0/1 → gauquelin_sector_geometric, imeth 2–5 → gauquelin_sector_risetrans (rise/set-based: finds bracketing rise+set via Ephemeris::rise_trans with DISC_CENTER/NO_REFRACTION per imeth, §7 bracket+re-search logic, linear interpolation into sectors 1–36; circumpolar bodies propagate Err)), EphemerisConfig, CalcResult; stars: StarCatalog field on Ephemeris;
 │                          JPL→Moshier fallback on BeyondEphemerisLimits (swisseph-rs/184): planets/Moon/
 │                          planet moons gated by calc::in_moshier_window (strict tjd window, C sweph.c:713/1712);
+│                          Swiss→Moshier fallback likewise gated for Sun..Pluto/Moon (sweph.c:729/1752) and the
+│                          osc node/apogee (planet window, sweph.c:5603); outside it the Swiss error
+│                          (BeyondEphemerisLimits{0,0}) propagates — swetest serr renders C's "SwissEph file
+│                          '<century_file_name>' not found" (swisseph-rs/199);
 │                          asteroids + fictitious first ask jpl_earth_falls_back (C main_planet(SEI_EARTH) →
 │                          app_pos_etc_sun light-time point near the file start), then redo ungated on a
 │                          BEYOND light-time point; osc node/apogee JPL arm likewise. Golden: de200.eph
@@ -125,7 +129,7 @@ src/
 ├── topocentric.rs      — get_observer: swi_get_observer port (NONUT-forced mean-frame path only, docs/c-ref-topocentric.md §3), geodetic→geocentric flattening + diurnal rotation + precession to J2000, returns observer position+velocity offset (AU/AU-day) from the geocenter
 ├── moshier/
 │   ├── mod.rs          — PlantTbl struct, PLANETS array re-export, element-count tests
-│   ├── backend.rs      — compute() public API, compute_pipeline() for calc.rs, embofs_mosh, planet/earth velocity helpers, Body dispatch
+│   ├── backend.rs      — compute() public API, compute_pipeline() for calc.rs, embofs_mosh, planet/earth velocity helpers, Body dispatch; both entry points apply C's swi_moshmoon (Moon, ±0.2 d) then swi_moshplan (Earth, ±0.3 d) range gates (swisseph-rs/199)
 │   ├── moon.rs         — moshmoon2() lunar series evaluator: MeanElements, mean_elements(), chewm(), moon1–4, mean_node(), mean_apogee(), correction interpolation
 │   ├── moon_tables.rs  — generated const arrays: LR/MB/LRT/BT/LRT2/BT2 + z[25] + MEAN_NODE_CORR[304] + MEAN_APSIS_CORR[304]
 │   ├── planets.rs      — moshplan2() series evaluator, sscc() harmonic recurrence, fundamental argument constants

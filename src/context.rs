@@ -1245,9 +1245,11 @@ impl Ephemeris {
         let body = crate::calc::normalize_asteroid_aliases(body);
         let center = crate::calc::normalize_asteroid_aliases(center);
         if body == center {
-            return Err(Error::CError(
-                "ipl and iplctr must not be identical".to_string(),
-            ));
+            // sweph.c:8383 (C's serr also ends in "\n").
+            return Err(Error::CError(format!(
+                "ipl and iplctr (= {}) must not be identical",
+                body.to_raw_id()
+            )));
         }
         let config = self.effective_config(flags, &self.config);
         let flags = crate::calc::plaus_iflag(flags, config.ephemeris_source);
@@ -1256,7 +1258,7 @@ impl Ephemeris {
         // Moshier doesn't support barycentric positions → propagate the error.
         if config.ephemeris_source == EphemerisSource::Moshier {
             return Err(Error::CError(
-                "barycentric Moshier positions are not supported".to_string(),
+                "barycentric Moshier positions are not supported.".to_string(),
             ));
         }
 
@@ -1333,7 +1335,7 @@ impl Ephemeris {
 
         match self.config.ephemeris_source {
             EphemerisSource::Moshier => Err(Error::CError(
-                "barycentric Moshier positions are not supported".to_string(),
+                "barycentric Moshier positions are not supported.".to_string(),
             )),
             #[cfg(feature = "swisseph-files")]
             EphemerisSource::Swiss => {
@@ -2212,6 +2214,29 @@ impl Ephemeris {
                 match self.calc_body_sweph(jd_tt, jd_calc, body, &eps_j2000, flags, models, config)
                 {
                     Ok((xr, x2000)) => Ok((xr, x2000, flags)),
+                    // Planets/Moon (main_planet, swecalc): a missing file falls back to
+                    // Moshier only inside the Moshier window (sweph.c:729, 1752); outside
+                    // it C returns the file error ("SwissEph file ... not found").
+                    Err(e @ Error::BeyondEphemerisLimits { .. })
+                        if matches!(
+                            body,
+                            Body::Sun
+                                | Body::Earth
+                                | Body::Moon
+                                | Body::Mercury
+                                | Body::Venus
+                                | Body::Mars
+                                | Body::Jupiter
+                                | Body::Saturn
+                                | Body::Uranus
+                                | Body::Neptune
+                                | Body::Pluto
+                        ) && (!crate::calc::in_moshier_window(body, jd_tt)
+                            // The barycentric Sun has no fallback at all (sweph.c:815).
+                            || (body == Body::Sun && flags.contains(CalcFlags::BARYCTR))) =>
+                    {
+                        Err(e)
+                    }
                     Err(Error::BeyondEphemerisLimits { .. }) => {
                         let fallback_flags = (flags & !CalcFlags::SWIEPH) | CalcFlags::MOSEPH;
                         let (xr, x2000) = self.calc_body_moshier(
@@ -2704,6 +2729,12 @@ impl Ephemeris {
                     models,
                 ) {
                     Ok(s) => Ok((s, istart, si, EphemerisSource::Swiss)),
+                    // sweph.c:5603-5611: Moshier only inside the PLANET window (sic).
+                    Err(e @ Error::BeyondEphemerisLimits { .. })
+                        if !crate::calc::in_moshier_window(Body::Sun, tjd) =>
+                    {
+                        Err(e)
+                    }
                     Err(Error::BeyondEphemerisLimits { .. }) => {
                         let sim = crate::constants::NODE_CALC_INTV_MOSH;
                         let s = self.fetch_osc_samples(
