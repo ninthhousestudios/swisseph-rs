@@ -3,10 +3,10 @@
  * calculation: position of ipl as seen from iplctr).
  *
  * Matrix (swisseph-rs/98):
- *   - 6 (ipl, iplctr) pairs x 3 epochs x 10 non-sidereal flag combos
+ *   - 10 (ipl, iplctr) pairs x 3 epochs x 10 non-sidereal flag combos
  *     (1 MOSEPH reject-path + 9 SWIEPH success across every output flag:
  *      ecliptic/equatorial x polar/xyz, J2000 precession-skip, TRUEPOS,
- *      NOABERR, NOGDEFL). = 180 cases.
+ *      NOABERR, NOGDEFL). = 300 cases (pairs 7-10 added by swisseph-rs/201).
  *   - A sidereal block (SWIEPH|SIDEREAL): traditional Lahiri, ECL_T0 (J2000),
  *     SSY_PLANE, and USER|ECL_T0, over 2 pairs x 2 epochs. = 16 cases.
  *
@@ -45,8 +45,14 @@ static struct body_pair pairs[] = {
     { SE_MOON,    SE_VENUS },
     { SE_SATURN,  SE_JUPITER },
     { SE_EARTH,   SE_MOON },
+    /* swisseph-rs/201: a lunar node/apsis under BARYCTR is a zero vector in
+     * C, so pctr places it at the barycenter (as ipl or as iplctr). */
+    { SE_MEAN_NODE, SE_SUN },
+    { SE_TRUE_NODE, SE_JUPITER },
+    { SE_MARS,      SE_OSCU_APOG },
+    { SE_INTP_APOG, SE_MOON },
 };
-#define NPAIRS 6
+#define NPAIRS 10
 
 static double epochs[] = {
     2451545.0,   /* J2000.0 */

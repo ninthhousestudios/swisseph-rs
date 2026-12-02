@@ -49,18 +49,13 @@ fn eph_sweph(sidereal: Option<(i32, f64, f64)>) -> Ephemeris {
     Ephemeris::new(config).expect("Ephemeris::new sweph")
 }
 
-// Positions and speeds both to 3e-8 (worst observed: pos 1.44e-8, speed
-// 1.21e-8). See swisseph-rs/99. The residual is NOT deflection: it is present
-// under NOGDEFL and NOABERR alike and vanishes entirely under TRUEPOS, so it
-// originates in the §3d retarded-time (t = tjd − dt) re-evaluation of the ipl
-// body — a stateless-vs-stateful precision difference between C's evaluation at
-// the retarded epoch and a fresh recompute. It shows up as a latitude offset
-// (longitude stays ~4e-10), largest for the most widely-separated pair
-// (Saturn↔Jupiter, ~10 AU): ≈0.05 mas — astronomically negligible.
-// (The §5 deflection geometry itself matches C's swi_deflect_light exactly:
-//  e = earth−sun, q = xx + earth−sun — verified during the 90 review.)
-const POS_EPS: f64 = 3e-8;
-const SPEED_EPS: f64 = 3e-8;
+// Positions and speeds to 1e-12 (worst observed: pos 5.7e-14, speed 1.6e-14).
+// The former 3e-8 tolerance (swisseph-rs/99) hid two C-fidelity bugs, not a
+// stateless limit (swisseph-rs/201): §9's obliquity is at the retarded t (every
+// internal swe_calc re-runs swi_check_ecliptic) while nutation stays at the
+// primed tjd+Δt; and swi_deflect_light retards the Sun by dt on Swiss/JPL.
+const POS_EPS: f64 = 1e-12;
+const SPEED_EPS: f64 = 1e-12;
 
 #[test]
 fn pctr() {

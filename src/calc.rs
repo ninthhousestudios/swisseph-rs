@@ -11,7 +11,7 @@
 use crate::bias::frame_bias;
 use crate::config::EphemerisConfig;
 use crate::constants::*;
-use crate::corrections::{aberr_light, deflect_light};
+use crate::corrections::{aberr_light, deflect_light, deflect_light_sun_retarded};
 use crate::error::Error;
 use crate::flags::CalcFlags;
 use crate::math::{
@@ -420,12 +420,28 @@ pub(crate) fn app_pos_rest(
     nut: &NutationType,
     nutv: Option<&NutationType>,
 ) -> [f64; 24] {
+    app_pos_rest_split_eps(xx, flags, eps, eps, nut, nutv)
+}
+
+/// [`app_pos_rest`] with the nutation-matrix obliquity (`eps_nut`) decoupled
+/// from the equator→ecliptic obliquity (`eps`). C builds `swed.nut.matrix`
+/// from `swed.oec` when nutation is computed, and rotates to the ecliptic with
+/// whatever `swed.oec` holds later; swe_calc_pctr lets the two drift apart
+/// (swisseph-rs/201). Every other pipeline passes the same `Epsilon` twice.
+pub(crate) fn app_pos_rest_split_eps(
+    xx: &mut [f64; 6],
+    flags: CalcFlags,
+    eps_nut: &Epsilon,
+    eps: &Epsilon,
+    nut: &NutationType,
+    nutv: Option<&NutationType>,
+) -> [f64; 24] {
     let mut xreturn = [0.0; 24];
     let has_speed = flags.contains(CalcFlags::SPEED);
 
     // Step 1: Nutation (equatorial cartesian)
     if !flags.contains(CalcFlags::NONUT) {
-        nutate(xx, eps, nut, nutv, has_speed, false);
+        nutate(xx, eps_nut, nut, nutv, has_speed, false);
     }
     xreturn[18..24].copy_from_slice(xx);
 
@@ -2524,11 +2540,13 @@ pub(crate) fn pctr_pipeline(
     xxctr2: &[f64; 6],
     xxsp: &[f64; 3],
     t: f64,
+    dt_defl: f64,
     tjd: f64,
     nut_epoch: f64,
     earth_bary: &[f64; 6],
     sun_bary: &[f64; 6],
     flags: CalcFlags,
+    eps_nut: &Epsilon,
     eps: &Epsilon,
     nut: &NutationType,
     models: &AstroModels,
@@ -2552,20 +2570,19 @@ pub(crate) fn pctr_pipeline(
     }
 
     // §5: Gravitational deflection (Earth-observer geometry regardless of center)
-    // C reads pedp->x (earth_bary) and computes q = xx + earth_bary. Our
-    // deflect_light is designed around earth_helio (standard pipeline convention),
-    // so we compute earth_helio = earth_bary - sun_bary, and planet_for_defl =
-    // xx + earth_helio (self-consistent: in the standard pipeline planet_helio =
-    // geocentric + earth_helio). This avoids NaN when ipl=Sun (planet_helio would
-    // be [0;6]) while staying consistent with deflect_light's speed perturbation.
+    // C reads pedp->x (earth_bary) and psdp->x (sun_bary) — left at t by the
+    // last internal swe_calc — and, being Swiss/JPL, retards the Sun by the
+    // light-time: q = xx + earth_bary - (sun_bary - dt * sun_speed)
+    // (swi_deflect_light). Ignoring that retard left a ~2e-8 deg/day speed
+    // residual (swisseph-rs/201). earth_helio = earth_bary - sun_bary keeps
+    // q finite when ipl = Sun.
     if !flags.contains(CalcFlags::TRUEPOS) && !flags.contains(CalcFlags::NOGDEFL) {
         let mut earth_helio = [0.0; 6];
-        let mut planet_for_defl = [0.0; 6];
         for i in 0..6 {
             earth_helio[i] = earth_bary[i] - sun_bary[i];
-            planet_for_defl[i] = xx[i] + earth_helio[i];
         }
-        deflect_light(&mut xx, &earth_helio, &planet_for_defl, has_speed);
+        let sun_speed = [sun_bary[3], sun_bary[4], sun_bary[5]];
+        deflect_light_sun_retarded(&mut xx, &earth_helio, &sun_speed, dt_defl, has_speed);
     }
 
     // §6: Annual aberration (center body velocity as observer)
@@ -2622,7 +2639,10 @@ pub(crate) fn pctr_pipeline(
         None
     };
 
-    (app_pos_rest(&mut xx, flags, eps, nut, nutv.as_ref()), x2000)
+    (
+        app_pos_rest_split_eps(&mut xx, flags, eps_nut, eps, nut, nutv.as_ref()),
+        x2000,
+    )
 }
 
 // ---------------------------------------------------------------------------

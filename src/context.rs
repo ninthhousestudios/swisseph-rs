@@ -1267,44 +1267,50 @@ impl Ephemeris {
         let models = &self.models_for_source(config.ephemeris_source, &config.astro_models);
         let has_speed = flags.contains(CalcFlags::SPEED);
 
-        // §1: Prime obliquity/nutation at tjd + Δt(tjd) — a third, distinct epoch.
-        // For J2000 output the §9 ecliptic rotation uses the J2000 mean obliquity
-        // (oec2000), not obliquity-of-date, mirroring calc::precess_and_ephem's
-        // J2000 branch. (nut_val is unused when J2000 forces NONUT, but priming it
-        // is harmless and keeps the non-J2000 path unchanged.)
-        let dt_prime = crate::deltat::calc_deltat(jd_tt, &config);
-        let eps = if flags.contains(CalcFlags::J2000) {
-            crate::obliquity::obliquity(crate::constants::J2000, flags, models)
-        } else {
-            crate::obliquity::obliquity(jd_tt + dt_prime, flags, models)
-        };
-        let nut_val = crate::nutation::nutation(jd_tt + dt_prime, flags, models);
-
         // §2: Barycentric J2000-equatorial states of both bodies at tjd
         let (xx0, _, _) = self.pctr_bary_state(jd_tt, body)?;
         let (xxctr, _, _) = self.pctr_bary_state(jd_tt, center)?;
 
         // §3: Light-time iteration + re-eval at retarded time
-        let (t, xxsp, xx, xxctr2, eb_defl, sb_defl) = if flags.contains(CalcFlags::TRUEPOS) {
+        let (t, dt_defl, xxsp, xx, xxctr2, eb_defl, sb_defl) = if flags.contains(CalcFlags::TRUEPOS)
+        {
             // No light-time; deflection/aberration also gated on !TRUEPOS, so
             // earth_bary/sun_bary values are unused — zero placeholders.
-            (jd_tt, [0.0; 3], xx0, xxctr, [0.0; 6], [0.0; 6])
+            (jd_tt, 0.0, [0.0; 3], xx0, xxctr, [0.0; 6], [0.0; 6])
         } else {
-            let (t, _dt, xxsp) = crate::calc::pctr_light_time(jd_tt, &xx0, &xxctr, has_speed);
+            let (t, dt, xxsp) = crate::calc::pctr_light_time(jd_tt, &xx0, &xxctr, has_speed);
 
             // §3d: Re-evaluate both bodies at retarded time
             let (xx_t, eb_t, sb_t) = self.pctr_bary_state(t, body)?;
             let (xxctr2_t, _, _) = self.pctr_bary_state(t, center)?;
 
-            (t, xxsp, xx_t, xxctr2_t, eb_t, sb_t)
+            (t, dt, xxsp, xx_t, xxctr2_t, eb_t, sb_t)
         };
+
+        // §1: Obliquity/nutation epochs. C primes swed.oec/swed.nut with
+        // swe_calc(tjd + Δt, SE_ECL_NUT). Every internal swe_calc then re-runs
+        // swi_check_ecliptic at its own tjd (sweph.c:672), so §9's obliquity
+        // is that of the LAST internal call: the retarded time t (tjd under
+        // TRUEPOS). swi_check_nutation is skipped there (iflag2 has J2000, which
+        // plaus_iflag turns into NONUT), so nutation stays at tjd + Δt.
+        // Obliquity at tjd + Δt left a ~1e-4" latitude residual (swisseph-rs/201).
+        // For J2000 output the §9 ecliptic rotation uses the J2000 mean obliquity
+        // (oec2000); J2000 forces NONUT so nut_val is then unused.
+        let nut_epoch = jd_tt + crate::deltat::calc_deltat(jd_tt, &config);
+        let eps = if flags.contains(CalcFlags::J2000) {
+            crate::obliquity::obliquity(crate::constants::J2000, flags, models)
+        } else {
+            crate::obliquity::obliquity(t, flags, models)
+        };
+        let nut_val = crate::nutation::nutation(nut_epoch, flags, models);
+        // ...but swed.nut's matrices were built at priming, from oec(tjd + Δt).
+        let eps_nut = crate::obliquity::obliquity(nut_epoch, flags, models);
 
         // §4–§9: Planetocentric subtraction, deflection, aberration, bias, precess, output
         // Note: §4 subtracts xxctr (center at tjd, NOT xxctr2 at t) — see c-ref-pctr §4.
-        let nut_epoch = jd_tt + dt_prime;
         let (mut xreturn, x2000) = crate::calc::pctr_pipeline(
-            &xx, &xxctr, &xxctr2, &xxsp, t, jd_tt, nut_epoch, &eb_defl, &sb_defl, flags, &eps,
-            &nut_val, models,
+            &xx, &xxctr, &xxctr2, &xxsp, t, dt_defl, jd_tt, nut_epoch, &eb_defl, &sb_defl, flags,
+            &eps_nut, &eps, &nut_val, models,
         );
 
         // §9 sidereal tail
@@ -1376,6 +1382,20 @@ impl Ephemeris {
         _eps_j2000: &crate::types::Epsilon,
     ) -> Result<BarycentricState, Error> {
         match body {
+            // C swecalc returns a zero vector (and OK) for any lunar node/apsis
+            // under SEFLG_BARYCTR ("barycentric lunar node not allowed",
+            // sweph.c:896-1040), so swe_calc_pctr sees the node at the
+            // barycenter. Earth/Sun at `t` stand in for the globals C's
+            // deflection reads, left by the other body's swe_calc(t).
+            Body::MeanNode
+            | Body::TrueNode
+            | Body::MeanApogee
+            | Body::OscuApogee
+            | Body::IntpApogee
+            | Body::IntpPerigee => {
+                let pos = provider.positions(Body::Sun, t, true)?;
+                Ok(([0.0; 6], pos.earth_bary, pos.sun_bary))
+            }
             Body::Moon => {
                 let moon_geo = provider.moon_geo(t, true)?;
                 let pos = provider.positions(Body::Sun, t, true)?;

@@ -873,11 +873,9 @@ tests/
 │                          6 (ipl,iplctr) pairs {(Sun,Mars),(Earth,Mars),(Jupiter,Mars),(Moon,Venus),
 │                          (Saturn,Jupiter),(Earth,Moon)} × 3 epochs {J2000,2460600,2415020.5} × 5
 │                          flag combos {MOSEPH×4, SWIEPH×1}. 72 MOSEPH cases assert Err (BARYCTR
-│                          unsupported); 18 SWIEPH cases assert positions eps 5e-8 / speeds eps 1e-7
-│                          + exact retflag. Position tolerance wider than standard 1e-9 due to pctr's
-│                          deflection geometry using earth_helio vs C's earth_bary (worst case 1.44e-8
-│                          for Saturn-Jupiter, same architectural cause as the documented stateless
-│                          deflection tolerance)
+│                          unsupported); SWIEPH cases assert positions and speeds
+│                          + exact retflag. Positions/speeds eps 1e-12 (worst 5.7e-14) since
+│                          swisseph-rs/201 (obliquity at retarded t, Sun-retarded deflection)
 │   ├── crossings.rs      — golden tests for swe_solcross / mooncross / mooncross_node / helio_cross
 │                          (swisseph-rs/88, PNOC 7). 66 Moshier cases total. solcross: 18 cases —
 │                          x2cross {0,180,359.5} × jd_start {2451500,2440000,2460600} × {ET,UT}.

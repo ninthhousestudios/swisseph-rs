@@ -56,6 +56,15 @@ like `tjd` is expected to already be TT/ET (per `swe_calc_pctr`'s documented con
 extra `+Δt` shift is what the C source actually does — replicate it literally for fidelity, don't
 "fix" it as if it were a UT/TT mismatch bug.
 
+**But `swed.oec` does not survive it.** Every later internal `swe_calc` (§2, §3d) re-runs
+`swi_check_ecliptic(tjd)` at its own epoch (sweph.c:672), so by §8/§9 `swed.oec` holds the
+obliquity of the **last** internal call: the retarded `t` (or `tjd` under TRUEPOS, where §3d is
+skipped). `swi_check_nutation` in those calls is a no-op — `iflag2` carries `SEFLG_J2000`, which
+`plaus_iflag` turns into `SEFLG_NONUT` — so `swed.nut`/`swed.nutv` (and their matrices, built
+from `swed.oec` *at priming time*, `nut_matrix(&swed.nut, &swed.oec)`) stay at `tjd+Δt(tjd)`.
+Net: nutation and the nutation matrix's obliquity at `tjd+Δt`; the §9 equator→ecliptic
+obliquity at `t`. Using `tjd+Δt` for both left a ~1e-4" latitude residual (swisseph-rs/201).
+
 If `SEFLG_J2000` is requested, `plaus_iflag` already forced `SEFLG_NONUT`, and the ecliptic
 reference (`oe = &swed.oec2000`, §6) is the epoch-independent J2000 mean obliquity constant — so
 the odd epoch offset above only actually matters when nutation-of-date is requested.
@@ -181,8 +190,14 @@ does, not an approximation to relax in the port — golden-data fidelity require
 See Porting Notes for the stateless equivalent.
 
 The deflection algorithm itself (u/e/q unit vectors, `meff()` solar-limb softening, `HELGRAVCONST`,
-speed correction via `DEFL_SPEED_INTV`) is unchanged from the standard pipeline and is already
-ported in `corrections::deflect_light` (sweph.c:3743–3891) — no need to re-derive it here.
+speed correction via `DEFL_SPEED_INTV`) is unchanged from the standard pipeline. pctr is always
+Swiss/JPL, so `swi_deflect_light` retards the Sun by `dtsave_for_defl`:
+`q = xx + earth − (sun − dt·sun_speed)` — use `corrections::deflect_light_sun_retarded`, not
+`deflect_light` (the plain variant left a ~2e-8 deg/day speed residual, swisseph-rs/201).
+
+A lunar node/apsis (`SE_MEAN_NODE`…`SE_INTP_PERG`) as ipl or iplctr: its BARYCTR `swe_calc`
+returns OK with a **zero vector** (sweph.c:896–1040, "barycentric lunar node not allowed"), so
+pctr treats it as sitting at the barycenter (e.g. node from Sun = −Sun's barycentric position).
 
 ## 6. Annual Aberration (sweph.c:8153–8168)
 
@@ -227,7 +242,7 @@ later for sidereal projection (§9).
 if (!(iflag & SEFLG_J2000)) {
   swi_precess(xx, tjd, iflag, J2000_TO_J);
   if (iflag & SEFLG_SPEED) swi_precess_speed(xx, tjd, iflag, J2000_TO_J);
-  oe = &swed.oec;       /* obliquity of date, epoch tjd+Δt(tjd) from §1 */
+  oe = &swed.oec;       /* obliquity of date, epoch t (last internal swe_calc, see §1) */
 } else {
   oe = &swed.oec2000;   /* J2000 mean obliquity, epoch-independent */
 }
@@ -254,7 +269,7 @@ xreturn[6..11] = xx;                                     /* ecliptic cartesian, 
 This block is **structurally identical** to the tail of the ordinary `swe_calc` pipeline
 (`swi_nutate` → obliquity rotation → nutation rotation → save ecliptic cartesian) — it is exactly
 what `calc::app_pos_rest` (calc.rs:251–327) already implements. `swi_nutate` here reads
-`swed.nut` populated by §1's priming call (epoch `tjd+Δt(tjd)`), i.e. it does **not** recompute
+`swed.nut` populated by §1's priming call (epoch `tjd+Δt(tjd)`; `oe` is at `t`, see §1), i.e. it does **not** recompute
 nutation from `xx`'s own epoch — genuinely global-state-derived, no local recomputation exists in
 this function to fall back on.
 
@@ -335,12 +350,11 @@ failure at sweph.c:8064–8068, so this final check only matters for the retc se
    body* the deflection geometry is built from. Get this wrong and pctr's deflection will silently
    use the wrong observer for any `iplctr != Earth`.
 
-2. **`swed.oec` / `swed.oec2000` / `swed.nut`** (§1, §8, §9): populated once by the priming
-   `swe_calc(tjd+Δt(tjd), SE_ECL_NUT, ...)` call and read later without recomputation. Stateless
-   equivalent: compute obliquity(`tjd+Δt(tjd)`) and nutation(`tjd+Δt(tjd)`) once at the top of
-   `calc_pctr`, thread the resulting `Epsilon`/`Nutation` values through to the precession/nutation
-   tail (§8–§9) exactly as `calc::app_pos_rest` already expects them as parameters — do **not**
-   recompute obliquity/nutation at `tjd` or at `t`.
+2. **`swed.oec` / `swed.oec2000` / `swed.nut`** (§1, §8, §9): `swed.nut` (+ its matrix) is
+   populated by the priming `swe_calc(tjd+Δt(tjd), SE_ECL_NUT, ...)` call; `swed.oec` is
+   overwritten by every later internal swe_calc and ends at `t` (§1). Stateless equivalent:
+   nutation and the nutation-matrix obliquity at `tjd+Δt(tjd)`, the §9 ecliptic obliquity at `t`
+   — `calc::app_pos_rest_split_eps(eps_nut, eps, ...)`. (swisseph-rs/201)
 
 3. **`swi_get_denum(ipl, epheflag) >= 403`** (§7): for Moshier this is always true; for file-backed
    sources it's already captured by `AstroModels`/`models.bias` at `Ephemeris` construction time —
