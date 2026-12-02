@@ -168,10 +168,6 @@ pub const DEPS_IAU1980_TJD0: f64 = 0.006151;
 pub const SIDT_LTERM_T0: f64 = 2396758.5;
 /// End boundary of the long-term sidereal time model (Julian day number).
 pub const SIDT_LTERM_T1: f64 = 2469807.5;
-/// Sidereal time offset at [`SIDT_LTERM_T0`] (hours).
-pub const SIDT_LTERM_OFS0: f64 = 0.000378172 / 15.0;
-/// Sidereal time offset at [`SIDT_LTERM_T1`] (hours).
-pub const SIDT_LTERM_OFS1: f64 = 0.001385646 / 15.0;
 
 // ---------------------------------------------------------------------------
 // Body ID offsets

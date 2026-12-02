@@ -53,7 +53,7 @@ script refuses to run without it. Generators run from `tests/c-gen/` and read
 Don't point a test at `../swisseph/ephe`: its upstream `sefstars.txt` (~1600-line `alCMa`) is
 not the port's 4248-line `alfCMa` catalog.
 
-Current oracle: upstream C v2.10.04 (+ post-tag sweph.c fixes up to 6cf69dd).
+Current oracle: upstream C v2.10.04 (+ post-tag fixes up to 255717a).
 
 Golden data files are checked into git so CI doesn't need the C toolchain. Regenerate when:
 - Adding new test vectors or a new module

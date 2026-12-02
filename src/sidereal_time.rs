@@ -137,11 +137,14 @@ fn gmst_iau2006(jd0: f64, secs: f64, tu: f64, config: &EphemerisConfig) -> f64 {
     gmst_0h + msday * secs
 }
 
+// Mean sidereal time in hours: ERA-based GMST, IAU 2006 precession (IERS Conventions 2010),
+// without the equation of the equinoxes. `deltat` = Delta T in days at `tjd`.
+// C sidtime_iers_mean (swephlib.c, SE 2.10.04+).
 // Verbatim ERA / GMST polynomial coefficients from the C source.
 #[allow(clippy::excessive_precision)]
-fn gmst_era(tjd_ut: f64, config: &EphemerisConfig) -> f64 {
-    let jdrel = tjd_ut - J2000;
-    let tt = (tjd_ut + calc_deltat(tjd_ut, config) - J2000) / 36525.0;
+fn sidtime_iers_mean(tjd: f64, deltat: f64) -> f64 {
+    let jdrel = tjd - J2000;
+    let tt = (tjd + deltat - J2000) / 36525.0;
 
     let mut gmst = normalize_degrees((0.7790572732640 + 1.00273781191135448 * jdrel) * 360.0);
 
@@ -152,29 +155,42 @@ fn gmst_era(tjd_ut: f64, config: &EphemerisConfig) -> f64 {
 
     gmst = normalize_degrees(gmst + complementary_terms(tt));
 
-    gmst / 15.0 * 3600.0
+    gmst / 15.0
+}
+
+fn gmst_era(tjd_ut: f64, config: &EphemerisConfig) -> f64 {
+    sidtime_iers_mean(tjd_ut, calc_deltat(tjd_ut, config)) * 3600.0
 }
 
 // ---------------------------------------------------------------------------
 // Long-term model (swephlib.c:3285–3324)
 // ---------------------------------------------------------------------------
 
-// eps and nut in DEGREES (matching C convention)
-fn sidtime_long_term(tjd_ut: f64, eps: f64, nut: f64, config: &EphemerisConfig) -> f64 {
+// C's swe_deltat_ex(tjd, -1, NULL): the `-1` sentinel forces SE_TIDAL_DEFAULT, independent of
+// whatever ephemeris source is actually configured (swi_get_tid_acc's iflag=0/denum=9999 path
+// falls straight to the `default:` case). A user-defined Delta T still wins, as in C. Same
+// deltaT-tid_acc-inconsistency pattern as swe_houses_ex2 (see Ephemeris::houses_ex2's
+// `deltat_config`).
+fn default_tidacc_config(config: &EphemerisConfig) -> EphemerisConfig {
+    let mut c = config.clone();
+    c.tidal_acceleration = Some(TIDAL_DEFAULT);
+    c
+}
+
+// eps and nut in DEGREES (matching C convention); `deltat` = Delta T in days at `tjd_ut`.
+fn sidtime_long_term(
+    tjd_ut: f64,
+    deltat: f64,
+    eps: f64,
+    nut: f64,
+    config: &EphemerisConfig,
+) -> f64 {
     let flags = CalcFlags::empty();
     let models = &config.astro_models;
-    // C's sidtime_long_term (swephlib.c:3291, 3301) resolves both of its deltaT calls via
-    // swe_deltat_ex(tjd, -1, NULL) -- the `-1` sentinel forces SE_TIDAL_DEFAULT, independent of
-    // whatever ephemeris source is actually configured (swi_get_tid_acc's iflag=0/denum=9999
-    // path falls straight to the `default:` case). Force the same override here — same
-    // deltaT-tid_acc-inconsistency pattern already documented for swe_houses_ex2 (see
-    // Ephemeris::houses_ex2's `deltat_config`).
-    let deltat_config = {
-        let mut c = config.clone();
-        c.tidal_acceleration = Some(TIDAL_DEFAULT);
-        c
-    };
-    let tjd_et = tjd_ut + calc_deltat(tjd_ut, &deltat_config);
+    // The J2000 obliquity still goes through swe_deltat_ex(J2000, -1, NULL) in C
+    // (user-defined Delta T honoured), unlike `deltat`, which the caller supplies.
+    let deltat_config = default_tidacc_config(config);
+    let tjd_et = tjd_ut + deltat;
     let t = (tjd_et - J2000) / 365250.0;
     let t2 = t * t;
     let t3 = t * t2;
@@ -221,6 +237,29 @@ fn sidtime_long_term(tjd_ut: f64, eps: f64, nut: f64, config: &EphemerisConfig) 
     normalize_degrees(pol[0] + dhour) / 15.0
 }
 
+// Offset of sidtime_long_term() from the IERS expression at `tjd` = SIDT_LTERM_T0 (1 Jan 1850)
+// or SIDT_LTERM_T1 (1 Jan 2050), subtracted before 1850 / after 2050 so sidereal time is
+// continuous there. sidtime_long_term() takes the mean Sun at TT and moves 0.0027 s per second
+// of Delta T, so C computes the offset with the *model* Delta T at that date (calc_deltat with
+// iflag -1: default tid_acc, user-defined Delta T ignored) and the current precession model.
+// C caches the result keyed on (dt, precession models); stateless, we recompute.
+// C sidt_lterm_offset (swephlib.c, SE 2.10.04+; replaced constants 0.000378172/15 and
+// 0.001385646/15 hours).
+fn sidt_lterm_offset(tjd: f64, config: &EphemerisConfig) -> f64 {
+    let mut model_config = default_tidacc_config(config);
+    model_config.delta_t_userdef = None;
+    let dt = calc_deltat(tjd, &model_config);
+    // mean sidereal time: eps != 0 and nut = 0
+    let mut d = sidtime_long_term(tjd, dt, 1.0, 0.0, config) - sidtime_iers_mean(tjd, dt);
+    if d > 12.0 {
+        d -= 24.0;
+    }
+    if d < -12.0 {
+        d += 24.0;
+    }
+    d
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -235,11 +274,12 @@ pub fn sidereal_time0(tjd_ut: f64, eps: f64, nut: f64, config: &EphemerisConfig)
     if sidt_model == SiderealTimeModel::Longterm
         && (tjd_ut <= SIDT_LTERM_T0 || tjd_ut >= SIDT_LTERM_T1)
     {
-        let mut gmst = sidtime_long_term(tjd_ut, eps, nut, config);
+        let deltat = calc_deltat(tjd_ut, &default_tidacc_config(config));
+        let mut gmst = sidtime_long_term(tjd_ut, deltat, eps, nut, config);
         if tjd_ut <= SIDT_LTERM_T0 {
-            gmst -= SIDT_LTERM_OFS0;
+            gmst -= sidt_lterm_offset(SIDT_LTERM_T0, config);
         } else {
-            gmst -= SIDT_LTERM_OFS1;
+            gmst -= sidt_lterm_offset(SIDT_LTERM_T1, config);
         }
         if gmst >= 24.0 {
             gmst -= 24.0;

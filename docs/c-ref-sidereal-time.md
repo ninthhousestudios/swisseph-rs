@@ -46,9 +46,11 @@ double swe_sidtime(double tjd_ut);
 ```c
 #define SIDT_LTERM_T0    2396758.5   /* 1 Jan 1850 */
 #define SIDT_LTERM_T1    2469807.5   /* 1 Jan 2050 */
-#define SIDT_LTERM_OFS0  (0.000378172 / 15.0)   /* offset subtracted before T0, hours */
-#define SIDT_LTERM_OFS1  (0.001385646 / 15.0)   /* offset subtracted after  T1, hours */
 ```
+
+Until upstream 255717a (Nov 2026) the offsets were constants `SIDT_LTERM_OFS0 = 0.000378172/15`
+and `SIDT_LTERM_OFS1 = 0.001385646/15` hours, fitted to Delta T 6.9 s (1850) and 121 s (2050).
+They are now computed by `sidt_lterm_offset(i)` — see below.
 
 ---
 
@@ -80,9 +82,9 @@ if sidt_model == 0: sidt_model = SEMOD_SIDT_DEFAULT  // = 4
 
 if sidt_model == SEMOD_SIDT_LONGTERM (4):
     if tjd <= SIDT_LTERM_T0 OR tjd >= SIDT_LTERM_T1:
-        gmst = sidtime_long_term(tjd, eps, nut)
-        if tjd <= SIDT_LTERM_T0: gmst -= SIDT_LTERM_OFS0
-        elif tjd >= SIDT_LTERM_T1: gmst -= SIDT_LTERM_OFS1
+        gmst = sidtime_long_term(tjd, swe_deltat_ex(tjd, -1, NULL), eps, nut)
+        if tjd <= SIDT_LTERM_T0: gmst -= sidt_lterm_offset(0)
+        elif tjd >= SIDT_LTERM_T1: gmst -= sidt_lterm_offset(1)
         if gmst >= 24: gmst -= 24
         if gmst < 0: gmst += 24
         return gmst           // ← early return, skip EoE below
@@ -296,9 +298,27 @@ xs[0] = swe_degnorm(xs[0] + dhour)    // [0, 360)
 tsid  = xs[0] / 15.0                  // degrees → hours
 ```
 
+`sidtime_long_term(tjd_ut, deltat, eps, nut)` takes Delta T as a parameter
+(`tjd_et = tjd_ut + deltat`); the J2000 obliquity inside still uses
+`swe_deltat_ex(J2000, -1, NULL)` (user-defined Delta T honoured).
+
 Boundary offset correction (applied in the dispatcher after calling this function):
-- Before 1850: subtract `SIDT_LTERM_OFS0 = 0.000378172 / 15.0` hours
-- After  2050: subtract `SIDT_LTERM_OFS1 = 0.001385646 / 15.0` hours
+
+```
+sidt_lterm_offset(i):                    // i=0 → T0 (1850), i=1 → T1 (2050)
+    tjd = i==0 ? SIDT_LTERM_T0 : SIDT_LTERM_T1
+    calc_deltat(tjd, -1, &dt)            // MODEL Delta T: default tid_acc, user-defined ignored
+    d = sidtime_long_term(tjd, dt, 1, 0) - sidtime_iers_mean(tjd, dt)   // mean ST: eps=1, nut=0
+    if d > 12: d -= 24;  if d < -12: d += 24
+    return d                              // C caches on (dt, prec longterm, prec shortterm)
+
+sidtime_iers_mean(tjd, deltat):          // hours; the IERS_CONV_2010 GMST path, factored out
+    jdrel = tjd - J2000; tt = (tjd + deltat - J2000) / 36525
+    gmst = degnorm((0.7790572732640 + 1.00273781191135448 * jdrel) * 360)
+    gmst += poly(tt) / 3600
+    gmst = degnorm(gmst + sidtime_non_polynomial_part(tt))
+    return gmst / 15
+```
 
 ---
 
@@ -479,8 +499,6 @@ swe_sidtime0(tjd, eps, nut):
 | `dlt` | AUNIT/CLIGHT/86400 | computed | Light-time for 1 AU in days (~0.00578) |
 | `SIDT_LTERM_T0` | 2396758.5 | swephlib.c:3460 | 1 Jan 1850 — long-term model boundary |
 | `SIDT_LTERM_T1` | 2469807.5 | swephlib.c:3461 | 1 Jan 2050 — long-term model boundary |
-| `SIDT_LTERM_OFS0` | 0.000378172/15 | swephlib.c:3462 | Pre-1850 hour offset |
-| `SIDT_LTERM_OFS1` | 0.001385646/15 | swephlib.c:3463 | Post-2050 hour offset |
 | `SIDTNTERM` | 33 | swephlib.c:3340 | Non-polynomial term count |
 | `SIDTNARG` | 14 | swephlib.c:3376 | Fundamental arguments per term |
 
