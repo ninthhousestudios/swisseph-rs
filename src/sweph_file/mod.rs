@@ -141,12 +141,17 @@ pub fn body_file_id(body: Body) -> Option<i32> {
     }
 }
 
-fn asteroid_file_candidates(dir: &Path, mpc: i32) -> [std::path::PathBuf; 4] {
-    let base = if mpc > 99999 {
+/// File-name stem of numbered asteroid `mpc`'s `.se1` file: `se00433`, `s123456`.
+pub fn asteroid_file_stem(mpc: i32) -> String {
+    if mpc > 99999 {
         format!("s{mpc:06}")
     } else {
         format!("se{mpc:05}")
-    };
+    }
+}
+
+fn asteroid_file_candidates(dir: &Path, mpc: i32) -> [std::path::PathBuf; 4] {
+    let base = asteroid_file_stem(mpc);
     let subdir = format!("ast{}", mpc / 1000);
     [
         dir.join(&subdir).join(format!("{base}.se1")),

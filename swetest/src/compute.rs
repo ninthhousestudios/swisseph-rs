@@ -523,8 +523,9 @@ pub(crate) fn resolve_body(spec: &BodySpec, args: &SweTestArgs) -> Option<Body> 
 #[allow(clippy::type_complexity)]
 fn compute_supplementary(
     eph: &Ephemeris,
-    body: Body,
+    body: Option<Body>,
     star: Option<&str>,
+    failed: bool,
     tjd_tt: f64,
     tjd_ut: f64,
     iflag: CalcFlags,
@@ -550,29 +551,31 @@ fn compute_supplementary(
     let mut armc_val = None;
     let mut attr = None;
 
+    // The body's position under `fl`. After a failed primary calc, C's follow-up
+    // swe_calc calls fail too and leave their arrays zeroed.
+    let calc = |fl: CalcFlags| -> Option<[f64; 6]> {
+        if failed {
+            return Some([0.0; 6]);
+        }
+        match star {
+            Some(s) => eph.fixstar2(s, tjd_tt, fl).ok().map(|(_, r)| r.data),
+            None => body
+                .and_then(|b| eph.calc(tjd_tt, b, fl).ok())
+                .map(|r| r.data),
+        }
+    };
+
     if needs.equatorial {
         let iflag2 = iflag | CalcFlags::EQUATORIAL;
-        let result = if let Some(s) = star {
-            eph.fixstar2(s, tjd_tt, iflag2).ok().map(|(_, r)| r)
-        } else {
-            eph.calc(tjd_tt, body, iflag2).ok()
-        };
-        if let Some(r) = result {
-            xequ = Some(r.data);
-        }
+        xequ = calc(iflag2);
     }
 
     if needs.azalt {
         let whicheph = iflag & (CalcFlags::SWIEPH | CalcFlags::JPLEPH | CalcFlags::MOSEPH);
         let iflgt = whicheph | CalcFlags::EQUATORIAL | CalcFlags::TOPOCTR;
-        let topo_result = if let Some(s) = star {
-            eph.fixstar2(s, tjd_tt, iflgt).ok().map(|(_, r)| r)
-        } else {
-            eph.calc(tjd_tt, body, iflgt).ok()
-        };
-        if let Some(r) = topo_result {
+        if let Some(r) = calc(iflgt) {
             let geopos = [args.geo_longitude, args.geo_latitude, args.geo_elevation];
-            let xin = [r.data[0], r.data[1]];
+            let xin = [r[0], r[1]];
             let az_result = eph.azalt(
                 tjd_ut,
                 swisseph::azalt::AzAltDir::EquToHor,
@@ -603,26 +606,12 @@ fn compute_supplementary(
 
     if needs.ecl_cartesian {
         let iflag2 = iflag | CalcFlags::XYZ;
-        let result = if let Some(s) = star {
-            eph.fixstar2(s, tjd_tt, iflag2).ok().map(|(_, r)| r)
-        } else {
-            eph.calc(tjd_tt, body, iflag2).ok()
-        };
-        if let Some(r) = result {
-            xcart = Some(r.data);
-        }
+        xcart = calc(iflag2);
     }
 
     if needs.equ_cartesian {
         let iflag2 = iflag | CalcFlags::XYZ | CalcFlags::EQUATORIAL;
-        let result = if let Some(s) = star {
-            eph.fixstar2(s, tjd_tt, iflag2).ok().map(|(_, r)| r)
-        } else {
-            eph.calc(tjd_tt, body, iflag2).ok()
-        };
-        if let Some(r) = result {
-            xecart = Some(r.data);
-        }
+        xecart = calc(iflag2);
     }
 
     if needs.house_pos {
@@ -634,25 +623,23 @@ fn compute_supplementary(
             let hsys = swisseph::types::HouseSystem::try_from(args.house_system as u8)
                 .unwrap_or(swisseph::types::HouseSystem::Placidus);
             // Get the ecliptic position for house_pos
-            let xsv = if let Some(s) = star {
-                eph.fixstar2(s, tjd_tt, iflag).ok().map(|(_, r)| r.data)
-            } else {
-                eph.calc(tjd_tt, body, iflag).ok().map(|r| r.data)
-            };
-            if let Some(xsv) = xsv {
+            if let Some(xsv) = calc(iflag) {
                 if args.hpos_method >= 2 && hsys == swisseph::types::HouseSystem::Gauquelin {
                     let geopos = [args.geo_longitude, args.geo_latitude, args.geo_elevation];
-                    let starname = star.filter(|_| star.is_some());
-                    if let Ok(hp) = eph.gauquelin_sector(
-                        tjd_ut,
-                        body,
-                        starname,
-                        iflag,
-                        args.hpos_method,
-                        geopos,
-                        0.0,
-                        0.0,
-                    ) {
+                    // With a star name the body is ignored.
+                    let target = body.or(star.map(|_| Body::Sun)).filter(|_| !failed);
+                    if let Some(target) = target
+                        && let Ok(hp) = eph.gauquelin_sector(
+                            tjd_ut,
+                            target,
+                            star,
+                            iflag,
+                            args.hpos_method,
+                            geopos,
+                            0.0,
+                            0.0,
+                        )
+                    {
                         hposj = Some(hp);
                         hpos = Some((hp - 1.0) * 10.0);
                     }
@@ -682,8 +669,19 @@ fn compute_supplementary(
         ));
     }
 
-    if needs.phenomena
+    // swe_pheno fails like the calc and leaves attr zeroed. A fixed star gets only
+    // its magnitude (swetest.c:1714-1718).
+    if needs.phenomena && (failed || star.is_some()) {
+        let mut a = [0.0; 6];
+        if let Some(s) = star.filter(|_| !failed)
+            && let Ok((_, mag)) = eph.fixstar2_mag(s)
+        {
+            a[4] = mag;
+        }
+        attr = Some(a);
+    } else if needs.phenomena
         && star.is_none()
+        && let Some(body) = body
         && let Ok(pheno) = eph.pheno(tjd_tt, body, iflag)
     {
         attr = Some([
@@ -729,6 +727,7 @@ fn compute_body(
     info: &EpochInfo,
     is_first: bool,
     show_file_limit: &mut bool,
+    serr_save: &mut String,
 ) {
     let name = body_name(eph, spec, args);
 
@@ -777,32 +776,36 @@ fn compute_body(
         None
     };
 
-    // Primary computation
-    let (calc_name, mut data) = if is_fixstar {
-        if let Some(ref star) = args.star_name {
-            match eph.fixstar2(star, tjd_tt, iflag) {
-                Ok((canonical, result)) => (canonical, result.data),
-                Err(e) => {
-                    println!("{name:<15} error: {e}");
-                    return;
-                }
-            }
-        } else {
+    // Primary computation. A failed calc prints C's `error: <serr>` line (deduped
+    // against the previous one, for whitelisted bodies only) and then a zero row,
+    // like swetest.c:1798-1813.
+    let ipl = spec_ipl(spec, args);
+    let result = if is_fixstar {
+        let Some(ref star) = args.star_name else {
             println!("{name:<15} error: no star name (-xf)");
             return;
-        }
-    } else if let Some(body) = resolve_body(spec, args) {
-        match eph.calc(tjd_tt, body, iflag) {
-            Ok(result) => (name.clone(), result.data),
-            Err(e) => {
-                println!("{name:<15} error: {e}");
-                return;
-            }
-        }
+        };
+        eph.fixstar2(star, tjd_tt, iflag)
+            .map(|(canonical, result)| (canonical, result.data))
+            .map_err(Some)
     } else {
-        println!("{name:<15} error: invalid body specification");
-        return;
+        match resolve_body(spec, args) {
+            Some(body) => eph
+                .calc(tjd_tt, body, iflag)
+                .map(|result| (name.clone(), result.data))
+                .map_err(Some),
+            None => Err(None),
+        }
     };
+    let failed = result.is_err();
+    let (calc_name, mut data) = result.unwrap_or_else(|e| {
+        let serr = crate::serr::calc_serr(spec, ipl, e.as_ref(), args, tjd_tt);
+        if serr != *serr_save && crate::serr::prints_calc_error(spec, ipl) {
+            println!("error: {serr}");
+        }
+        *serr_save = serr;
+        (name.clone(), [0.0; 6])
+    });
 
     let body = resolve_body(spec, args);
 
@@ -830,12 +833,11 @@ fn compute_body(
     }
 
     // Supplementary computations
+    // C's follow-up swe_calc calls fail the same way and leave their arrays zeroed.
     let (mut xequ, mut xaz, mut xcart, mut xecart, mut hpos, mut hposj, armc, attr) =
-        if let Some(b) = body {
-            compute_supplementary(eph, b, star_name, tjd_tt, tjd_ut, iflag, needs, args)
-        } else {
-            (None, None, None, None, None, None, None, None)
-        };
+        compute_supplementary(
+            eph, body, star_name, failed, tjd_tt, tjd_ut, iflag, needs, args,
+        );
 
     // Differential/midpoint mode
     let calc_name = if args.diff_mode != DiffMode::None {
@@ -932,8 +934,6 @@ fn compute_body(
     } else {
         calc_name
     };
-
-    let ipl = spec_ipl(spec, args);
 
     let ctx = FormatContext {
         name: calc_name,
@@ -1083,6 +1083,8 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     };
 
     let mut show_file_limit = args.show_file_limit;
+    // C's serr_save (swetest.c:1813): the last failed calc's serr, for the whole run.
+    let mut serr_save = String::new();
 
     // C's loop variables: `t` accumulates `tstep` (swetest.c:1516) and `jut` holds
     // the previous step's revjul hour, which the year/month steps reuse.
@@ -1191,6 +1193,7 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
                 &info,
                 is_first,
                 &mut show_file_limit,
+                &mut serr_save,
             );
             is_first = false;
             if args.orbital_elements {

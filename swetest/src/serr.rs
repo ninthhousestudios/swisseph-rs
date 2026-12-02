@@ -182,6 +182,160 @@ fn skipped_by_c(
     }
 }
 
+// ---------------------------------------------------------------------------
+// The `serr` of a failed swe_calc (swetest.c:1798-1813, swisseph-rs/198)
+// ---------------------------------------------------------------------------
+
+/// C's `ipl` whitelist for printing a failed calc's `error: <serr>` line
+/// (swetest.c:1799-1808). Others (mean/osculating apogee, Earth, 23..39) fail silently
+/// but still update `serr_save`.
+pub(crate) fn prints_calc_error(spec: &BodySpec, ipl: i32) -> bool {
+    // Sun..Pluto, nodes (and FIXSTAR = -10); Chiron..Vesta, interpolated apsides;
+    // Cupido..SE_FICT_MAX; planetary moons and asteroids; the -py time equation.
+    use swisseph::constants::{FICT_MAX, FICT_OFFSET, PLMOON_OFFSET};
+    matches!(spec, BodySpec::FixedStar | BodySpec::TimeEquation)
+        || ipl <= 11
+        || (15..=22).contains(&ipl)
+        || (FICT_OFFSET..=FICT_MAX).contains(&ipl)
+        || ipl >= PLMOON_OFFSET
+}
+
+/// C's `jd_and_date` (sweph.c:2237): "JD 2451545.0 = 01.01.2000[j][ h:mm:ss TT]".
+fn jd_and_date(tjd: f64) -> String {
+    let mut s = if (tjd * 10.0 - (tjd * 10.0 + 0.5).floor()).abs() < 1e-6 {
+        format!("JD {tjd:.1} = ")
+    } else {
+        format!("JD {tjd:.6} = ")
+    };
+    let cal = crate::compute::calendar_for_jd(tjd);
+    let (y, m, d, hour) = swisseph::date::revjul(tjd, cal);
+    s.push_str(&format!("{d:02}.{m:02}.{y:04}"));
+    if cal == swisseph::types::CalendarType::Julian {
+        s.push('j');
+    }
+    if hour != 0.0 {
+        let p = swisseph::math::split_degrees(hour, swisseph::flags::SplitDegFlags::ROUND_SEC);
+        s.push_str(&format!(
+            " {}:{:02}:{:02} TT",
+            p.degrees, p.minutes, p.seconds
+        ));
+    }
+    s
+}
+
+/// The ephemeris path as C's `swe_set_ephe_path` stores it: with a trailing `/`.
+fn ephe_path_display(args: &SweTestArgs) -> String {
+    let mut p = args.ephe_dir.clone().unwrap_or_else(|| ".".to_owned());
+    if !p.ends_with('/') {
+        p.push('/');
+    }
+    p
+}
+
+/// The `serr` C's swe_calc leaves for `spec` when this port's calc fails with `err`
+/// (`None`: this port could not resolve the body number, which C rejects in
+/// swe_calc as an illegal planet number). Falls back to the Rust error text where
+/// the C wording is not modelled.
+pub(crate) fn calc_serr(
+    spec: &BodySpec,
+    ipl: i32,
+    err: Option<&swisseph::Error>,
+    args: &SweTestArgs,
+    tjd_tt: f64,
+) -> String {
+    use swisseph::Error;
+    use swisseph::constants::{
+        CHIRON_END, CHIRON_START, MOSHLUEPH_END, MOSHLUEPH_START, PHOLUS_END, PHOLUS_START,
+    };
+    let Some(err) = err else {
+        return format!("illegal planet number {ipl}.");
+    };
+    let body = resolve_body(spec, args);
+    match (err, body) {
+        (Error::EphemerisNotAvailable { .. }, Some(Body::Asteroid(_))) => {
+            asteroid_serr(ipl - swisseph::constants::AST_OFFSET, args, tjd_tt)
+        }
+        (Error::BeyondEphemerisLimits { jd_tt, .. }, Some(b @ (Body::Chiron | Body::Pholus))) => {
+            let (name, start, end) = if b == Body::Chiron {
+                ("Chiron", CHIRON_START, CHIRON_END)
+            } else {
+                ("Pholus", PHOLUS_START, PHOLUS_END)
+            };
+            format!(
+                "{name} not available at {}; restricted to {} - {}",
+                jd_and_date(*jd_tt),
+                jd_and_date(start),
+                jd_and_date(end)
+            )
+        }
+        (
+            Error::BeyondEphemerisLimits { jd_tt, start, end },
+            Some(Body::IntpApogee | Body::IntpPerigee),
+        ) => {
+            format!(
+                "interpolated apsides not available at {}; restricted to {} - {}",
+                jd_and_date(*jd_tt),
+                jd_and_date(*start),
+                jd_and_date(*end)
+            )
+        }
+        (Error::BeyondEphemerisLimits { jd_tt, start, end }, Some(b))
+            if *start == MOSHLUEPH_START && *end == MOSHLUEPH_END =>
+        {
+            let which = if matches!(
+                b,
+                Body::Moon | Body::TrueNode | Body::OscuApogee | Body::MeanNode | Body::MeanApogee
+            ) {
+                "Moshier's Moon range"
+            } else {
+                "Moshier planet range"
+            };
+            format!("jd {jd_tt:.6} outside {which} {start:.2} .. {end:.2} ")
+        }
+        (Error::FileFormat(msg), Some(Body::Fictitious(_)))
+            if msg.starts_with("elements for planet") =>
+        {
+            // swemplan.c:756/904: the line counter has run to the end of seorbel.txt.
+            let path =
+                std::path::Path::new(args.ephe_dir.as_deref().unwrap_or(".")).join("seorbel.txt");
+            let iline = std::fs::read_to_string(path).map_or(0, |s| s.lines().count());
+            format!(
+                "error in file seorbel.txt, line {iline:7}: elements for planet {:7} not found",
+                ipl - swisseph::constants::FICT_OFFSET
+            )
+        }
+        (Error::FileFormat(msg), _) if msg.starts_with("star not found: ") => {
+            // sweph.c:7907
+            format!("star {} not found", &msg["star not found: ".len()..])
+        }
+        _ => err.to_string(),
+    }
+}
+
+/// sweph.c:2637 (no file) or sweph.c:2480-2500 (file present, date outside its range).
+fn asteroid_serr(mpc: i32, args: &SweTestArgs, tjd: f64) -> String {
+    let dir = std::path::Path::new(args.ephe_dir.as_deref().unwrap_or("."));
+    let stem = swisseph::sweph_file::asteroid_file_stem(mpc);
+    match swisseph::sweph_file::open_asteroid_file(dir, mpc) {
+        // C names the file it generated (the long name), not the one it opened.
+        Ok(f) => {
+            let (t0, t1) = f.header().time_range;
+            let lim = if tjd < t0 {
+                format!("{} < lower limit {};", jd_and_date(tjd), jd_and_date(t0))
+            } else {
+                format!("{} > upper limit {};", jd_and_date(tjd), jd_and_date(t1))
+            };
+            format!("asteroid No. {mpc} ({stem}.se1): {lim}")
+        }
+        Err(_) => {
+            format!(
+                "SwissEph file '{stem}s.se1' not found in PATH '{}'",
+                ephe_path_display(args)
+            )
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,5 +423,90 @@ mod tests {
     fn bodies_c_skips_are_not_computed() {
         assert_eq!(first_warning(&["-p0", "-hel"], &[0.0, 1.0]), None);
         assert_eq!(first_warning(&["-pC"], &[0.0, 1.0]), None);
+    }
+
+    /// C's serr for the first `-p` body of `opts` at 1.1.2000 (or `jd`).
+    fn failed_serr(opts: &[&str], jd: f64) -> (String, bool) {
+        let edir = format!("-edir{}/../ephe", env!("CARGO_MANIFEST_DIR"));
+        let argv: Vec<String> = ["swetest", edir.as_str(), "-b1.1.2000"]
+            .iter()
+            .chain(opts)
+            .map(|s| (*s).to_owned())
+            .collect();
+        let args = parse_args(&argv).expect("valid swetest args");
+        let eph = Ephemeris::new(args.to_ephemeris_config()).expect("ephemeris opens");
+        let spec = args.body_specs().remove(0);
+        let ipl = crate::compute::spec_ipl(&spec, &args);
+        let err = resolve_body(&spec, &args).map(|b| {
+            eph.calc(jd, b, args.build_iflag())
+                .err()
+                .expect("calc fails")
+        });
+        (
+            calc_serr(&spec, ipl, err.as_ref(), &args, jd),
+            prints_calc_error(&spec, ipl),
+        )
+    }
+
+    #[test]
+    fn jd_and_date_matches_c() {
+        assert_eq!(jd_and_date(2451544.5), "JD 2451544.5 = 01.01.2000");
+        assert_eq!(jd_and_date(-105192.5), "JD -105192.5 = 01.01.-5000j");
+        assert_eq!(
+            jd_and_date(2451545.0),
+            "JD 2451545.0 = 01.01.2000 12:00:00 TT"
+        );
+    }
+
+    #[test]
+    fn missing_asteroid_file_names_the_short_file_and_path() {
+        let (serr, printed) = failed_serr(&["-ps", "-xs50"], 2451544.5);
+        let dir = format!("{}/../ephe/", env!("CARGO_MANIFEST_DIR"));
+        assert_eq!(
+            serr,
+            format!("SwissEph file 'se00050s.se1' not found in PATH '{dir}'")
+        );
+        assert!(printed);
+    }
+
+    #[test]
+    fn asteroid_before_its_file_names_the_long_file() {
+        let (serr, _) = failed_serr(&["-ps", "-xs433"], -105192.5);
+        assert_eq!(
+            serr,
+            "asteroid No. 433 (se00433.se1): JD -105192.5 = 01.01.-5000j < lower limit \
+             JD 2268922.5 = 22.12.1499j;"
+        );
+    }
+
+    #[test]
+    fn chiron_out_of_range() {
+        let (serr, _) = failed_serr(&["-pD"], -105192.5);
+        assert_eq!(
+            serr,
+            "Chiron not available at JD -105192.5 = 01.01.-5000j; restricted to \
+             JD 1967601.5 = 01.01.0675j - JD 3419437.5 = 01.01.4650"
+        );
+    }
+
+    #[test]
+    fn unresolved_and_unlisted_bodies_fail_silently() {
+        assert_eq!(
+            failed_serr(&["-pz", "-xz0"], 2451544.5),
+            ("illegal planet number 39.".to_owned(), false)
+        );
+        assert!(!prints_calc_error(&BodySpec::Planet(Body::MeanApogee), 12));
+        assert!(!prints_calc_error(&BodySpec::Planet(Body::Earth), 14));
+        assert!(prints_calc_error(&BodySpec::Planet(Body::Chiron), 15));
+    }
+
+    #[test]
+    fn missing_fictitious_elements_count_seorbel_lines() {
+        let (serr, printed) = failed_serr(&["-pz", "-xz100"], 2451544.5);
+        assert_eq!(
+            serr,
+            "error in file seorbel.txt, line      96: elements for planet      99 not found"
+        );
+        assert!(printed);
     }
 }

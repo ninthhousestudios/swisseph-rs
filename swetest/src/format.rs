@@ -230,8 +230,16 @@ pub(crate) fn round_flag(args: &SweTestArgs) -> DmsFlags {
 
 /// C `printf("%# W.Pf")` as swetest uses it: the space flag puts a blank where a
 /// non-negative value's sign would go, so `280.6023561` at width 11 is 12 chars.
+/// A NaN prints as glibc does: `-nan` / ` nan` by its sign bit.
 pub(crate) fn c_space_f(val: f64, width: usize, prec: usize) -> String {
-    let body = if val.is_sign_negative() {
+    let body = if val.is_nan() {
+        if val.is_sign_negative() {
+            "-nan"
+        } else {
+            " nan"
+        }
+        .to_owned()
+    } else if val.is_sign_negative() {
         format!("{val:.prec$}")
     } else {
         format!(" {val:.prec$}")
