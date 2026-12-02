@@ -114,36 +114,46 @@ fn ut_tt_from(t: f64, args: &SweTestArgs, config: &EphemerisConfig) -> (f64, f64
     }
 }
 
-pub(crate) fn resolve_start_jd(args: &SweTestArgs, config: &EphemerisConfig) -> EpochInfo {
+pub(crate) fn resolve_start_jd(args: &SweTestArgs, eph: &Ephemeris) -> EpochInfo {
+    let config = eph.config();
     let thour = parse_time_string(&args.time_input);
     let is_ut = matches!(
         args.time_mode,
         TimeMode::UT | TimeMode::UTC | TimeMode::LMT | TimeMode::LAT
     );
 
-    let (year, month, day, jd_input) = match &args.begin_date {
+    // C's `jut` (swetest.c:1447-1507): the input hour, except for JD and -utc dates.
+    let mut jut = thour;
+    let (year, month, day, tjd) = match &args.begin_date {
         None => {
             let jd = swisseph::date::julday(2000, 1, 1, 0.0, CalendarType::Gregorian);
-            (2000, 1, 1, jd)
+            (2000, 1, 1, jd + thour / 24.0)
         }
         Some(s) => {
             let trimmed = s.trim();
             if trimmed.starts_with('j') || trimmed.starts_with('J') {
                 let jd: f64 = trimmed[1..].parse().unwrap_or(2451545.0);
                 let cal = calendar_for_jd(jd);
-                let (y, m, d, _h) = swisseph::date::revjul(jd, cal);
+                // C swetest.c:1447-1465: a JD date ignores the -t/-ut time, and `jut`
+                // is the JD's own revjul hour.
+                let (y, m, d, h) = swisseph::date::revjul(jd, cal);
+                jut = h;
                 (y, m, d, jd)
             } else {
                 let (y, m, d) = parse_date_string(trimmed);
                 let cal = calendar_for_date(y, m, d);
-                let jd = swisseph::date::julday(y, m, d, 0.0, cal);
-                (y, m, d, jd)
+                let tjd = if args.time_mode == TimeMode::UTC {
+                    jut = 0.0;
+                    utc_date_to_ut1(y, m, d, &args.time_input, cal, eph)
+                } else {
+                    swisseph::date::julday(y, m, d, 0.0, cal) + thour / 24.0
+                };
+                (y, m, d, tjd)
             }
         }
     };
 
     let cal = calendar_for_date(year, month, day);
-    let tjd = jd_input + thour / 24.0;
 
     let (tjd_ut, tjd_tt, delta_t) = ut_tt_from(tjd, args, config);
 
@@ -155,10 +165,79 @@ pub(crate) fn resolve_start_jd(args: &SweTestArgs, config: &EphemerisConfig) -> 
         year,
         month,
         day,
-        hour: thour,
+        hour: jut,
         cal,
         is_ut,
     }
+}
+
+/// C swetest.c:1493-1503: a -utc date is `swe_utc_to_jd` of the `-t` time read as
+/// `sscanf("%d:%d:%lf")`, and the start epoch is the resulting UT1. C exits on an
+/// invalid date or time.
+fn utc_date_to_ut1(
+    year: i32,
+    month: i32,
+    day: i32,
+    time: &str,
+    cal: CalendarType,
+    eph: &Ephemeris,
+) -> f64 {
+    let (hour, minute, second) = scan_utc_time(time);
+    let utc = swisseph::types::UtcComponents {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+    };
+    match swisseph::date::utc_to_jd(&utc, cal, eph.leap_seconds(), eph) {
+        Ok(r) => r.ut1.0,
+        Err(e) => {
+            // C's serr texts (swedate.c:387, 395).
+            let serr = match e {
+                swisseph::Error::InvalidDate { .. } => {
+                    format!("invalid date: year = {year}, month = {month}, day = {day}")
+                }
+                _ => format!("invalid time: {hour}:{minute}:{second:.2}"),
+            };
+            println!(" error in swe_utc_to_jd(): {serr}");
+            std::process::exit(-1);
+        }
+    }
+}
+
+/// C `sscanf(s, "%d:%d:%lf", &ih, &im, &ds)` with fields defaulting to 0: parsing
+/// stops at the first field that fails to match.
+fn scan_utc_time(s: &str) -> (i32, i32, f64) {
+    let (h, rest) = scan_int(s);
+    let Some(h) = h else { return (0, 0, 0.0) };
+    let Some(rest) = rest.strip_prefix(':') else {
+        return (h, 0, 0.0);
+    };
+    let (m, rest) = scan_int(rest);
+    let Some(m) = m else { return (h, 0, 0.0) };
+    let Some(rest) = rest.strip_prefix(':') else {
+        return (h, m, 0.0);
+    };
+    let rest = rest.trim_start();
+    let end = rest
+        .char_indices()
+        .find(|&(i, c)| !(c.is_ascii_digit() || c == '.' || (i == 0 && (c == '-' || c == '+'))))
+        .map_or(rest.len(), |(i, _)| i);
+    (h, m, rest[..end].parse::<f64>().unwrap_or(0.0))
+}
+
+/// C `%d`: optional leading whitespace and sign, then digits.
+fn scan_int(s: &str) -> (Option<i32>, &str) {
+    let t = s.trim_start();
+    let sign_len = usize::from(t.starts_with(['-', '+']));
+    let digits = t[sign_len..].bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return (None, s);
+    }
+    let end = sign_len + digits;
+    (t[..end].parse().ok(), &t[end..])
 }
 
 /// Epoch of step `istep` (1-based), mirroring C swetest.c:1516-1535. `t` is C's loop
@@ -993,7 +1072,7 @@ const ASCMC_NAMES: [&str; 8] = [
 pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     let iflag = args.build_iflag();
     let config = eph.config();
-    let start = resolve_start_jd(args, config);
+    let start = resolve_start_jd(args, eph);
     let needs = format::scan_format_needs(&args.format);
     let mut do_houses = args.do_houses;
 
@@ -1176,5 +1255,57 @@ fn has_horizons_mode(spec: &BodySpec) -> bool {
         BodySpec::Fictitious | BodySpec::Labels | BodySpec::DeltaT | BodySpec::TimeEquation => {
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::args::parse_args;
+
+    fn start(opts: &[&str]) -> EpochInfo {
+        let edir = format!("-edir{}/../ephe", env!("CARGO_MANIFEST_DIR"));
+        let argv: Vec<String> = ["swetest", edir.as_str()]
+            .iter()
+            .chain(opts)
+            .map(|s| (*s).to_owned())
+            .collect();
+        let args = parse_args(&argv).expect("valid swetest args");
+        let eph = Ephemeris::new(args.to_ephemeris_config()).expect("ephemeris opens");
+        resolve_start_jd(&args, &eph)
+    }
+
+    /// C 2.10.04 swetest `UT:` lines (swisseph-rs/196).
+    #[test]
+    fn utc_input_is_converted_to_ut1() {
+        let s = start(&["-b1.1.2000", "-utc12:00:00"]);
+        assert!((s.tjd_ut - 2451545.00000411).abs() < 1e-9, "{}", s.tjd_ut);
+        assert_eq!(s.hour, 0.0);
+        let s = start(&["-b31.12.2016", "-utc23:59:60.5"]);
+        assert!((s.tjd_ut - 2457754.500001047).abs() < 1e-9, "{}", s.tjd_ut);
+        // Pre-1972 UTC is UT1.
+        let s = start(&["-b1.1.1960", "-utc6:30"]);
+        assert_eq!(
+            s.tjd_ut,
+            swisseph::date::julday(1960, 1, 1, 6.5, CalendarType::Gregorian)
+        );
+    }
+
+    #[test]
+    fn jd_date_ignores_the_input_time() {
+        for t in ["-ut12:00", "-t12", "-utc12:00"] {
+            let s = start(&["-bj2451545", t]);
+            assert_eq!(s.tjd_in, 2451545.0, "{t}");
+            assert_eq!(s.hour, 12.0, "{t}");
+        }
+    }
+
+    #[test]
+    fn utc_time_scans_like_c_sscanf() {
+        assert_eq!(scan_utc_time("12:30:15.5"), (12, 30, 15.5));
+        assert_eq!(scan_utc_time("12"), (12, 0, 0.0));
+        assert_eq!(scan_utc_time("12.5"), (12, 0, 0.0));
+        assert_eq!(scan_utc_time("6:30"), (6, 30, 0.0));
+        assert_eq!(scan_utc_time(""), (0, 0, 0.0));
     }
 }

@@ -1366,7 +1366,7 @@ pub(crate) fn print_orbital_elements(
 // ---------------------------------------------------------------------------
 
 pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
-    let start = compute::resolve_start_jd(args, eph.config());
+    let start = compute::resolve_start_jd(args, eph);
     // C hands the RAW input JD (`tjd`, swetest.c:1511) to do_special_event as `t_ut`, before
     // any ET->UT or LMT->UT conversion: special events treat the -b date as UT in every
     // time mode. `tjd_ut` would shift the search start by delta T (swisseph-rs/193).

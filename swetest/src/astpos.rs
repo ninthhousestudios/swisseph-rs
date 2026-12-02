@@ -54,11 +54,10 @@ pub(crate) fn run(args: &SweTestArgs, eph: &Ephemeris) {
     };
     let orb = args.astpos_orb;
 
-    let config = args.to_ephemeris_config();
-    let start = resolve_start_jd(args, &config);
+    let start = resolve_start_jd(args, eph);
     // C reaches print_asteroids from inside its step loop, after the istep-1 header.
     if args.with_header {
-        let info = epoch_at(start.tjd_in, args, &config, start.is_ut);
+        let info = epoch_at(start.tjd_in, args, eph.config(), start.is_ut);
         print_header(args, eph, &info, args.build_iflag());
     }
     let info = start;
