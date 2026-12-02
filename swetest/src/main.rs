@@ -3,6 +3,7 @@ mod args;
 mod astpos;
 mod compute;
 mod format;
+mod serr;
 mod special;
 
 use std::process;

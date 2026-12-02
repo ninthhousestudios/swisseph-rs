@@ -1028,16 +1028,20 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
 
     // C's loop variables: `t` accumulates `tstep` (swetest.c:1516) and `jut` holds
     // the previous step's revjul hour, which the year/month steps reuse.
-    // C's serr_warn (swetest.c:1786): the first non-fatal swe_calc warning, printed
-    // after the step loop. The only one reachable here is plaus_iflag's JPLHOR
-    // notice (sweph.c:6394): JPLHOR[_APPROX] requested without -ejpl, not stripped
-    // first by -sid. The library reports this only via the dropped flag bits.
-    // With -ejpl, -jplhor instead falls back to JPLHOR_APPROX for want of an EOP
-    // file (sweph.c:6407-6426), for every body plaus_iflag leaves the flag on.
+    // C's serr_warn (swetest.c:1814): the first non-fatal swe_calc warning, printed
+    // after the step loop. The only ones reachable here: plaus_iflag's JPLHOR notice
+    // (sweph.c:6394) when JPLHOR[_APPROX] is requested without -ejpl and not stripped
+    // first by -sid — whether it survives the calc depends on C's open-file state, see
+    // serr.rs — and, with -ejpl, -jplhor falling back to JPLHOR_APPROX for want of an
+    // EOP file (sweph.c:6407-6426), for every body plaus_iflag leaves the flag on.
     let jplhor_ignored =
         (args.jplhor || args.jplhora) && args.ephemeris != EphemerisChoice::Jpl && !args.sidereal;
     let jplhor_no_eop = args.jplhor && args.ephemeris == EphemerisChoice::Jpl && !args.sidereal;
-    let mut serr_warn: Option<&str> = None;
+    let mut serr_warn: Option<String> = None;
+    let mut open_files = crate::serr::OpenFiles::default();
+    let diff_body = (args.diff_mode != DiffMode::None)
+        .then(|| resolve_body(&crate::args::letter_to_body(args.diff_planet), args))
+        .flatten();
 
     let mut t = start.tjd_in;
     let mut jut = start.hour;
@@ -1101,16 +1105,19 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
         }
 
         let bodies = args.body_specs();
-        if jplhor_ignored && bodies.iter().any(|b| !matches!(b, BodySpec::Labels)) {
-            serr_warn.get_or_insert(
-                "JPL Horizons mode (SEFLG_JPLHOR, SEFLG_JPLHOR_APPROX) only with the JPL file; ignored",
-            );
-        }
         if jplhor_no_eop && bodies.iter().any(has_horizons_mode) {
-            serr_warn
-                .get_or_insert("file eop_1962_today.txt not found; default to SEFLG_JPLHOR_APPROX");
+            serr_warn.get_or_insert_with(|| {
+                "file eop_1962_today.txt not found; default to SEFLG_JPLHOR_APPROX".to_owned()
+            });
         }
         for (bi, spec) in bodies.iter().enumerate() {
+            if jplhor_ignored {
+                let serr = open_files.jplhor_ignored_serr(eph, spec, args, iflag, tjd_tt);
+                if serr_warn.is_none() {
+                    serr_warn = serr;
+                }
+                open_files.touch_diff_body(eph, diff_body, tjd_tt);
+            }
             compute_body(
                 eph,
                 spec,
