@@ -872,7 +872,7 @@ pub fn letter_to_body(letter: char) -> BodySpec {
             let id = (c as i32) - ('J' as i32) + 40; // SE_CUPIDO=40
             BodySpec::Planet(Body::fictitious(id).unwrap())
         }
-        'w' => BodySpec::Planet(Body::fictitious(57).unwrap()), // Waldemath
+        'w' => BodySpec::Planet(Body::fictitious(58).unwrap()), // Waldemath
         's' => BodySpec::Asteroid,
         'v' => BodySpec::PlanetMoon,
         'z' => BodySpec::Fictitious,

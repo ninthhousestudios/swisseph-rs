@@ -1110,7 +1110,11 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
                 "file eop_1962_today.txt not found; default to SEFLG_JPLHOR_APPROX".to_owned()
             });
         }
-        for (bi, spec) in bodies.iter().enumerate() {
+        let mut is_first = true;
+        for spec in &bodies {
+            if skipped_for_center(resolve_body(spec, args), iflag, args.orbital_elements) {
+                continue;
+            }
             if jplhor_ignored {
                 let serr = open_files.jplhor_ignored_serr(eph, spec, args, iflag, tjd_tt);
                 if serr_warn.is_none() {
@@ -1127,9 +1131,10 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
                 iflag,
                 &needs,
                 &info,
-                bi == 0,
+                is_first,
                 &mut show_file_limit,
             );
+            is_first = false;
             if args.orbital_elements {
                 crate::special::print_orbital_elements(args, eph, spec, tjd_tt, iflag);
             }
@@ -1144,6 +1149,26 @@ pub fn run(args: &SweTestArgs, eph: &Ephemeris) {
     }
     if let Some(w) = serr_warn {
         println!("\nwarning: {w}");
+    }
+}
+
+/// Whether C swetest skips this body for the requested center before any computation
+/// (swetest.c:1696-1708): heliocentric drops the Sun and the lunar nodes/apsides,
+/// barycentric the lunar nodes/apsides, geocentric the Earth (unless `-orbel`).
+fn skipped_for_center(body: Option<Body>, iflag: CalcFlags, orbital_elements: bool) -> bool {
+    let Some(body) = body else {
+        return false;
+    };
+    let lunar = matches!(
+        body,
+        Body::MeanNode | Body::TrueNode | Body::MeanApogee | Body::OscuApogee
+    );
+    if iflag.contains(CalcFlags::HELCTR) {
+        body == Body::Sun || lunar
+    } else if iflag.contains(CalcFlags::BARYCTR) {
+        lunar
+    } else {
+        body == Body::Earth && !orbital_elements
     }
 }
 
