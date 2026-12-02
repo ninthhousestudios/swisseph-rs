@@ -1108,13 +1108,7 @@ impl Ephemeris {
         flags: CalcFlags,
         method: crate::nodaps::NodApsMethod,
     ) -> Result<crate::nodaps::NodesApsides, Error> {
-        let eff = self.effective_config(flags, &self.config);
-        if flags.contains(CalcFlags::TOPOCTR) && eff.topographic.is_none() {
-            return Err(Error::CError(
-                "topocentric requires topographic position".to_string(),
-            ));
-        }
-        crate::nodaps::nod_aps(self, tjd_et, body, flags, method, None)
+        self.nod_aps_inner(tjd_et, body, flags, method, false)
     }
 
     /// [`nod_aps`](Self::nod_aps) as C's `swe_nod_aps` returns it when called
@@ -1134,14 +1128,28 @@ impl Ephemeris {
         flags: CalcFlags,
         method: crate::nodaps::NodApsMethod,
     ) -> Result<crate::nodaps::NodesApsides, Error> {
+        self.nod_aps_inner(tjd_et, body, flags, method, true)
+    }
+
+    /// Shared body of [`nod_aps`](Self::nod_aps) and
+    /// [`nod_aps_after_calc`](Self::nod_aps_after_calc): `after_calc` hands
+    /// `crate::nodaps::nod_aps` the flags C's preceding `swe_calc` ran under.
+    fn nod_aps_inner(
+        &self,
+        tjd_et: f64,
+        body: Body,
+        flags: CalcFlags,
+        method: crate::nodaps::NodApsMethod,
+        after_calc: bool,
+    ) -> Result<crate::nodaps::NodesApsides, Error> {
         let eff = self.effective_config(flags, &self.config);
         if flags.contains(CalcFlags::TOPOCTR) && eff.topographic.is_none() {
             return Err(Error::CError(
                 "topocentric requires topographic position".to_string(),
             ));
         }
-        let prior = crate::calc::plaus_iflag(flags, eff.ephemeris_source);
-        crate::nodaps::nod_aps(self, tjd_et, body, flags, method, Some(prior))
+        let prior = after_calc.then(|| crate::calc::plaus_iflag(flags, eff.ephemeris_source));
+        crate::nodaps::nod_aps(self, tjd_et, body, flags, method, prior)
     }
 
     /// UT-based [`nod_aps`](Self::nod_aps): converts UT→TT via Delta T, then delegates.
