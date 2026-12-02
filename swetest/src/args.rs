@@ -1005,6 +1005,21 @@ impl SweTestArgs {
             {
                 config.planet_moon_numbers.push(pm);
             }
+            // -cob reads Jupiter..Pluto from their 9n99 center-of-body files
+            // (selection chars '5'..'9' are ipl 5..9).
+            if self.center_of_body {
+                for ipl in 5_i32..=9 {
+                    let cob = 9000 + ipl * 100 + 99;
+                    let ch = char::from_digit(ipl.unsigned_abs(), 10)
+                        .expect("invariant: ipl is a single decimal digit");
+                    if self.planet_selection.contains(ch)
+                        && !config.planet_moon_numbers.contains(&cob)
+                        && swisseph::sweph_file::open_planet_moon_file(dir, cob).is_ok()
+                    {
+                        config.planet_moon_numbers.push(cob);
+                    }
+                }
+            }
             if self.astpos.is_some()
                 && let Some(dir_str) = dir.to_str()
                 && let Ok(named) = crate::astpos::get_named_ast_list(dir_str)
@@ -1178,6 +1193,23 @@ mod tests {
         let a = parse_args(&argv(&["-astpos346.194,0.1"])).unwrap();
         assert_eq!(a.astpos, Some(346.194));
         assert!((a.astpos_orb - 0.1).abs() < 1e-12);
+    }
+
+    #[test]
+    fn cob_declares_9n99_files_for_selected_outer_planets() {
+        let edir = format!("-edir{}/../ephe", env!("CARGO_MANIFEST_DIR"));
+        let pm = |args: &[&str]| {
+            let mut v = vec![edir.as_str()];
+            v.extend_from_slice(args);
+            parse_args(&argv(&v))
+                .unwrap()
+                .to_ephemeris_config()
+                .planet_moon_numbers
+        };
+        assert_eq!(pm(&["-p0569", "-cob"]), vec![9599, 9699, 9999]);
+        assert_eq!(pm(&["-p0569"]), Vec::<i32>::new());
+        // -xv9599 already declares Jupiter's COB file; -cob must not repeat it.
+        assert_eq!(pm(&["-p5v", "-xv9599", "-cob"]), vec![9599]);
     }
 
     #[test]

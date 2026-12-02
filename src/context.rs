@@ -4027,9 +4027,11 @@ impl Ephemeris {
 
     fn asteroid_name(&self, mpc: i32) -> String {
         let name_from_file = self.try_asteroid_name_from_file(mpc);
-        let name = match &name_from_file {
-            Some(n) if !n.is_empty() => n.as_str(),
-            _ => return format!("{}: not found (asteroid)", mpc),
+        // C (sweph.c:7403-7420) runs the seasnam.txt override on the "not found"
+        // text too: its s[1] is a digit, so a missing file still gets its name.
+        let name = match name_from_file {
+            Some(n) if !n.is_empty() => n,
+            _ => format!("{}: not found (asteroid)", mpc),
         };
 
         if (name.starts_with('?') || (name.len() > 1 && name.as_bytes()[1].is_ascii_digit()))
@@ -4037,7 +4039,7 @@ impl Ephemeris {
         {
             return override_name;
         }
-        name.to_string()
+        name
     }
 
     #[cfg(feature = "swisseph-files")]

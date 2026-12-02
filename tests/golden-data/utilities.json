@@ -74,7 +74,9 @@
     {"ipl": 58, "name": "Waldemath"},
     {"ipl": 10433, "name": "Eros"},
     {"ipl": 10005, "name": "Astraea"},
-    {"ipl": 17066, "name": "Nessus"}
+    {"ipl": 17066, "name": "Nessus"},
+    {"ipl": 10050, "name": "Virginia"},
+    {"ipl": 1009999, "name": "999999: not found (asteroid)"}
   ],
   "house_name": [
     {"hsys": "A", "name": "equal"},

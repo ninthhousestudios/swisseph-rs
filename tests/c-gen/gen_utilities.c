@@ -109,6 +109,7 @@ int main(void) {
             48, 49, 50, 51, 52, 53, 54,           /* Fictitious: Isis..Pickering */
             55, 56, 57, 58,                        /* Vulcan..Waldemath */
             10000+433, 10000+5, 10000+7066,       /* Asteroids */
+            10000+50, 10000+999999,               /* no .se1 file: seasnam fallback (50 = Virginia) and none */
         };
         int n = sizeof(ipls)/sizeof(ipls[0]);
         printf("  \"planet_name\": [\n");
