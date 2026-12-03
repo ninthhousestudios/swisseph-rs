@@ -222,10 +222,17 @@ pub(crate) fn nod_aps(
     // A.1 — reject the node/apsis point bodies themselves, reserved ids, and
     // the full [SE_NPLANETS, SE_AST_OFFSET] reserved range (swecl.c:5138-5141).
     // This covers PlanetMoon (raw 9000-9999) and Fictitious (raw 40-58).
+    // IntpApogee/IntpPerigee are rejected too, a deliberate divergence: C lets
+    // them through and returns NaN (swisseph-c-potential-bugs.md §13).
     let raw = ipl.to_raw_id();
     if matches!(
         ipl,
-        Body::MeanNode | Body::TrueNode | Body::MeanApogee | Body::OscuApogee
+        Body::MeanNode
+            | Body::TrueNode
+            | Body::MeanApogee
+            | Body::OscuApogee
+            | Body::IntpApogee
+            | Body::IntpPerigee
     ) || raw < 0
         || (NPLANETS..=AST_OFFSET).contains(&raw)
     {

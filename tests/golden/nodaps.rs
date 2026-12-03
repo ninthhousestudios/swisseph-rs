@@ -569,3 +569,23 @@ fn golden_nodaps_asteroid() {
         panic!("{n} failures (showing first 40)");
     }
 }
+
+/// IntpApogee/IntpPerigee are point bodies like the other nodes/apsides:
+/// `nod_aps` rejects them with `InvalidBody` on every backend. C passes them
+/// through its guard and returns NaN (swisseph-c-potential-bugs.md §13;
+/// swisseph-rs/213, which failed late with `EphemerisNotAvailable`).
+#[test]
+fn nodaps_rejects_interpolated_apsides() {
+    let mut cache = HashMap::new();
+    for flags in [CalcFlags::MOSEPH, CalcFlags::SWIEPH, CalcFlags::JPLEPH] {
+        let eph = ephemeris_for(&mut cache, flags);
+        for (body, raw) in [(Body::IntpApogee, 21), (Body::IntpPerigee, 22)] {
+            for method in [NodApsMethod::MEAN, NodApsMethod::OSCU] {
+                match eph.nod_aps(2451545.0, body, flags | CalcFlags::SPEED, method) {
+                    Err(swisseph::Error::InvalidBody(r)) => assert_eq!(r, raw),
+                    other => panic!("{flags:?} {body:?}: {:?}", other.map(|r| r.ascending)),
+                }
+            }
+        }
+    }
+}

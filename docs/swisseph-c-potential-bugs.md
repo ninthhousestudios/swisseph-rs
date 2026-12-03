@@ -427,3 +427,19 @@ point's aberration-speed step it carries `frame_ret`'s Sun/Earth into the follow
 of the Sun (`corrections::deflect_light_sun_retarded`), which `deflect_light` omits.
 (swisseph-rs/187)
 
+
+## 13. swe_nod_aps accepts SE_INTP_APOG / SE_INTP_PERG and returns NaN
+
+**Location:** `swecl.c` `swe_nod_aps()` body guard (lines ~5138-5141).
+
+**What:** The guard rejects `SE_MEAN_NODE`, `SE_TRUE_NODE`, `SE_MEAN_APOG`, `SE_OSCU_APOG`
+and the `[SE_NPLANETS, SE_AST_OFFSET]` range, but not the interpolated apsides (21, 22),
+which were added later. They fall through to the osculating branch and the output is NaN
+(`swetest -b1.1.2000 -p1cg -fPlF` prints `-nan nan nan`). `swe_get_orbital_elements` does
+reject them.
+
+**Impact:** None in practice: the call is meaningless (the nodes/apsides of an apsis point),
+and C's NaN is not a usable answer.
+
+**Our Rust code:** deliberate divergence. `nodaps::nod_aps` rejects both with
+`Error::InvalidBody`, consistent with `orbit::get_orbital_elements`. (swisseph-rs/213)
