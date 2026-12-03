@@ -2,6 +2,7 @@ mod asteroid;
 mod ayanamsa;
 mod ayanamsa_calc;
 mod azalt;
+mod baryctr_fallback;
 mod calc;
 mod calc_helctr;
 mod calc_jpl;

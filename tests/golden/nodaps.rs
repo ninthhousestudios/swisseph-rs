@@ -249,9 +249,9 @@ fn golden_nodaps_oscu() {
 /// SWIEPH cases — Jupiter/Saturn/Pluto (beyond the 6 AU threshold, so the
 /// ellipse is genuinely barycentric) and Mercury (inside it, so this collapses
 /// to the same heliocentric ellipse as plain `OSCU`) × 2 epochs. Moshier has
-/// no real barycentric frame — `SE_NODBIT_OSCU_BAR` there returns
-/// `Error::UnsupportedFlags`, matching `calc_inner`'s general `BARYCTR` gate;
-/// this battery is SWIEPH-only so it never exercises that path.
+/// no real barycentric frame — `SE_NODBIT_OSCU_BAR` there returns the same
+/// `Error::CError` text as `calc`'s Moshier `BARYCTR` gate (see
+/// `nodaps_oscu_bar_moshier_error`); this battery is SWIEPH-only.
 #[test]
 fn golden_nodaps_oscu_bar() {
     let data = load();
@@ -480,5 +480,25 @@ fn oscu_after_calc_keeps_jplhor_obliquity() {
                 "jd={jd} ipl={ipl}: no Horizons flag, no cache effect"
             );
         }
+    }
+}
+
+/// `SE_NODBIT_OSCU_BAR` on Moshier for a planet beyond 6 AU (Pluto; Jupiter
+/// stays heliocentric and succeeds): C's `swe_nod_aps` calls `swe_calc` with
+/// `SEFLG_MOSEPH|SEFLG_BARYCTR` and returns rc=-1 with its serr (C 2.10.04
+/// probe), so Rust gives the same `CError` as `calc` (swisseph-rs/211).
+#[test]
+fn nodaps_oscu_bar_moshier_error() {
+    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    match eph.nod_aps(
+        2451545.0,
+        Body::Pluto,
+        CalcFlags::MOSEPH | CalcFlags::SPEED,
+        NodApsMethod::OSCU_BAR,
+    ) {
+        Err(swisseph::Error::CError(m)) => {
+            assert_eq!(m, "barycentric Moshier positions are not supported.")
+        }
+        other => panic!("{:?}", other.map(|r| r.ascending)),
     }
 }

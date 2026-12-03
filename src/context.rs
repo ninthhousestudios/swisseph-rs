@@ -37,6 +37,12 @@ pub(crate) struct AsteroidMetaStub {
 /// `istart`, backend-specific central-difference interval, and backend used.
 type OscMoonSamples = ([[f64; 6]; 3], usize, f64, EphemerisSource);
 
+/// C's serr for `SEFLG_BARYCTR` with a requested Moshier ephemeris
+/// (sweph.c:660-664), shared by `calc`, `calc_pctr` and `nod_aps`.
+fn barycentric_moshier_error() -> Error {
+    Error::CError("barycentric Moshier positions are not supported.".to_string())
+}
+
 /// Selects `ipli`'s position from a `SwephPositions` bundle in the frame
 /// `swe_nod_aps`'s osculating branch needs: barycentric (`SE_NODBIT_OSCU_BAR`)
 /// or heliocentric, with `Body::Earth` reading the always-populated
@@ -406,6 +412,10 @@ impl Ephemeris {
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<CalcResult, Error> {
+        // swecalc (sweph.c:660-664) gates BARYCTR on the REQUESTED SEFLG_MOSEPH
+        // bit, before any Swiss/JPL -> Moshier fallback: a SWIEPH request with
+        // no files does not trip it (swisseph-rs/211).
+        let requested = crate::calc::requested_source(flags).unwrap_or(config.ephemeris_source);
         let config = self.effective_config(flags, config);
         let mut flags = crate::calc::plaus_iflag(flags, config.ephemeris_source);
         // Bodies without a Horizons mode (sweph.c:6398-6404).
@@ -424,11 +434,26 @@ impl Ephemeris {
         // swecalc (sweph.c:660-664): no barycentric positions with a requested
         // Moshier ephemeris, for any body — checked before the per-body dispatch,
         // so it also preempts the nodes' and apsides' zero return.
-        if flags.contains(CalcFlags::BARYCTR) && config.ephemeris_source == EphemerisSource::Moshier
+        if flags.contains(CalcFlags::BARYCTR) && requested == EphemerisSource::Moshier {
+            return Err(barycentric_moshier_error());
+        }
+        // Heliocentric/barycentric nodes and apsides are zeros (sweph.c:931-1058),
+        // returned before any ephemeris is opened: no fallback happens, so the
+        // flags keep the requested ephemeris bit, not the clamped one.
+        if matches!(
+            body,
+            Body::MeanNode
+                | Body::TrueNode
+                | Body::MeanApogee
+                | Body::OscuApogee
+                | Body::IntpApogee
+                | Body::IntpPerigee
+        ) && flags.intersects(CalcFlags::HELCTR | CalcFlags::BARYCTR)
         {
-            return Err(Error::CError(
-                "barycentric Moshier positions are not supported.".to_string(),
-            ));
+            return Ok(CalcResult {
+                data: [0.0; 6],
+                flags_used: crate::calc::with_ephe_bit(flags, requested),
+            });
         }
         if flags.contains(CalcFlags::TOPOCTR) && config.topographic.is_none() {
             return Err(Error::CError(
@@ -1301,9 +1326,7 @@ impl Ephemeris {
         // C's swe_calc_pctr internally calls swe_calc with SEFLG_BARYCTR.
         // Moshier doesn't support barycentric positions → propagate the error.
         if config.ephemeris_source == EphemerisSource::Moshier {
-            return Err(Error::CError(
-                "barycentric Moshier positions are not supported.".to_string(),
-            ));
+            return Err(barycentric_moshier_error());
         }
 
         // Strip HELCTR/BARYCTR from user flags (sweph.c:8059)
@@ -1384,9 +1407,7 @@ impl Ephemeris {
         );
 
         match self.config.ephemeris_source {
-            EphemerisSource::Moshier => Err(Error::CError(
-                "barycentric Moshier positions are not supported.".to_string(),
-            )),
+            EphemerisSource::Moshier => Err(barycentric_moshier_error()),
             #[cfg(feature = "swisseph-files")]
             EphemerisSource::Swiss => {
                 let provider = SwephProvider {
@@ -1555,8 +1576,10 @@ impl Ephemeris {
     ///
     /// `want_bary` (`SE_NODBIT_OSCU_BAR`) is only meaningful for Swiss/JPL,
     /// which carry a real solar-system barycenter; Moshier has no such frame
-    /// and rejects it the same way `calc_inner` rejects a bare `SEFLG_BARYCTR`
-    /// request (`Error::UnsupportedFlags`).
+    /// and rejects it with the same `CError` text `calc` gives for a Moshier
+    /// `SEFLG_BARYCTR` request (C's `swe_nod_aps` goes through `swe_calc` with
+    /// BARYCTR, swecl.c). On a Swiss/JPL -> Moshier fallback C instead computes
+    /// Moshier's heliocentric frame as "barycentric"; not ported (swisseph-rs/212).
     pub(crate) fn nodaps_osc_body_j2000(
         &self,
         t: f64,
@@ -1577,7 +1600,7 @@ impl Ephemeris {
         let mut xx = match source {
             EphemerisSource::Moshier => {
                 if want_bary {
-                    return Err(Error::UnsupportedFlags(CalcFlags::BARYCTR));
+                    return Err(barycentric_moshier_error());
                 }
                 if ipli == Body::Earth {
                     crate::moshier::backend::compute_pipeline(t, Body::Sun, &eps_j2000, models)?

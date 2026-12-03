@@ -141,13 +141,17 @@ pub fn plaus_iflag(mut flags: CalcFlags, source: EphemerisSource) -> CalcFlags {
         flags.insert(CalcFlags::JPLHOR_APPROX);
     }
 
-    flags.remove(EPHMASK);
-    match source {
-        EphemerisSource::Swiss => flags.insert(CalcFlags::SWIEPH),
-        EphemerisSource::Jpl => flags.insert(CalcFlags::JPLEPH),
-        EphemerisSource::Moshier => flags.insert(CalcFlags::MOSEPH),
-    }
+    with_ephe_bit(flags, source)
+}
 
+/// `flags` with its EPHMASK bits replaced by `source`'s single bit.
+pub(crate) fn with_ephe_bit(mut flags: CalcFlags, source: EphemerisSource) -> CalcFlags {
+    flags.remove(EPHMASK);
+    flags.insert(match source {
+        EphemerisSource::Swiss => CalcFlags::SWIEPH,
+        EphemerisSource::Jpl => CalcFlags::JPLEPH,
+        EphemerisSource::Moshier => CalcFlags::MOSEPH,
+    });
     flags
 }
 

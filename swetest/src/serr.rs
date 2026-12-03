@@ -467,17 +467,6 @@ pub(crate) fn calc_serr(
                 swisseph::date::jd_and_date(end)
             )
         }
-        (
-            Error::BeyondEphemerisLimits { jd_tt, start, end },
-            Some(Body::IntpApogee | Body::IntpPerigee),
-        ) => {
-            format!(
-                "interpolated apsides not available at {}; restricted to {} - {}",
-                swisseph::date::jd_and_date(*jd_tt),
-                swisseph::date::jd_and_date(*start),
-                swisseph::date::jd_and_date(*end)
-            )
-        }
         (Error::BeyondEphemerisLimits { jd_tt, start, end }, Some(b))
             if *start == MOSHLUEPH_START && *end == MOSHLUEPH_END =>
         {
