@@ -11,6 +11,7 @@ struct MeanCase {
     jd: f64,
     flags: u32,
     flag_name: String,
+    method: u32,
     #[allow(dead_code)]
     retflag: i32,
     asc: [f64; 6],
@@ -27,6 +28,8 @@ struct GoldenData {
     fopoint: Vec<MeanCase>,
     helctr_bary_mean: Vec<MeanCase>,
     helctr_bary_osc: Vec<MeanCase>,
+    asteroid: Vec<MeanCase>,
+    asteroid_after_calc: Vec<MeanCase>,
 }
 
 /// Ephemeris cache keyed by backend, shared across the osculating batteries
@@ -85,6 +88,19 @@ fn check_case(
     c: &MeanCase,
     failures: &mut Vec<String>,
 ) {
+    check_case_with(eph, method, false, i, c, failures);
+}
+
+/// [`check_case`], optionally through `nod_aps_after_calc` (C's `swe_calc`
+/// then `swe_nod_aps`).
+fn check_case_with(
+    eph: &Ephemeris,
+    method: NodApsMethod,
+    after_calc: bool,
+    i: usize,
+    c: &MeanCase,
+    failures: &mut Vec<String>,
+) {
     let body = Body::try_from(c.body).expect("valid body id");
     let flags = CalcFlags::from_bits_truncate(c.flags);
     let label = format!("case {i} {} tjd={:.1} {}", c.body_name, c.jd, c.flag_name);
@@ -94,7 +110,11 @@ fn check_case(
         descending,
         perihelion,
         aphelion,
-    } = match eph.nod_aps(c.jd, body, flags, method) {
+    } = match if after_calc {
+        eph.nod_aps_after_calc(c.jd, body, flags, method)
+    } else {
+        eph.nod_aps(c.jd, body, flags, method)
+    } {
         Ok(r) => r,
         Err(e) => {
             failures.push(format!("{label}: error: {e}"));
@@ -500,5 +520,52 @@ fn nodaps_oscu_bar_moshier_error() {
             assert_eq!(m, "barycentric Moshier positions are not supported.")
         }
         other => panic!("{:?}", other.map(|r| r.ascending)),
+    }
+}
+
+/// `.se1` asteroids (Chiron, Ceres, 433 Eros) under every planetary source:
+/// like `calc`, `nod_aps` reads the asteroid from its seas/se* file and takes
+/// only the Sun from the Moshier/JPL source (swisseph-rs/210, which errored
+/// with `EphemerisNotAvailable` for Moshier and JPL). Each source runs on an
+/// `Ephemeris` configured for it, both entry points, MEAN (which falls through
+/// to the osculating branch for asteroids) and OSCU, with and without SPEED.
+/// C: 2.10.04 libswe; `asteroid_after_calc` runs `swe_calc` first.
+#[test]
+fn golden_nodaps_asteroid() {
+    let data = load();
+    let mut ephemerides: HashMap<EphemerisSource, Ephemeris> = HashMap::new();
+    let mut failures = Vec::new();
+    for (after_calc, cases) in [(false, &data.asteroid), (true, &data.asteroid_after_calc)] {
+        assert!(cases.len() >= 60, "expected 60+ cases, got {}", cases.len());
+        for (i, c) in cases.iter().enumerate() {
+            let flags = CalcFlags::from_bits_truncate(c.flags);
+            let source = if flags.contains(CalcFlags::JPLEPH) {
+                EphemerisSource::Jpl
+            } else if flags.contains(CalcFlags::SWIEPH) {
+                EphemerisSource::Swiss
+            } else {
+                EphemerisSource::Moshier
+            };
+            let eph = ephemerides.entry(source).or_insert_with(|| {
+                Ephemeris::new(EphemerisConfig {
+                    ephemeris_source: source,
+                    ephe_path: Some(crate::ephe_dir()),
+                    jpl_filename: (source == EphemerisSource::Jpl).then(|| "de441.eph".into()),
+                    asteroid_numbers: vec![433],
+                    ..Default::default()
+                })
+                .expect("Ephemeris::new")
+            });
+            let method = NodApsMethod::from_bits_truncate(c.method);
+            check_case_with(eph, method, after_calc, i, c, &mut failures);
+        }
+    }
+
+    if !failures.is_empty() {
+        let n = failures.len();
+        for f in failures.iter().take(40) {
+            eprintln!("{f}");
+        }
+        panic!("{n} failures (showing first 40)");
     }
 }

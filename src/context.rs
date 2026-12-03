@@ -43,6 +43,22 @@ fn barycentric_moshier_error() -> Error {
     Error::CError("barycentric Moshier positions are not supported.".to_string())
 }
 
+/// Bodies whose positions come from a seas/se* asteroid file whatever the
+/// planetary source (C `sweph()` for `ipl >= SEI_ANYBODY`).
+#[cfg(feature = "swisseph-files")]
+fn is_se1_asteroid(body: Body) -> bool {
+    matches!(
+        body,
+        Body::Chiron
+            | Body::Pholus
+            | Body::Ceres
+            | Body::Pallas
+            | Body::Juno
+            | Body::Vesta
+            | Body::Asteroid(_)
+    )
+}
+
 /// Selects `ipli`'s position from a `SwephPositions` bundle in the frame
 /// `swe_nod_aps`'s osculating branch needs: barycentric (`SE_NODBIT_OSCU_BAR`)
 /// or heliocentric, with `Body::Earth` reading the always-populated
@@ -1690,6 +1706,14 @@ impl Ephemeris {
                 if want_bary && requested == EphemerisSource::Moshier {
                     return Err(barycentric_moshier_error());
                 }
+                #[cfg(feature = "swisseph-files")]
+                if is_se1_asteroid(ipli) {
+                    let inner = crate::calc::MoshierEarthProvider {
+                        eps_j2000: &eps_j2000,
+                        models,
+                    };
+                    return self.nodaps_osc_asteroid(&inner, ipli, t, want_bary, source);
+                }
                 if ipli == Body::Earth {
                     crate::moshier::backend::compute_pipeline(t, Body::Sun, &eps_j2000, models)?
                         .earth_helio
@@ -1723,6 +1747,10 @@ impl Ephemeris {
                         "JPL file must be initialized into Ephemeris upon calling Ephemeris::new()",
                     ),
                 };
+                #[cfg(feature = "swisseph-files")]
+                if is_se1_asteroid(ipli) {
+                    return self.nodaps_osc_asteroid(&provider, ipli, t, want_bary, source);
+                }
                 let query = if ipli == Body::Earth { Body::Sun } else { ipli };
                 let pos = provider.positions(query, t, true)?;
                 nodaps_osc_frame(&pos, ipli, want_bary)
@@ -1739,6 +1767,25 @@ impl Ephemeris {
         }
 
         Ok(xx)
+    }
+
+    /// One `nodaps_osc_body_j2000` sample of an `.se1` asteroid under a
+    /// non-Swiss planetary source: like `calc`, C's `swe_calc` reads the
+    /// asteroid from its seas/se* file and only takes the Sun from `inner`
+    /// (swisseph-rs/210).
+    #[cfg(feature = "swisseph-files")]
+    fn nodaps_osc_asteroid<P: PositionProvider>(
+        &self,
+        inner: &P,
+        ipli: Body,
+        t: f64,
+        want_bary: bool,
+        source: EphemerisSource,
+    ) -> Result<[f64; 6], Error> {
+        let (file, id) = self.asteroid_file_for(ipli, t, t)?;
+        let provider = crate::calc::AsteroidProvider::new(inner, file, id, ipli, source);
+        let pos = provider.positions(ipli, t, true)?;
+        Ok(nodaps_osc_frame(&pos, ipli, want_bary))
     }
 
     /// Global solar eclipse search: next/previous eclipse anywhere on Earth from `tjd_start`

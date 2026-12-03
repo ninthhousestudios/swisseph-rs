@@ -2740,6 +2740,27 @@ pub(crate) struct AsteroidProvider<'a, P: PositionProvider> {
 }
 
 #[cfg(feature = "swisseph-files")]
+impl<'a, P: PositionProvider> AsteroidProvider<'a, P> {
+    /// An `.se1` asteroid read on top of the `inner` planetary source (which
+    /// supplies the Sun/Earth), as C's `sweph()` does for `ipl >= SEI_ANYBODY`.
+    pub(crate) fn new(
+        inner: &'a P,
+        ast_file: &'a SwissEphFile,
+        ast_id: i32,
+        body: Body,
+        source: EphemerisSource,
+    ) -> Self {
+        Self {
+            inner,
+            ast_file,
+            ast_id,
+            body,
+            source,
+        }
+    }
+}
+
+#[cfg(feature = "swisseph-files")]
 impl<'a, P: PositionProvider> PositionProvider for AsteroidProvider<'a, P> {
     fn positions(&self, _body: Body, jd: f64, need_speed: bool) -> Result<SwephPositions, Error> {
         let pos = self.inner.positions(Body::Sun, jd, need_speed)?;
