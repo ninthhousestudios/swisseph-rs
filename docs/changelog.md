@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed — no extrapolation past `.se1` coverage (swisseph-rs/42)
+
+A light-time epoch up to 0.3 days past an installed file's coverage no longer reads that file. As in
+C, it falls back to Moshier inside the Moshier window and errors outside it. A `SPEED3` stencil
+straddling such an edge mixes backends exactly as C does (each sample falls back on its own, and
+`flags_used` is the centre sample's); `tests/golden/speed3_edge.rs` pins this against C.
+
 ### Changed — partial `.se1` file sets fall back per file (swisseph-rs/206)
 
 `Ephemeris::new` with `EphemerisSource::Swiss` no longer fails when `sepl_*.se1` or `semo_*.se1`

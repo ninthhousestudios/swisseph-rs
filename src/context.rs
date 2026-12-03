@@ -3430,15 +3430,16 @@ impl Ephemeris {
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<[f64; 6], Error> {
-        use crate::calc::{find_file_or_nearest, sweph_positions, sweplan_moon};
+        use crate::calc::{sweph_positions, sweplan_moon};
         use crate::constants::FIXSTAR_DT;
+        use crate::sweph_file::find_file_for_jd;
         use crate::sweph_file::types::SEI_EMB;
 
         // C's tsel: inside a swe_calc (star-based sidereal ayanamsa) both
         // main_planet_bary evaluations choose their file by the calc date; a direct
         // swe_fixstar has no tjd_calc, so each uses its own date (swisseph-rs/182).
         let tsel = jd_calc.unwrap_or(jd);
-        let planet_file = find_file_or_nearest(&self.planet_files, SEI_EMB, jd, tsel).ok_or(
+        let planet_file = find_file_for_jd(&self.planet_files, SEI_EMB, jd, tsel).ok_or(
             Error::BeyondEphemerisLimits {
                 jd_tt: jd,
                 start: 0.0,
@@ -3454,12 +3455,13 @@ impl Ephemeris {
 
         let jd_dt = jd - FIXSTAR_DT;
         let tsel_dt = jd_calc.unwrap_or(jd_dt);
-        let planet_file_dt = find_file_or_nearest(&self.planet_files, SEI_EMB, jd_dt, tsel_dt)
-            .ok_or(Error::BeyondEphemerisLimits {
+        let planet_file_dt = find_file_for_jd(&self.planet_files, SEI_EMB, jd_dt, tsel_dt).ok_or(
+            Error::BeyondEphemerisLimits {
                 jd_tt: jd_dt,
                 start: 0.0,
                 end: 0.0,
-            })?;
+            },
+        )?;
         let moon_geo_dt = sweplan_moon(&self.moon_files, jd_dt, tsel_dt, true, models)?;
         let pp_dt = sweph_positions(planet_file_dt, &moon_geo_dt, SEI_EMB, jd_dt, true)?;
         let mut xobs_dt = pp_dt.earth_bary;

@@ -14,7 +14,8 @@
 //! redoes the planet with Moshier while reusing state from the aborted SWIEPH
 //! pass (Mars up to 1.03e-8 deg off C's own pure-Moshier result; sweph.c:1129)
 //! or, for the Moon, returns ERR. Rust falls back to a clean Moshier
-//! computation. See swisseph-rs/42 (mixed backends at outer coverage edges).
+//! computation. Mixed-backend SPEED3 stencils at this edge: `speed3_edge.rs`
+//! (swisseph-rs/42).
 
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -26,10 +27,13 @@ const SUBSET: [&str; 2] = ["sepl_18.se1", "semo_18.se1"];
 /// `sepl_18.se1` tfstart (= 1800-01-01 0h): the start of this install's
 /// planet coverage, whose predecessor file is absent.
 const SEPL_TFSTART: f64 = 2_378_496.5;
-/// Covers every one-way light-time (Pluto ~0.23 d), as `BOUNDARY_SLOP`.
+/// Covers every one-way light-time (Pluto ~0.23 d).
 const FIRST_DAY_WINDOW: f64 = 0.3;
 /// Known C mixed-state divergence bound on positions in the window (measured 1.03e-8).
 const WINDOW_POS_EPS: f64 = 2e-8;
+/// Window bound on SPEED speeds: C's analytic Moshier speed after the aborted
+/// SWIEPH pass.
+const WINDOW_SPEED_EPS: f64 = 1e-7;
 /// Speed bound for SPEED3 results computed by Moshier: Rust's pure-Moshier
 /// Moon SPEED3 at 1800 differs from C's pure-Moshier by 1.2e-7 independent of
 /// file selection (no file involved), just above the calc golden's 1e-7. This
@@ -60,7 +64,7 @@ fn body_from_c_id(id: i32) -> Body {
     }
 }
 
-fn subset_dir() -> PathBuf {
+pub(super) fn subset_dir() -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("partial-install-18");
     std::fs::create_dir_all(&dir).expect("create subset dir");
     for name in SUBSET {
@@ -117,8 +121,9 @@ fn golden_partial_install() {
 
         if in_window {
             // Rust: a clean Moshier fallback, positions bit-identical to the
-            // Moshier backend. Speeds unchecked: a SPEED3 stencil point past
-            // tfstart may be on SWIEPH (mixed stencil, swisseph-rs/42).
+            // Moshier backend. A SPEED3 stencil point past tfstart may be on
+            // SWIEPH, as in C (mixed stencil, tests/golden/speed3_edge.rs), so
+            // its speed carries C's position contamination over 2dt.
             window_cases += 1;
             let mos_flags = (flags - CalcFlags::SWIEPH) | CalcFlags::MOSEPH;
             let clean = moshier.calc(c.jd, body, mos_flags).expect("Moshier calc");
@@ -133,9 +138,15 @@ fn golden_partial_install() {
                 Err(e) => failures.push(format!("{label}: window case error: {e}")),
             }
             if let (false, Ok(r)) = (c.retflags < 0, &result) {
-                for k in 0..3 {
+                let speed_eps = if flags.contains(CalcFlags::SPEED3) {
+                    2.0 * WINDOW_POS_EPS / (2.0 * swisseph::calc::speed3_interval(body))
+                } else {
+                    WINDOW_SPEED_EPS
+                };
+                for k in 0..6 {
                     let diff = (c.output[k] - r.data[k]).abs();
-                    if diff > WINDOW_POS_EPS {
+                    let eps = if k < 3 { WINDOW_POS_EPS } else { speed_eps };
+                    if diff > eps {
                         failures.push(format!("{label} [{k}]: window diff {diff:.3e}"));
                     }
                 }

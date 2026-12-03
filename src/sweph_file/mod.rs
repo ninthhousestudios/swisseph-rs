@@ -424,7 +424,6 @@ mod tests {
             "sepl_18 overlaps past 2400"
         );
         assert!(find_file_for_jd(&files, EMB, jd, jd).is_none());
-        assert!(crate::calc::find_file_or_nearest(&files, EMB, jd, jd).is_none());
     }
 
     #[test]

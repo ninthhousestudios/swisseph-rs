@@ -1587,13 +1587,12 @@ pub(crate) fn raw_osc_moon_sweph(
 ) -> Result<[f64; 6], Error> {
     // C swemoon -> sweph(SEI_MOON): no Moshier substitution; a missing Moon
     // file sends the whole node/apogee to Moshier (swisseph-rs/206).
-    let moon_file = find_file_or_nearest(moon_files, SEI_MOON, t, jd_calc).ok_or(
-        Error::BeyondEphemerisLimits {
+    let moon_file =
+        find_file_for_jd(moon_files, SEI_MOON, t, jd_calc).ok_or(Error::BeyondEphemerisLimits {
             jd_tt: t,
             start: 0.0,
             end: 0.0,
-        },
-    )?;
+        })?;
     Ok(evaluate_body(moon_file, SEI_MOON, t, true)?.0)
 }
 
@@ -1654,7 +1653,7 @@ pub(crate) fn sweplan_moon(
     need_speed: bool,
     models: &AstroModels,
 ) -> Result<[f64; 6], Error> {
-    match find_file_or_nearest(moon_files, SEI_MOON, jd, jd_calc) {
+    match find_file_for_jd(moon_files, SEI_MOON, jd, jd_calc) {
         Some(f) => Ok(evaluate_body(f, SEI_MOON, jd, need_speed)?.0),
         None => crate::moshier::backend::moshmoon(jd, models),
     }
@@ -1744,58 +1743,6 @@ pub(crate) struct SwephProvider<'a> {
     pub(crate) models: &'a AstroModels,
 }
 
-/// Days of slop allowed past a file's per-body coverage before declaring a jd
-/// out of range. Larger than the maximum one-way light-time in the solar system
-/// (Pluto ~0.23 d) but far smaller than a file's century-scale span.
-#[cfg(feature = "swisseph-files")]
-const BOUNDARY_SLOP: f64 = 0.3;
-
-/// Select the `.se1` file for `(body_id, jd)` within a calc for `jd_calc` (C
-/// 2.10.04 rule, [`find_file_for_jd`]). Falls back to the nearest file whose
-/// per-body range ends within `BOUNDARY_SLOP` of `jd`, never to a file that
-/// covers `jd`.
-///
-/// A covering file is excluded because `find_file_for_jd` returning `None` for
-/// a covered `jd` is C's `NOT_AVAILABLE`: the file named for the selection date
-/// is not installed (e.g. the ~10-day overlap past 2400-01-01 with only
-/// `sepl_18` installed), and C falls back to Moshier rather than reading the
-/// installed neighbour (swisseph-rs/181, `tests/golden/partial_install.rs`).
-///
-/// The out-of-range slop is the pre-refactor behaviour for retarded light-time
-/// epochs just past the outer coverage edge; C 2.10.04 `sweph()` does not
-/// extrapolate there, and no golden reaches this path (swisseph-rs/42).
-/// Epochs more than a light-time off still return `None`, preserving the
-/// `BeyondEphemerisLimits` contract.
-#[cfg(feature = "swisseph-files")]
-pub(crate) fn find_file_or_nearest(
-    files: &[SwissEphFile],
-    body_id: i32,
-    jd: f64,
-    jd_calc: f64,
-) -> Option<&SwissEphFile> {
-    if let Some(f) = find_file_for_jd(files, body_id, jd, jd_calc) {
-        return Some(f);
-    }
-    let mut best: Option<(&SwissEphFile, f64)> = None;
-    for f in files {
-        let Some(pd) = f.planet_data(body_id) else {
-            continue;
-        };
-        let dist = if jd < pd.tfstart {
-            pd.tfstart - jd
-        } else if jd > pd.tfend {
-            jd - pd.tfend
-        } else {
-            // Covers jd, yet not selected: C NOT_AVAILABLE, no fallback.
-            continue;
-        };
-        if dist <= BOUNDARY_SLOP && best.is_none_or(|(_, d)| dist < d) {
-            best = Some((f, dist));
-        }
-    }
-    best.map(|(f, _)| f)
-}
-
 #[cfg(feature = "swisseph-files")]
 impl<'a> PositionProvider for SwephProvider<'a> {
     fn positions(&self, body: Body, jd: f64, need_speed: bool) -> Result<SwephPositions, Error> {
@@ -1808,15 +1755,13 @@ impl<'a> PositionProvider for SwephProvider<'a> {
             Body::Chiron | Body::Pholus | Body::Ceres | Body::Pallas | Body::Juno | Body::Vesta
         );
         if is_main_asteroid {
-            let ast_file =
-                find_file_or_nearest(self.main_asteroid_files, body_id, jd, self.jd_calc).ok_or(
-                    Error::BeyondEphemerisLimits {
-                        jd_tt: jd,
-                        start: 0.0,
-                        end: 0.0,
-                    },
-                )?;
-            let planet_file = find_file_or_nearest(self.planet_files, 0, jd, self.jd_calc).ok_or(
+            let ast_file = find_file_for_jd(self.main_asteroid_files, body_id, jd, self.jd_calc)
+                .ok_or(Error::BeyondEphemerisLimits {
+                    jd_tt: jd,
+                    start: 0.0,
+                    end: 0.0,
+                })?;
+            let planet_file = find_file_for_jd(self.planet_files, 0, jd, self.jd_calc).ok_or(
                 Error::BeyondEphemerisLimits {
                     jd_tt: jd,
                     start: 0.0,
@@ -1833,12 +1778,13 @@ impl<'a> PositionProvider for SwephProvider<'a> {
             pos.planet_bary = ast;
             Ok(pos)
         } else if matches!(body, Body::Asteroid(_)) {
-            let ast_file = find_file_or_nearest(self.asteroid_files, body_id, jd, self.jd_calc)
-                .ok_or(Error::EphemerisNotAvailable {
+            let ast_file = find_file_for_jd(self.asteroid_files, body_id, jd, self.jd_calc).ok_or(
+                Error::EphemerisNotAvailable {
                     body,
                     source: EphemerisSource::Swiss,
-                })?;
-            let planet_file = find_file_or_nearest(self.planet_files, 0, jd, self.jd_calc).ok_or(
+                },
+            )?;
+            let planet_file = find_file_for_jd(self.planet_files, 0, jd, self.jd_calc).ok_or(
                 Error::BeyondEphemerisLimits {
                     jd_tt: jd,
                     start: 0.0,
@@ -1855,7 +1801,7 @@ impl<'a> PositionProvider for SwephProvider<'a> {
             pos.planet_bary = ast;
             Ok(pos)
         } else if let Body::PlanetMoon(pm_id) = body {
-            let moon_file = find_file_or_nearest(self.planet_moon_files, body_id, jd, self.jd_calc)
+            let moon_file = find_file_for_jd(self.planet_moon_files, body_id, jd, self.jd_calc)
                 .ok_or(Error::EphemerisNotAvailable {
                     body,
                     source: EphemerisSource::Swiss,
@@ -1869,7 +1815,7 @@ impl<'a> PositionProvider for SwephProvider<'a> {
                 body,
                 source: EphemerisSource::Swiss,
             })?;
-            let planet_file = find_file_or_nearest(self.planet_files, parent_id, jd, self.jd_calc)
+            let planet_file = find_file_for_jd(self.planet_files, parent_id, jd, self.jd_calc)
                 .ok_or(Error::BeyondEphemerisLimits {
                     jd_tt: jd,
                     start: 0.0,
@@ -1885,7 +1831,7 @@ impl<'a> PositionProvider for SwephProvider<'a> {
             }
             Ok(pos)
         } else {
-            let planet_file = find_file_or_nearest(self.planet_files, body_id, jd, self.jd_calc)
+            let planet_file = find_file_for_jd(self.planet_files, body_id, jd, self.jd_calc)
                 .ok_or(Error::BeyondEphemerisLimits {
                     jd_tt: jd,
                     start: 0.0,
@@ -1901,7 +1847,7 @@ impl<'a> PositionProvider for SwephProvider<'a> {
     }
 
     fn moon_from_moshier(&self, jd: f64) -> bool {
-        find_file_or_nearest(self.moon_files, SEI_MOON, jd, self.jd_calc).is_none()
+        find_file_for_jd(self.moon_files, SEI_MOON, jd, self.jd_calc).is_none()
     }
 }
 

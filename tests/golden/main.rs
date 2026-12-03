@@ -49,6 +49,7 @@ mod riseset;
 mod se1_header;
 mod sidereal_time;
 mod source_consistency;
+mod speed3_edge;
 mod sweph_eval;
 mod tfend_edge;
 mod truenode;
