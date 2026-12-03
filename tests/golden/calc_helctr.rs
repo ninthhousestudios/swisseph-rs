@@ -43,7 +43,7 @@ fn body_from_c_id(id: i32) -> Body {
 /// Asserts `swe_calc(.., SEFLG_HELCTR|SEFLG_BARYCTR, ..)` against C directly for Sun..Pluto +
 /// Moon + Earth across the polar and XYZ frames, with/without J2000/EQUATORIAL, with/without
 /// SPEED, over the Moshier / Swiss / JPL backends. BARYCTR for all planets + Moon + Earth on
-/// Swiss/JPL (Moshier rejects BARYCTR). Sun BARYCTR returns earth_bary (same as Earth
+/// Swiss/JPL (a requested Moshier rejects BARYCTR; see baryctr_fallback.rs). Sun BARYCTR returns earth_bary (same as Earth
 /// BARYCTR), matching C's app_pos_etc_sun.
 /// 1760 cases; JPL rows skipped if de441.eph is absent.
 ///

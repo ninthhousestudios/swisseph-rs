@@ -7,14 +7,13 @@
 //! the nodes and apsides return zeros with the requested flags kept. A
 //! MOSEPH request trips the gate for every body.
 //!
-//! Known divergence, asserted rather than skipped (swisseph-rs/212): C falls
-//! the planets back to Moshier and computes Moshier's heliocentric frame as
-//! "barycentric" (Moon/Mars/Earth OK, the Sun ERR); Rust's Moshier backend
-//! rejects BARYCTR with `Error::UnsupportedFlags`.
+//! The planets fall back to Moshier, whose heliocentric frame C computes as
+//! "barycentric" (Moon/Mars/Earth OK); the barycentric Sun has no fallback
+//! and errors (swisseph-rs/212).
 //! Generator: `tests/c-gen/gen_baryctr_fallback.c` (empty ephemeris dir).
 
 use serde::Deserialize;
-use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, Error};
+use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, Error, NodApsMethod};
 
 #[derive(Deserialize)]
 struct Case {
@@ -59,7 +58,18 @@ fn baryctr_fallback_matches_c() {
                         c.retflag
                     ));
                 }
-                if r.data != c.output {
+                // Moon/Mars are bitwise. Earth carries the pre-existing Moshier
+                // HELCTR Earth residual (~1e-13° position, ~3e-11°/day speed;
+                // C's HELCTR and fallback-BARYCTR Earth are identical), so it
+                // gets `calc_helctr`'s 1e-9 / 1e-7 tolerances.
+                let ok = if body == Body::Earth {
+                    (0..6).all(|k| {
+                        (r.data[k] - c.output[k]).abs() <= if k >= 3 { 1e-7 } else { 1e-9 }
+                    })
+                } else {
+                    r.data == c.output
+                };
+                if !ok {
                     failures.push(format!("{tag}: {:?} != C {:?}", r.data, c.output));
                 }
             }
@@ -69,11 +79,9 @@ fn baryctr_fallback_matches_c() {
                 }
             }
             // C ERR on the fallback (the Sun): the missing-file serr is not ported.
-            Err(_) if c.retflag < 0 => {}
-            // swisseph-rs/212: C computes Moshier-heliocentric-as-barycentric.
-            Err(Error::UnsupportedFlags(f))
-                if f == CalcFlags::BARYCTR
-                    && matches!(body, Body::Moon | Body::Mars | Body::Earth) => {}
+            Err(Error::EphemerisNotAvailable {
+                body: Body::Sun, ..
+            }) if c.retflag < 0 && body == Body::Sun => {}
             other => failures.push(format!(
                 "{tag}: Rust {:?} vs C rc={} serr={:?}",
                 other.map(|r| (r.data, r.flags_used)),
@@ -102,4 +110,165 @@ fn baryctr_moshier_config_default_is_gated() {
             other => panic!("{body:?}: {:?}", other.map(|r| r.data)),
         }
     }
+}
+
+#[derive(Deserialize)]
+struct NodApsCase {
+    body: i32,
+    jd: f64,
+    flags: u32,
+    retflag: i32,
+    serr: String,
+    ascending: [f64; 6],
+    descending: [f64; 6],
+    perihelion: [f64; 6],
+    aphelion: [f64; 6],
+}
+
+/// `nod_aps` `SE_NODBIT_OSCU_BAR` on the same fallback (swisseph-rs/212): C
+/// samples beyond-6-AU bodies with `swe_calc(.. | SEFLG_BARYCTR)`, which on a
+/// Swiss/JPL -> Moshier fallback computes Moshier's heliocentric frame; a
+/// requested MOSEPH trips the gate (Saturn, Pluto). Tolerances are the
+/// osculating battery's (`nodaps::osc_tolerance`): the Moshier-requested rows
+/// carry the same sub-1e-10 position / speed residuals as the fallback rows.
+/// Generator: `tests/c-gen/gen_nodaps_bar_fallback.c` (empty ephemeris dir).
+#[test]
+fn nodaps_oscu_bar_fallback_matches_c() {
+    let cases: Vec<NodApsCase> = serde_json::from_str(
+        &std::fs::read_to_string(super::golden_data_path("nodaps_bar_fallback.json")).unwrap(),
+    )
+    .unwrap();
+    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+
+    let mut failures = Vec::new();
+    for c in &cases {
+        let body = Body::try_from(c.body).unwrap();
+        let flags = CalcFlags::from_bits_truncate(c.flags);
+        let tag = format!("{body:?} jd={} flags={:#x}", c.jd, c.flags);
+        match eph.nod_aps(c.jd, body, flags, NodApsMethod::OSCU_BAR) {
+            Ok(r) if c.retflag >= 0 => {
+                for (name, got, want) in [
+                    ("asc", r.ascending, c.ascending),
+                    ("desc", r.descending, c.descending),
+                    ("peri", r.perihelion, c.perihelion),
+                    ("aphe", r.aphelion, c.aphelion),
+                ] {
+                    for k in 0..6 {
+                        let diff = (got[k] - want[k]).abs();
+                        if diff > super::nodaps::osc_tolerance(name, k) {
+                            failures.push(format!(
+                                "{tag} {name}[{k}]: {} != C {}, diff {diff:.3e}",
+                                got[k], want[k]
+                            ));
+                        }
+                    }
+                }
+            }
+            Err(Error::CError(msg)) if c.retflag < 0 => {
+                if msg != c.serr {
+                    failures.push(format!("{tag}: serr {msg:?} != C {:?}", c.serr));
+                }
+            }
+            other => failures.push(format!(
+                "{tag}: Rust {:?} vs C rc={} serr={:?}",
+                other.map(|r| r.ascending),
+                c.retflag,
+                c.serr
+            )),
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+#[derive(Deserialize)]
+struct PctrCase {
+    body: i32,
+    center: i32,
+    jd: f64,
+    flags: u32,
+    retflag: i32,
+    serr: String,
+    output: [f64; 6],
+}
+
+/// `calc_pctr` on the same fallback (swisseph-rs/212): C's `swe_calc_pctr`
+/// passes the requested ephemeris bits to its internal BARYCTR `swe_calc`s,
+/// so a Swiss/JPL request computes Moshier's heliocentric frame as
+/// "barycentric" and keeps the requested bit in the returned flags; any pair
+/// with the Sun errors; a requested MOSEPH trips the gate.
+/// Generator: `tests/c-gen/gen_pctr_fallback.c` (empty ephemeris dir).
+#[test]
+fn pctr_fallback_matches_c() {
+    let cases: Vec<PctrCase> = serde_json::from_str(
+        &std::fs::read_to_string(super::golden_data_path("pctr_fallback.json")).unwrap(),
+    )
+    .unwrap();
+    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+
+    let mut failures = Vec::new();
+    for c in &cases {
+        let body = Body::try_from(c.body).unwrap();
+        let center = Body::try_from(c.center).unwrap();
+        let flags = CalcFlags::from_bits_truncate(c.flags);
+        let tag = format!("{body:?}/{center:?} jd={} flags={:#x}", c.jd, c.flags);
+        match eph.calc_pctr(c.jd, body, center, flags) {
+            Ok(r) if c.retflag >= 0 => {
+                if r.flags_used.bits() as i32 != c.retflag {
+                    failures.push(format!(
+                        "{tag}: flags_used {:#x} != C {:#x}",
+                        r.flags_used.bits(),
+                        c.retflag
+                    ));
+                }
+                // `pctr.rs` tolerances, except the speed with a Moshier Earth
+                // center (~3e-11°/day via aberration's xxctr - xxctr2): the same
+                // Moshier Earth speed residual `baryctr_fallback_matches_c` sees.
+                let speed_eps = if center == Body::Earth {
+                    1e-10
+                } else {
+                    super::pctr::SPEED_EPS
+                };
+                for k in 0..6 {
+                    let eps = if k >= 3 {
+                        speed_eps
+                    } else {
+                        super::pctr::POS_EPS
+                    };
+                    let diff = (r.data[k] - c.output[k]).abs();
+                    if diff > eps {
+                        failures.push(format!(
+                            "{tag}[{k}]: {} != C {}, diff {diff:.3e}",
+                            r.data[k], c.output[k]
+                        ));
+                    }
+                }
+            }
+            Err(Error::CError(msg)) if c.retflag < 0 && c.serr == MOSHIER_GATE => {
+                if msg != MOSHIER_GATE {
+                    failures.push(format!("{tag}: serr {msg:?}"));
+                }
+            }
+            // C ERR on the fallback (the Sun): the missing-file serr is not ported.
+            Err(Error::EphemerisNotAvailable {
+                body: Body::Sun, ..
+            }) if c.retflag < 0 && (body == Body::Sun || center == Body::Sun) => {}
+            other => failures.push(format!(
+                "{tag}: Rust {:?} vs C rc={} serr={:?}",
+                other.map(|r| (r.data, r.flags_used)),
+                c.retflag,
+                c.serr
+            )),
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

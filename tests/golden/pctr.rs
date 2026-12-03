@@ -54,8 +54,8 @@ fn eph_sweph(sidereal: Option<(i32, f64, f64)>) -> Ephemeris {
 // stateless limit (swisseph-rs/201): §9's obliquity is at the retarded t (every
 // internal swe_calc re-runs swi_check_ecliptic) while nutation stays at the
 // primed tjd+Δt; and swi_deflect_light retards the Sun by dt on Swiss/JPL.
-const POS_EPS: f64 = 1e-12;
-const SPEED_EPS: f64 = 1e-12;
+pub(super) const POS_EPS: f64 = 1e-12;
+pub(super) const SPEED_EPS: f64 = 1e-12;
 
 #[test]
 fn pctr() {

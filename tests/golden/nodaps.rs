@@ -70,7 +70,7 @@ fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFla
 /// is inside the solar disk: deflection and aberration together leave 6.6e-6°/day,
 /// and with either one off it matches exactly. Per CLAUDE.md, that deflection-speed
 /// residual is not chased further.
-fn osc_tolerance(point: &str, k: usize) -> f64 {
+pub(super) fn osc_tolerance(point: &str, k: usize) -> f64 {
     match (point, k >= 3) {
         (_, false) => 1e-10,
         ("desc", true) => 1e-5,

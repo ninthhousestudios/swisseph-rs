@@ -70,8 +70,10 @@ src/
 │                          for HELCTR/BARYCTR). C's Swiss sweplan updates both xearth and xsun to
 │                          retarded-time values while JPL's swi_pleph only updates xearth — a C-internal
 │                          backend inconsistency (~5e-8 AU); Rust uses retarded sun_bary (matching Swiss
-│                          bitwise, JPL within 5e-6°). BARYCTR Earth supported for Swiss/JPL (Moshier
-│                          rejects BARYCTR globally). SEFLG_BARYCTR for planets + Moon
+│                          bitwise, JPL within 5e-6°). BARYCTR Earth supported for Swiss/JPL; a REQUESTED
+│                          Moshier is gated in calc_with_config, while a Swiss/JPL -> Moshier
+│                          fallback computes Moshier's heliocentric frame as "barycentric" (calc_planet/
+│                          calc_moon take the HELCTR branch; the barycentric Sun errors) (swisseph-rs/212). SEFLG_BARYCTR for planets + Moon
 │                          (swisseph-rs/129): BARYCTR early-branches in apparent_planet (planet_bary
 │                          directly, same 2-pass light-time as HELCTR but no sun_bary subtraction)
 │                          and apparent_moon (moon_geo + earth_bary, single dt, no sun_bary); both
@@ -88,8 +90,11 @@ src/
 │                          aberration with center-body velocity, frame bias at retarded t, precession
 │                          at tjd, nutation at §1 priming epoch incl. nutv for speed). Deflection uses
 │                          earth_helio = earth_bary - sun_bary and planet_for_defl = xx + earth_helio
-│                          (self-consistent with the standard pipeline's convention); Moshier returns
-│                          Err (BARYCTR unsupported). Ephemeris::calc_pctr in context.rs orchestrates
+│                          (self-consistent with the standard pipeline's convention); a requested Moshier
+│                          returns the barycentric-Moshier CError; a Swiss/JPL -> Moshier fallback uses
+│                          Moshier heliocentric states with sun_bary = 0 (C's unfilled psdp), ΔT priming
+│                          on the requested source's tid_acc, flags_used keeps the requested bit
+│                          (swisseph-rs/212). Ephemeris::calc_pctr in context.rs orchestrates
 │                          (§0-§2 validation + provider-level barycentric fetches via pctr_bary_state,
 │                          §3d re-eval at t, delegates to pctr_pipeline for §4-§9, sidereal tail)
 │                          Asteroid calc (swisseph-rs/101): normalize_asteroid_aliases
@@ -550,9 +555,9 @@ src/
 │                          Ephemeris::nodaps_osc_body_j2000 (A.4.1/A.4.2 body-position helper: TRUEPOS
 │                          J2000-equatorial pos+speed in the requested helio/bary frame across all 3
 │                          backends, Moon always geocentric via the existing raw_moon_at, Earth gets
-│                          the EMB correction added back via the same raw_moon_at — Moshier rejects
-│                          want_bary=true with Error::UnsupportedFlags(BARYCTR), matching
-│                          calc_body_moshier's BARYCTR guard: Moshier has no real SSB).
+│                          the EMB correction added back via the same raw_moon_at — want_bary=true on a
+│                          requested Moshier gives the barycentric-Moshier CError; on a Swiss/JPL ->
+│                          Moshier fallback it uses the heliocentric frame, as C (swisseph-rs/212)).
 │                          CONSTRAINT-BOUND PRECISION: mean branch's apparent DESCENDING NODE is
 │                          ill-conditioned (docs/swisseph-c-potential-bugs.md §7, ~3.5e-4°pos/
 │                          1.2e-2°/day speed, tolerances in tests/golden/nodaps.rs::tolerance);
@@ -880,6 +885,11 @@ tests/
 │                          descending-node singularity). maxmin: 30 Moshier cases — Mercury/Venus/
 │                          Mars/Jupiter/Pluto × 3 epochs × {geocentric two-ellipse, heliocentric};
 │                          dmax/dmin 1e-8 (actual ~1e-10 after the 300-iter refine), dtrue 1e-9.
+│   ├── baryctr_fallback.rs — BARYCTR with a requested Swiss/JPL ephemeris and no files
+│                          (C 2.10.04, empty ephe dir; swisseph-rs/211, 212): calc (Moon/Mars bitwise,
+│                          Earth 1e-9/1e-7, Sun errors), nod_aps OSCU_BAR (osc_tolerance), calc_pctr
+│                          (pctr.rs eps; Earth-center speed 1e-10). Generators gen_baryctr_fallback.c,
+│                          gen_nodaps_bar_fallback.c, gen_pctr_fallback.c.
 │   ├── pctr.rs           — golden tests for swe_calc_pctr (swisseph-rs/90, PNOC 9). 90 cases total:
 │                          6 (ipl,iplctr) pairs {(Sun,Mars),(Earth,Mars),(Jupiter,Mars),(Moon,Venus),
 │                          (Saturn,Jupiter),(Earth,Moon)} × 3 epochs {J2000,2460600,2415020.5} × 5

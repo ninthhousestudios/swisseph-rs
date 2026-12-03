@@ -561,7 +561,9 @@ pub fn calc_planet(
     // Heliocentric (Moshier): observer is the Sun (xobs = 0 in the Moshier heliocentric frame),
     // so the position is just `planet_helio`, light-time retarded with niter=0 (single analytic
     // pass, no re-evaluation — sweph.c:2659-2664). No aberration/deflection/geocenter conversion.
-    if flags.contains(CalcFlags::HELCTR) {
+    // BARYCTR (reachable only on a Swiss/JPL -> Moshier fallback) is the same: Moshier has no
+    // barycenter, so C's xobs = 0 makes the heliocentric frame "barycentric" (swisseph-rs/212).
+    if flags.intersects(CalcFlags::HELCTR | CalcFlags::BARYCTR) {
         let mut xx = planet_helio;
         if !flags.contains(CalcFlags::TRUEPOS) {
             let dist = (xx[0] * xx[0] + xx[1] * xx[1] + xx[2] * xx[2]).sqrt();
@@ -792,7 +794,8 @@ pub fn calc_moon(
     // The Moon path computes light-time dt ONCE from the heliocentric distance (no iteration loop
     // — sweph.c:4147-4152, `xxm`), then retards analytically with the heliocentric velocity
     // (Moshier's barycentric frame == heliocentric; observer Sun == 0, so no final subtraction).
-    if flags.contains(CalcFlags::HELCTR) {
+    // BARYCTR on a Swiss/JPL -> Moshier fallback takes the same path (swisseph-rs/212).
+    if flags.intersects(CalcFlags::HELCTR | CalcFlags::BARYCTR) {
         let mut moon_helio = [0.0; 6];
         for i in 0..6 {
             moon_helio[i] = pp.planet_helio[i] + earth_helio[i];

@@ -437,6 +437,17 @@ impl Ephemeris {
         if flags.contains(CalcFlags::BARYCTR) && requested == EphemerisSource::Moshier {
             return Err(barycentric_moshier_error());
         }
+        // The barycentric Sun has no Moshier fallback (sweph.c:815): with the
+        // requested Swiss/JPL files absent, C returns the missing-file error.
+        if body == Body::Sun
+            && flags.contains(CalcFlags::BARYCTR)
+            && config.ephemeris_source == EphemerisSource::Moshier
+        {
+            return Err(Error::EphemerisNotAvailable {
+                body,
+                source: requested,
+            });
+        }
         // Heliocentric/barycentric nodes and apsides are zeros (sweph.c:931-1058),
         // returned before any ephemeris is opened: no fallback happens, so the
         // flags keep the requested ephemeris bit, not the clamped one.
@@ -1302,7 +1313,9 @@ impl Ephemeris {
     }
 
     /// Position of `body` as seen from `center` (planetocentric coordinates) at `jd_tt` (TT).
-    /// Swiss/JPL only (Moshier returns `Err`).
+    /// A requested Moshier ephemeris returns `Err` (C's barycentric-Moshier gate); a
+    /// Swiss/JPL request without files falls back to Moshier's heliocentric frame as
+    /// "barycentric", as C does (swisseph-rs/212).
     #[doc(alias = "swe_calc_pctr")]
     pub fn calc_pctr(
         &self,
@@ -1320,13 +1333,24 @@ impl Ephemeris {
                 body.to_raw_id()
             )));
         }
+        let requested =
+            crate::calc::requested_source(flags).unwrap_or(self.config.ephemeris_source);
         let config = self.effective_config(flags, &self.config);
-        let flags = crate::calc::plaus_iflag(flags, config.ephemeris_source);
+        let source = config.ephemeris_source;
+        let flags = crate::calc::plaus_iflag(flags, source);
 
-        // C's swe_calc_pctr internally calls swe_calc with SEFLG_BARYCTR.
-        // Moshier doesn't support barycentric positions → propagate the error.
-        if config.ephemeris_source == EphemerisSource::Moshier {
+        // C's swe_calc_pctr calls swe_calc with SEFLG_BARYCTR and the REQUESTED
+        // ephemeris bits, so only a requested Moshier trips the gate
+        // (sweph.c:660). On a Swiss/JPL -> Moshier fallback the barycentric Sun
+        // has no fallback (sweph.c:815) and returns the missing-file error.
+        if requested == EphemerisSource::Moshier {
             return Err(barycentric_moshier_error());
+        }
+        if source == EphemerisSource::Moshier && (body == Body::Sun || center == Body::Sun) {
+            return Err(Error::EphemerisNotAvailable {
+                body: Body::Sun,
+                source: requested,
+            });
         }
 
         // Strip HELCTR/BARYCTR from user flags (sweph.c:8059)
@@ -1335,8 +1359,8 @@ impl Ephemeris {
         let has_speed = flags.contains(CalcFlags::SPEED);
 
         // §2: Barycentric J2000-equatorial states of both bodies at tjd
-        let (xx0, _, _) = self.pctr_bary_state(jd_tt, body)?;
-        let (xxctr, _, _) = self.pctr_bary_state(jd_tt, center)?;
+        let (xx0, _, _) = self.pctr_bary_state(jd_tt, body, source)?;
+        let (xxctr, _, _) = self.pctr_bary_state(jd_tt, center, source)?;
 
         // §3: Light-time iteration + re-eval at retarded time
         let (t, dt_defl, xxsp, xx, xxctr2, eb_defl, sb_defl) = if flags.contains(CalcFlags::TRUEPOS)
@@ -1348,8 +1372,8 @@ impl Ephemeris {
             let (t, dt, xxsp) = crate::calc::pctr_light_time(jd_tt, &xx0, &xxctr, has_speed);
 
             // §3d: Re-evaluate both bodies at retarded time
-            let (xx_t, eb_t, sb_t) = self.pctr_bary_state(t, body)?;
-            let (xxctr2_t, _, _) = self.pctr_bary_state(t, center)?;
+            let (xx_t, eb_t, sb_t) = self.pctr_bary_state(t, body, source)?;
+            let (xxctr2_t, _, _) = self.pctr_bary_state(t, center, source)?;
 
             (t, dt, xxsp, xx_t, xxctr2_t, eb_t, sb_t)
         };
@@ -1363,7 +1387,17 @@ impl Ephemeris {
         // Obliquity at tjd + Δt left a ~1e-4" latitude residual (swisseph-rs/201).
         // For J2000 output the §9 ecliptic rotation uses the J2000 mean obliquity
         // (oec2000); J2000 forces NONUT so nut_val is then unused.
-        let nut_epoch = jd_tt + crate::deltat::calc_deltat(jd_tt, &config);
+        // C primes with swe_deltat_ex(tjd, epheflag) on the REQUESTED bits: on a
+        // Moshier fallback no file is open, so swi_get_tid_acc lands on
+        // SE_TIDAL_DEFAULT rather than Moshier's DE404 (swisseph-rs/212).
+        let deltat = if source == requested {
+            crate::deltat::calc_deltat(jd_tt, &config)
+        } else {
+            let mut dt_config = config.clone().into_owned();
+            dt_config.ephemeris_source = requested;
+            crate::deltat::calc_deltat(jd_tt, &dt_config)
+        };
+        let nut_epoch = jd_tt + deltat;
         let eps = if flags.contains(CalcFlags::J2000) {
             crate::obliquity::obliquity(crate::constants::J2000, flags, models)
         } else {
@@ -1386,28 +1420,80 @@ impl Ephemeris {
             self.apply_sidereal(&mut xreturn, &x2000, jd_tt, None, flags, &config)?;
         }
 
+        // C never writes the internal swe_calc's retflag back into iflag: the
+        // requested ephemeris bit survives a fallback.
         Ok(CalcResult {
             data: crate::calc::extract_output(&xreturn, flags),
-            flags_used: flags,
+            flags_used: crate::calc::with_ephe_bit(flags, requested),
         })
     }
 
-    /// Barycentric J2000-equatorial state of `body` at epoch `t`, plus Earth and
-    /// Sun barycentric states (always populated by the provider regardless of the
-    /// queried body). Swiss/JPL only — Moshier is rejected before reaching here.
+    /// Barycentric J2000-equatorial state of `body` at epoch `t` on `source`,
+    /// plus Earth and Sun barycentric states (always populated by the provider
+    /// regardless of the queried body).
+    ///
+    /// `source == Moshier` is a Swiss/JPL -> Moshier fallback (a requested
+    /// Moshier is gated in `calc_pctr`): C's BARYCTR `swe_calc` then returns
+    /// Moshier's heliocentric frame, and `swi_deflect_light` reads a Sun
+    /// (`psdp->x`) Moshier never fills — zero (swisseph-rs/212).
     #[cfg_attr(
         not(any(feature = "swisseph-files", feature = "jpl")),
         allow(unused_variables)
     )]
-    fn pctr_bary_state(&self, t: f64, body: Body) -> Result<BarycentricState, Error> {
+    fn pctr_bary_state(
+        &self,
+        t: f64,
+        body: Body,
+        source: EphemerisSource,
+    ) -> Result<BarycentricState, Error> {
         let eps_j2000 = crate::obliquity::obliquity(
             crate::constants::J2000,
             CalcFlags::empty(),
             &self.config.astro_models,
         );
 
-        match self.config.ephemeris_source {
-            EphemerisSource::Moshier => Err(barycentric_moshier_error()),
+        match source {
+            EphemerisSource::Moshier => {
+                let models = &self.config.astro_models;
+                let query = match body {
+                    Body::Sun => {
+                        return Err(Error::EphemerisNotAvailable {
+                            body,
+                            source: EphemerisSource::Moshier,
+                        });
+                    }
+                    Body::Earth
+                    | Body::MeanNode
+                    | Body::TrueNode
+                    | Body::MeanApogee
+                    | Body::OscuApogee
+                    | Body::IntpApogee
+                    | Body::IntpPerigee => Body::Sun,
+                    _ => body,
+                };
+                let pp = crate::moshier::backend::compute_pipeline(t, query, &eps_j2000, models)?;
+                let earth = pp.earth_helio;
+                let xx = match body {
+                    Body::Earth => earth,
+                    // Nodes/apsides under BARYCTR are zeros (sweph.c:896-1040).
+                    Body::MeanNode
+                    | Body::TrueNode
+                    | Body::MeanApogee
+                    | Body::OscuApogee
+                    | Body::IntpApogee
+                    | Body::IntpPerigee => [0.0; 6],
+                    // Moshier's Moon is geocentric.
+                    Body::Moon => {
+                        let mut m = pp.planet_helio;
+                        for (mi, ei) in m.iter_mut().zip(&earth) {
+                            *mi += ei;
+                        }
+                        m
+                    }
+                    _ => pp.planet_helio,
+                };
+                Ok((xx, earth, [0.0; 6]))
+            }
             #[cfg(feature = "swisseph-files")]
             EphemerisSource::Swiss => {
                 let provider = SwephProvider {
@@ -1575,11 +1661,11 @@ impl Ephemeris {
     /// around).
     ///
     /// `want_bary` (`SE_NODBIT_OSCU_BAR`) is only meaningful for Swiss/JPL,
-    /// which carry a real solar-system barycenter; Moshier has no such frame
-    /// and rejects it with the same `CError` text `calc` gives for a Moshier
-    /// `SEFLG_BARYCTR` request (C's `swe_nod_aps` goes through `swe_calc` with
-    /// BARYCTR, swecl.c). On a Swiss/JPL -> Moshier fallback C instead computes
-    /// Moshier's heliocentric frame as "barycentric"; not ported (swisseph-rs/212).
+    /// which carry a real solar-system barycenter. C's `swe_nod_aps` goes
+    /// through `swe_calc` with BARYCTR (swecl.c:5250-5286), so a REQUESTED
+    /// Moshier gets the same `CError` `calc` gives; on a Swiss/JPL -> Moshier
+    /// fallback C computes Moshier's heliocentric frame as "barycentric"
+    /// (swisseph-rs/212).
     pub(crate) fn nodaps_osc_body_j2000(
         &self,
         t: f64,
@@ -1599,7 +1685,9 @@ impl Ephemeris {
 
         let mut xx = match source {
             EphemerisSource::Moshier => {
-                if want_bary {
+                let requested =
+                    crate::calc::requested_source(flags).unwrap_or(self.config.ephemeris_source);
+                if want_bary && requested == EphemerisSource::Moshier {
                     return Err(barycentric_moshier_error());
                 }
                 if ipli == Body::Earth {
@@ -2488,9 +2576,9 @@ impl Ephemeris {
         models: &crate::types::AstroModels,
         config: &EphemerisConfig,
     ) -> Result<([f64; 24], [f64; 6]), Error> {
-        if flags.contains(CalcFlags::BARYCTR) {
-            return Err(Error::UnsupportedFlags(CalcFlags::BARYCTR));
-        }
+        // BARYCTR here is a Swiss/JPL -> Moshier fallback (a requested Moshier is
+        // gated in `calc_with_config`): C computes Moshier's heliocentric frame
+        // as "barycentric" (swisseph-rs/212). The barycentric Sun never gets here.
         match body {
             Body::Sun | Body::Earth => {
                 crate::calc::calc_sun(jd_tt, eps_j2000, flags, config, models, body == Body::Earth)
