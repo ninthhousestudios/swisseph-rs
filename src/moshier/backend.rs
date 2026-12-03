@@ -300,6 +300,14 @@ fn check_planet_range(jd: f64) -> Result<(), Error> {
     }
 }
 
+/// C `swi_moshmoon`: the geocentric J2000 equatorial Moshier Moon (position and
+/// velocity) at `jd`, erroring outside the lunar series' range.
+pub(crate) fn moshmoon(jd: f64, models: &AstroModels) -> Result<[f64; 6], Error> {
+    check_moon_range(jd)?;
+    let eps_date = obliquity(jd, CalcFlags::empty(), models);
+    Ok(compute_moon(jd, &eps_date, models))
+}
+
 /// Computes `body`'s geocentric J2000 equatorial position and velocity at `jd`
 /// using the Moshier analytical series, erroring if `jd` is outside the series'
 /// valid ephemeris range.
@@ -310,11 +318,7 @@ pub fn compute(
     models: &AstroModels,
 ) -> Result<[f64; 6], Error> {
     match body {
-        Body::Moon => {
-            check_moon_range(jd)?;
-            let eps_date = obliquity(jd, CalcFlags::empty(), models);
-            Ok(compute_moon(jd, &eps_date, models))
-        }
+        Body::Moon => moshmoon(jd, models),
         Body::Earth => Ok([0.0; 6]),
         body => {
             let table = match body {

@@ -1585,15 +1585,16 @@ pub(crate) fn raw_osc_moon_sweph(
     t: f64,
     jd_calc: f64,
 ) -> Result<[f64; 6], Error> {
-    SwephProvider {
-        planet_files: &[],
-        moon_files,
-        main_asteroid_files: &[],
-        asteroid_files: &[],
-        planet_moon_files: &[],
-        jd_calc,
-    }
-    .moon_geo(t, true)
+    // C swemoon -> sweph(SEI_MOON): no Moshier substitution; a missing Moon
+    // file sends the whole node/apogee to Moshier (swisseph-rs/206).
+    let moon_file = find_file_or_nearest(moon_files, SEI_MOON, t, jd_calc).ok_or(
+        Error::BeyondEphemerisLimits {
+            jd_tt: t,
+            start: 0.0,
+            end: 0.0,
+        },
+    )?;
+    Ok(evaluate_body(moon_file, SEI_MOON, t, true)?.0)
 }
 
 /// Raw geocentric equatorial-J2000 (pre-bias) JPL moon (pos+vel) at `t`.
@@ -1639,10 +1640,30 @@ pub(crate) struct SwephPositions {
     pub(crate) sun_bary: [f64; 6],
 }
 
+/// C `sweplan`'s geocentric Moon (sweph.c:2003-2022): the Moon file named for
+/// the date, or — when that file is not installed (`sweph()` NOT_AVAILABLE,
+/// `fptr == NULL`) — `swi_moshmoon`, with the flags staying SWIEPH. Feeds the
+/// Earth = EMB - Moon offset of every Swiss planet evaluation and the Swiss
+/// `SE_MOON` result (swisseph-rs/206). The osculating node/apogee read the
+/// Moon file directly and do NOT take this substitution (`raw_osc_moon_sweph`).
+#[cfg(feature = "swisseph-files")]
+pub(crate) fn sweplan_moon(
+    moon_files: &[SwissEphFile],
+    jd: f64,
+    jd_calc: f64,
+    need_speed: bool,
+    models: &AstroModels,
+) -> Result<[f64; 6], Error> {
+    match find_file_or_nearest(moon_files, SEI_MOON, jd, jd_calc) {
+        Some(f) => Ok(evaluate_body(f, SEI_MOON, jd, need_speed)?.0),
+        None => crate::moshier::backend::moshmoon(jd, models),
+    }
+}
+
 #[cfg(feature = "swisseph-files")]
 pub(crate) fn sweph_positions(
     planet_file: &SwissEphFile,
-    moon_file: &SwissEphFile,
+    moon_geo: &[f64; 6],
     body_id: i32,
     jd: f64,
     need_speed: bool,
@@ -1650,7 +1671,6 @@ pub(crate) fn sweph_positions(
     let n = if need_speed { 6 } else { 3 };
 
     let (emb, _) = evaluate_body(planet_file, 0, jd, need_speed)?;
-    let (moon_geo, _) = evaluate_body(moon_file, SEI_MOON, jd, need_speed)?;
 
     let mut earth_bary = [0.0; 6];
     for i in 0..n {
@@ -1694,6 +1714,13 @@ pub(crate) trait PositionProvider {
     fn positions(&self, body: Body, jd: f64, need_speed: bool) -> Result<SwephPositions, Error>;
     /// Geocentric equatorial-J2000 Moon at `jd`.
     fn moon_geo(&self, jd: f64, need_speed: bool) -> Result<[f64; 6], Error>;
+    /// Whether `moon_geo(jd)` is the Moshier Moon standing in for a missing
+    /// Moon file ([`sweplan_moon`]). C's `swi_moshmoon` then leaves the Moon's
+    /// `iephe` at MOSEPH, so `app_pos_etc_moon` takes its Moshier light-time
+    /// branch while the flags stay SWIEPH (swisseph-rs/206).
+    fn moon_from_moshier(&self, _jd: f64) -> bool {
+        false
+    }
     /// Whether `positions()` returns sun_bary freshly evaluated at the requested
     /// epoch. Swiss (sweplan) batch-fetches sun_bary alongside earth; JPL
     /// (swi_pleph) only fetches the target body. Affects Earth HELCTR light-time.
@@ -1712,6 +1739,9 @@ pub(crate) struct SwephProvider<'a> {
     /// Date of the enclosing `swe_calc` call: evaluations within a day of it
     /// choose their file by it (see [`find_file_for_jd`]).
     pub(crate) jd_calc: f64,
+    /// Models for the Moshier Moon that replaces a missing Moon file
+    /// ([`sweplan_moon`]).
+    pub(crate) models: &'a AstroModels,
 }
 
 /// Days of slop allowed past a file's per-body coverage before declaring a jd
@@ -1793,13 +1823,8 @@ impl<'a> PositionProvider for SwephProvider<'a> {
                     end: 0.0,
                 },
             )?;
-            let moon_file = find_file_or_nearest(self.moon_files, SEI_MOON, jd, self.jd_calc)
-                .ok_or(Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: 0.0,
-                    end: 0.0,
-                })?;
-            let mut pos = sweph_positions(planet_file, moon_file, 0, jd, need_speed)?;
+            let moon_geo = self.moon_geo(jd, need_speed)?;
+            let mut pos = sweph_positions(planet_file, &moon_geo, 0, jd, need_speed)?;
             let n = if need_speed { 6 } else { 3 };
             let (mut ast, _) = evaluate_body(ast_file, body_id, jd, need_speed)?;
             for i in 0..n {
@@ -1820,13 +1845,8 @@ impl<'a> PositionProvider for SwephProvider<'a> {
                     end: 0.0,
                 },
             )?;
-            let moon_file = find_file_or_nearest(self.moon_files, SEI_MOON, jd, self.jd_calc)
-                .ok_or(Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: 0.0,
-                    end: 0.0,
-                })?;
-            let mut pos = sweph_positions(planet_file, moon_file, 0, jd, need_speed)?;
+            let moon_geo = self.moon_geo(jd, need_speed)?;
+            let mut pos = sweph_positions(planet_file, &moon_geo, 0, jd, need_speed)?;
             let n = if need_speed { 6 } else { 3 };
             let (mut ast, _) = evaluate_body(ast_file, body_id, jd, need_speed)?;
             for i in 0..n {
@@ -1855,14 +1875,8 @@ impl<'a> PositionProvider for SwephProvider<'a> {
                     start: 0.0,
                     end: 0.0,
                 })?;
-            let lm_file = find_file_or_nearest(self.moon_files, SEI_MOON, jd, self.jd_calc).ok_or(
-                Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: 0.0,
-                    end: 0.0,
-                },
-            )?;
-            let mut pos = sweph_positions(planet_file, lm_file, parent_id, jd, need_speed)?;
+            let moon_geo = self.moon_geo(jd, need_speed)?;
+            let mut pos = sweph_positions(planet_file, &moon_geo, parent_id, jd, need_speed)?;
             let n = if need_speed { 6 } else { 3 };
             let (offset, _) = evaluate_body(moon_file, body_id, jd, need_speed)?;
             #[allow(clippy::needless_range_loop)]
@@ -1877,26 +1891,17 @@ impl<'a> PositionProvider for SwephProvider<'a> {
                     start: 0.0,
                     end: 0.0,
                 })?;
-            let moon_file = find_file_or_nearest(self.moon_files, SEI_MOON, jd, self.jd_calc)
-                .ok_or(Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: 0.0,
-                    end: 0.0,
-                })?;
-            sweph_positions(planet_file, moon_file, body_id, jd, need_speed)
+            let moon_geo = self.moon_geo(jd, need_speed)?;
+            sweph_positions(planet_file, &moon_geo, body_id, jd, need_speed)
         }
     }
 
     fn moon_geo(&self, jd: f64, need_speed: bool) -> Result<[f64; 6], Error> {
-        let moon_file = find_file_or_nearest(self.moon_files, SEI_MOON, jd, self.jd_calc).ok_or(
-            Error::BeyondEphemerisLimits {
-                jd_tt: jd,
-                start: 0.0,
-                end: 0.0,
-            },
-        )?;
-        let (pos, _) = evaluate_body(moon_file, SEI_MOON, jd, need_speed)?;
-        Ok(pos)
+        sweplan_moon(self.moon_files, jd, self.jd_calc, need_speed, self.models)
+    }
+
+    fn moon_from_moshier(&self, jd: f64) -> bool {
+        find_file_or_nearest(self.moon_files, SEI_MOON, jd, self.jd_calc).is_none()
     }
 }
 
@@ -2229,6 +2234,40 @@ fn apparent_sun<P: PositionProvider>(
     ))
 }
 
+/// Light-time retarded barycentric Moon and Earth at `jd - dt` for
+/// `apparent_moon` (C `app_pos_etc_moon`, sweph.c:4393-4428).
+///
+/// Normally the ephemeris is re-evaluated at `jd - dt`. When the Moon is the
+/// Moshier stand-in for a missing Moon file, C's `switch (pdp->iephe)` takes
+/// the MOSEPH branch instead: the barycentric Moon and the Earth are linearly
+/// extrapolated from their `jd` states, speeds unchanged (swisseph-rs/206).
+fn retarded_moon_earth<P: PositionProvider>(
+    p: &P,
+    jd: f64,
+    dt: f64,
+    moon_geo: &[f64; 6],
+    pos: &SwephPositions,
+) -> Result<([f64; 6], [f64; 6]), Error> {
+    let mut moon_bary = [0.0; 6];
+    if p.moon_from_moshier(jd) {
+        let mut earth_bary = pos.earth_bary;
+        for i in 0..6 {
+            moon_bary[i] = moon_geo[i] + pos.earth_bary[i];
+        }
+        for i in 0..3 {
+            moon_bary[i] -= dt * moon_bary[i + 3];
+            earth_bary[i] = pos.earth_bary[i] - dt * pos.earth_bary[i + 3];
+        }
+        return Ok((moon_bary, earth_bary));
+    }
+    let pos_ret = p.positions(Body::Earth, jd - dt, true)?;
+    let moon_geo_ret = p.moon_geo(jd - dt, true)?;
+    for i in 0..6 {
+        moon_bary[i] = moon_geo_ret[i] + pos_ret.earth_bary[i];
+    }
+    Ok((moon_bary, pos_ret.earth_bary))
+}
+
 #[cfg_attr(
     not(any(feature = "swisseph-files", feature = "jpl")),
     allow(dead_code)
@@ -2264,10 +2303,9 @@ fn apparent_moon<P: PositionProvider>(
                 + moon_helio[2] * moon_helio[2])
                 .sqrt();
             let dt = dist * AUNIT / CLIGHT / 86400.0;
-            let pos_ret = p.positions(Body::Earth, jd - dt, true)?;
-            let moon_geo_ret = p.moon_geo(jd - dt, true)?;
+            let (moon_bary_ret, _) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
             for i in 0..6 {
-                xx[i] = moon_geo_ret[i] + pos_ret.earth_bary[i] - pos.sun_bary[i];
+                xx[i] = moon_bary_ret[i] - pos.sun_bary[i];
             }
         }
         return Ok(finish_helctr(xx, jd, flags, models));
@@ -2289,11 +2327,7 @@ fn apparent_moon<P: PositionProvider>(
                 + moon_bary[2] * moon_bary[2])
                 .sqrt();
             let dt = dist * AUNIT / CLIGHT / 86400.0;
-            let pos_ret = p.positions(Body::Earth, jd - dt, true)?;
-            let moon_geo_ret = p.moon_geo(jd - dt, true)?;
-            for i in 0..6 {
-                xx[i] = moon_geo_ret[i] + pos_ret.earth_bary[i];
-            }
+            (xx, _) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
         }
         return Ok(finish_helctr(xx, jd, flags, models));
     }
@@ -2307,7 +2341,8 @@ fn apparent_moon<P: PositionProvider>(
 
     // Moon geocentric from provider, shifted to topocentric (§5 — the extra
     // `xxm[i] -= xobs[i]` line that doesn't appear in the planet/Sun cases).
-    let mut xx = p.moon_geo(jd, true)?;
+    let moon_geo = p.moon_geo(jd, true)?;
+    let mut xx = moon_geo;
     for i in 0..6 {
         xx[i] -= offset[i];
     }
@@ -2317,18 +2352,16 @@ fn apparent_moon<P: PositionProvider>(
     if !flags.contains(CalcFlags::TRUEPOS) {
         let dist = (xx[0] * xx[0] + xx[1] * xx[1] + xx[2] * xx[2]).sqrt();
         let dt = dist * AUNIT / CLIGHT / 86400.0;
-        let pos_ret = p.positions(Body::Earth, jd - dt, true)?;
+        let (moon_bary_ret, earth_bary_ret) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
         let offset_ret = topo_offset(jd - dt, flags, config, models);
-        xobs2 = pos_ret.earth_bary;
+        xobs2 = earth_bary_ret;
         for i in 0..6 {
             xobs2[i] += offset_ret[i];
         }
-        let moon_geo_ret = p.moon_geo(jd - dt, true)?;
 
-        // moon_bary(t') = moon_geo(t') + earth_bary(t')
         // topocentric at retarded time: moon_bary(t') - xobs(t)
         for i in 0..6 {
-            xx[i] = moon_geo_ret[i] + pos_ret.earth_bary[i] - xobs[i];
+            xx[i] = moon_bary_ret[i] - xobs[i];
         }
     }
 
@@ -2498,6 +2531,7 @@ pub fn calc_planet_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
+        models,
     };
     apparent_planet(&p, jd, body, _eps_j2000, flags, config, models)
 }
@@ -2522,6 +2556,7 @@ pub fn calc_sun_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
+        models,
     };
     apparent_sun(&p, jd, flags, config, models, is_earth)
 }
@@ -2545,6 +2580,7 @@ pub fn calc_moon_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
+        models,
     };
     apparent_moon(&p, jd, flags, config, models)
 }
@@ -2843,6 +2879,7 @@ pub(crate) fn calc_asteroid_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
+        models,
     };
     let p = AsteroidProvider {
         inner: &inner,
@@ -2982,6 +3019,7 @@ pub(crate) fn calc_plmoon_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
+        models,
     };
     let p = PlanetMoonProvider {
         inner: &inner,
@@ -3238,6 +3276,7 @@ pub(crate) fn calc_fictitious_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
+        models,
     };
     apparent_fictitious(&p, jd, catalog, ipl, flags, config, models)
 }

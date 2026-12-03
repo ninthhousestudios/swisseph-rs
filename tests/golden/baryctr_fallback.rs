@@ -33,9 +33,9 @@ fn baryctr_fallback_matches_c() {
         &std::fs::read_to_string(super::golden_data_path("baryctr_fallback.json")).unwrap(),
     )
     .unwrap();
-    // An `Ephemeris` with no files is Moshier-configured (a Swiss config
-    // without files fails construction), so `flags` alone carries the
-    // Swiss/JPL request, as C's do.
+    // A Moshier-configured `Ephemeris` with no files, so `flags` alone
+    // carries the Swiss/JPL request, as C's do (a Swiss config with an empty
+    // dir is covered by partial_files.rs).
     let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
 
     let mut failures = Vec::new();

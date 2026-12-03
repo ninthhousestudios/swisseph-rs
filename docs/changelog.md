@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Changed — partial `.se1` file sets fall back per file (swisseph-rs/206)
+
+`Ephemeris::new` with `EphemerisSource::Swiss` no longer fails when `sepl_*.se1` or `semo_*.se1`
+(or both) are missing from `ephe_path`; only the directory itself must exist. As in C, the fallback
+happens per file at calc time, and `flags_used` reports it:
+
+- planet files only: Sun/planets/Earth/Moon stay Swiss (`SWIEPH`), with the Moshier Moon standing in
+  for the missing Moon file (previously every body was Moshier, e.g. the Sun ~5 mas off). The
+  osculating node/apogee fall back to Moshier.
+- Moon files only: bodies needing the planet file fall back to Moshier; the osculating node/apogee
+  stay Swiss.
+- no files: the `Ephemeris` constructs and computes Moshier (callers previously had to build a
+  Moshier config). `BARYCTR` with no ephemeris bit is then a Swiss request that falls back
+  (Moshier's heliocentric frame, as C), not the barycentric-Moshier error.
+
+Bodies that read no file (mean node/apogee, interpolated apsides, `EclipticNutation`, geocentric
+Earth, heliocentric Sun) keep the requested ephemeris bit in `flags_used` when the requested files
+are absent.
+
+`flags_used` now keeps `SPEED3` when the caller requested `SPEED3` without `SPEED` (C's retflag).
+
 ### Changed — house cusp speeds follow C 2.10.04 (swisseph-rs/163)
 
 Every house system now returns closed-form cusp speeds (`d(cusp)/d(armc) · ARMCS`, obliquity and

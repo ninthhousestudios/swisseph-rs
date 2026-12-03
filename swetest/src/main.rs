@@ -16,7 +16,9 @@ use args::{EphemerisChoice, SweTestArgs, parse_args};
 
 /// C opens ephemeris files lazily and falls back per calc, JPL -> Swiss -> Moshier
 /// (sweph.c main_planet), with no swetest error. Our backends load at construction,
-/// so a missing file fails `Ephemeris::new`: retry on the next source down. The
+/// so a missing JPL file (or ephemeris directory) fails `Ephemeris::new`: retry on
+/// the next source down. A partial `.se1` set opens and falls back per file at calc
+/// time (swisseph-rs/206). The
 /// iflag keeps the requested ephemeris bit, and `effective_config` clamps each calc
 /// to the loaded backend just as C's fallback does (swisseph-rs/200).
 pub(crate) fn open_ephemeris(parsed: &SweTestArgs) -> swisseph::Result<Ephemeris> {

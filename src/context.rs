@@ -133,13 +133,14 @@ impl Ephemeris {
                 let dir = config.ephe_path.as_ref().ok_or_else(|| {
                     Error::FileFormat("ephe_path required for Swisseph".to_string())
                 })?;
+                // A partial (or empty) file set is valid: C falls back to
+                // Moshier per file at calc time — a missing Moon file is
+                // replaced by the Moshier Moon inside the Swiss planet
+                // pipeline, a missing planet file sends the body to Moshier
+                // (swisseph-rs/206). flags_used signals the fallback. The
+                // directory itself must exist (a mistyped path still errors).
                 let planet = crate::sweph_file::open_ephemeris_files(dir, "sepl")?;
                 let moon = crate::sweph_file::open_ephemeris_files(dir, "semo")?;
-                if planet.is_empty() || moon.is_empty() {
-                    return Err(Error::FileFormat(
-                        "no planet or moon ephemeris files found".to_string(),
-                    ));
-                }
                 (planet, moon)
             }
             #[cfg(feature = "jpl")]
@@ -307,7 +308,7 @@ impl Ephemeris {
     /// `tidal_acceleration` to match, and return the modified config. When the
     /// effective source matches the config's, returns a zero-cost borrow.
     ///
-    /// Capability: Swiss requires `!planet_files.is_empty()`, Jpl requires
+    /// Capability: Swiss requires a loaded planet or moon file, Jpl requires
     /// `jpl_file.is_some()`. Unavailable → C's fallback cascade
     /// (Jpl→Swiss→Moshier), signaled via the returned source.
     pub fn effective_config<'a>(
@@ -316,10 +317,7 @@ impl Ephemeris {
         config: &'a EphemerisConfig,
     ) -> std::borrow::Cow<'a, EphemerisConfig> {
         let requested = crate::calc::requested_source(flags);
-        let effective = match requested {
-            Some(src) => self.clamp_source(src),
-            None => config.ephemeris_source,
-        };
+        let effective = self.clamp_source(requested.unwrap_or(config.ephemeris_source));
         if effective == config.ephemeris_source {
             std::borrow::Cow::Borrowed(config)
         } else {
@@ -360,14 +358,16 @@ impl Ephemeris {
                     return EphemerisSource::Jpl;
                 }
                 #[cfg(feature = "swisseph-files")]
-                if !self.planet_files.is_empty() {
+                if !self.planet_files.is_empty() || !self.moon_files.is_empty() {
                     return EphemerisSource::Swiss;
                 }
                 EphemerisSource::Moshier
             }
             EphemerisSource::Swiss => {
+                // Either file set keeps Swiss: per-file fallback happens per
+                // body at calc time (swisseph-rs/206).
                 #[cfg(feature = "swisseph-files")]
-                if !self.planet_files.is_empty() {
+                if !self.planet_files.is_empty() || !self.moon_files.is_empty() {
                     return EphemerisSource::Swiss;
                 }
                 EphemerisSource::Moshier
@@ -422,6 +422,34 @@ impl Ephemeris {
     /// (e.g. `topographic` for a different observer position). This threads the override
     /// through the entire pipeline without requiring a new `Ephemeris` instance.
     pub fn calc_with_config(
+        &self,
+        jd_tt: f64,
+        body: Body,
+        flags: CalcFlags,
+        config: &EphemerisConfig,
+    ) -> Result<CalcResult, Error> {
+        let mut r = self.calc_resolved(jd_tt, body, flags, config)?;
+        // Bodies C computes without opening an ephemeris file never fall back,
+        // so their flags keep the REQUESTED ephemeris bit even when the
+        // requested files are absent (swisseph-rs/206).
+        let file_free = match body {
+            Body::MeanNode
+            | Body::MeanApogee
+            | Body::IntpApogee
+            | Body::IntpPerigee
+            | Body::EclipticNutation => true,
+            Body::Earth => !flags.intersects(CalcFlags::HELCTR | CalcFlags::BARYCTR),
+            Body::Sun => flags.contains(CalcFlags::HELCTR),
+            _ => false,
+        };
+        if file_free {
+            let requested = crate::calc::requested_source(flags).unwrap_or(config.ephemeris_source);
+            r.flags_used = crate::calc::with_ephe_bit(r.flags_used, requested);
+        }
+        Ok(r)
+    }
+
+    fn calc_resolved(
         &self,
         jd_tt: f64,
         body: Body,
@@ -1519,6 +1547,7 @@ impl Ephemeris {
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
                     jd_calc: t, // each pctr sample is its own C swe_calc(t) (sweph.c:8455)
+                    models: &self.config.astro_models,
                 };
                 self.pctr_bary_from_provider(&provider, t, body, &eps_j2000)
             }
@@ -1632,6 +1661,7 @@ impl Ephemeris {
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
                     jd_calc: t, // C nod_aps: own swe_calc at t and at t-dt (swecl.c:5406, 5511)
+                    models,
                 };
                 let pos = provider.positions(Body::Sun, t, true)?;
                 Ok(crate::nodaps::ObsFrame {
@@ -1731,6 +1761,7 @@ impl Ephemeris {
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
                     jd_calc: t, // each nod_aps sample is its own C swe_calc(t) (swecl.c:5286)
+                    models,
                 };
                 let query = if ipli == Body::Earth { Body::Sun } else { ipli };
                 let pos = provider.positions(query, t, true)?;
@@ -3077,6 +3108,14 @@ impl Ephemeris {
         crate::calc::denormalize_positions(&mut x0, &x1, &mut x2);
         crate::calc::calc_speed_3point(&mut x1, &x0, &x2, dt);
 
+        // C's use_speed3 returns the caller's iflag, so a requested SPEED3 (without
+        // SPEED, sweph.c:429) stays set. The TOPOCTR SPEED3 forced by plaus_iflag
+        // keeps SPEED and is internal: not echoed.
+        let flags_used = if flags.contains(CalcFlags::SPEED) {
+            flags_used
+        } else {
+            flags_used | CalcFlags::SPEED3
+        };
         Ok(CalcResult {
             data: Self::extract_for_body(&x1, body, flags | CalcFlags::SPEED),
             flags_used,
@@ -3390,9 +3429,9 @@ impl Ephemeris {
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<[f64; 6], Error> {
-        use crate::calc::{find_file_or_nearest, sweph_positions};
+        use crate::calc::{find_file_or_nearest, sweph_positions, sweplan_moon};
         use crate::constants::FIXSTAR_DT;
-        use crate::sweph_file::types::{SEI_EMB, SEI_MOON};
+        use crate::sweph_file::types::SEI_EMB;
 
         // C's tsel: inside a swe_calc (star-based sidereal ayanamsa) both
         // main_planet_bary evaluations choose their file by the calc date; a direct
@@ -3405,14 +3444,9 @@ impl Ephemeris {
                 end: 0.0,
             },
         )?;
-        let moon_file = find_file_or_nearest(&self.moon_files, SEI_MOON, jd, tsel).ok_or(
-            Error::BeyondEphemerisLimits {
-                jd_tt: jd,
-                start: 0.0,
-                end: 0.0,
-            },
-        )?;
-        let pp = sweph_positions(planet_file, moon_file, SEI_EMB, jd, true)?;
+        let models = &config.astro_models;
+        let moon_geo = sweplan_moon(&self.moon_files, jd, tsel, true, models)?;
+        let pp = sweph_positions(planet_file, &moon_geo, SEI_EMB, jd, true)?;
         // C uses barycentric Earth (xearth) for parallax and aberration.
         let mut xobs = pp.earth_bary;
         let sun_bary = pp.sun_bary;
@@ -3425,17 +3459,10 @@ impl Ephemeris {
                 start: 0.0,
                 end: 0.0,
             })?;
-        let moon_file_dt = find_file_or_nearest(&self.moon_files, SEI_MOON, jd_dt, tsel_dt).ok_or(
-            Error::BeyondEphemerisLimits {
-                jd_tt: jd_dt,
-                start: 0.0,
-                end: 0.0,
-            },
-        )?;
-        let pp_dt = sweph_positions(planet_file_dt, moon_file_dt, SEI_EMB, jd_dt, true)?;
+        let moon_geo_dt = sweplan_moon(&self.moon_files, jd_dt, tsel_dt, true, models)?;
+        let pp_dt = sweph_positions(planet_file_dt, &moon_geo_dt, SEI_EMB, jd_dt, true)?;
         let mut xobs_dt = pp_dt.earth_bary;
 
-        let models = &config.astro_models;
         let offset = crate::calc::topo_offset(jd, flags, config, models);
         let offset_dt = crate::calc::topo_offset(jd_dt, flags, config, models);
         for i in 0..6 {
