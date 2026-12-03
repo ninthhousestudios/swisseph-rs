@@ -1,5 +1,9 @@
 # C Reference: Interpolated Lunar Apsides — swemmoon.c / sweph.c (`SE_INTP_APOG`=21, `SE_INTP_PERG`=22)
 
+Verified against C 2.10.04 by the swisseph-rs/195 golden tests (852 cases, 1e-12).
+One correction found: the TOPOCTR row of the flags table (now fixed). Also note `swecalc` rejects
+BARYCTR with a requested MOSEPH before dispatch (sweph.c:660), so the zero return is Swiss/JPL only.
+
 Porting reference for the "interpolated" (a.k.a. "natural"/"true Moshier") lunar apogee and perigee.
 Read this instead of the C source. C version 2.10.04.
 
@@ -285,7 +289,7 @@ Flags honoured/stripped summary:
 | Flag | Effect |
 |---|---|
 | HELCTR / BARYCTR (without TOPOCTR) | rejected in dispatch (zeros, return iflag) |
-| TOPOCTR | silently ignored (geocentric result); but suppresses the HELCTR/BARYCTR rejection (plaus_iflag) |
+| TOPOCTR | geocentric result, but with SPEED (and no NOABERR) swe_calc takes its 3-call speed path (sweph.c:435, dt = PLAN_SPEED_INTV = 0.0001): the speed is a 3-point difference of full intp_apsides calls, and at the range start the t-dt call fails the range check. Also suppresses the HELCTR/BARYCTR rejection (plaus_iflag) |
 | TRUEPOS | skips light-time (B.3); plaus_iflag also sets NOABERR/NOGDEFL (irrelevant here) |
 | NOABERR / NOGDEFL | irrelevant — aberration/deflection never applied |
 | J2000 | branch 2 (NONUT set by plaus_iflag) |

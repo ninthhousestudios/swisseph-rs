@@ -613,13 +613,10 @@ fn moon4(s: &mut MoonState) {
     s.moonpol[1] *= STR;
 }
 
-/// Computes the Moon's geocentric ecliptic-of-date polar position (longitude,
-/// latitude in radians; distance in AU) at `jd` via the Moshier lunar series.
-pub fn moshmoon2(jd: f64) -> [f64; 3] {
-    let t = (jd - J2000) / 36525.0;
-    let t2 = t * t;
-    let me = mean_elements(t);
-    let pl = mean_elements_pl(t, t2);
+/// Runs the Moshier lunar series (`moon1..moon4`) on explicit mean arguments
+/// and returns `moonpol` (lon, lat in radians; distance in AU). `t` is Julian
+/// centuries since J2000 (C's global `T`, read by `moon1`/`moon3`).
+fn moon_polar(t: f64, me: &MeanElements, pl: &PlanetaryElements) -> [f64; 3] {
     let mut s = MoonState {
         t,
         ve: pl.ve,
@@ -638,11 +635,92 @@ pub fn moshmoon2(jd: f64) -> [f64; 3] {
         ss: [[0.0; 8]; 5],
         cc: [[0.0; 8]; 5],
     };
-    moon1(&mut s, &me);
-    moon2(&mut s, &me);
-    moon3(&mut s, &me);
+    moon1(&mut s, me);
+    moon2(&mut s, me);
+    moon3(&mut s, me);
     moon4(&mut s);
     s.moonpol
+}
+
+/// Computes the Moon's geocentric ecliptic-of-date polar position (longitude,
+/// latitude in radians; distance in AU) at `jd` via the Moshier lunar series.
+pub fn moshmoon2(jd: f64) -> [f64; 3] {
+    let t = (jd - J2000) / 36525.0;
+    let t2 = t * t;
+    moon_polar(t, &mean_elements(t), &mean_elements_pl(t, t2))
+}
+
+/// Interpolated lunar apogee (`apogee = true`) or perigee at `jd`: the Moshier
+/// Moon's ecliptic-of-date polar position (lon, lat in radians; distance in AU)
+/// at the mean anomaly where its distance is extremal, found by iterated
+/// parabolic interpolation over `MP`. Port of C `swi_intp_apsides`
+/// (swemmoon.c:1854-1913).
+///
+/// C quirks kept: only `NF, D, SWELP, MP` are re-wrapped with `mods3600`; the
+/// planetary arguments are offset by the step but never shifted by `dMP`; and
+/// the result is the centre sample of the LAST pass, taken before that pass's
+/// own parabola correction (which is computed and discarded).
+pub fn intp_apsides_polar(jd: f64, apogee: bool) -> [f64; 3] {
+    let z_mp = 27.55454988;
+    let f_nf = 27.212220817 / z_mp;
+    let f_d = 29.530588835 / z_mp;
+    let f_lp = 27.321582 / z_mp;
+    let f_m = 365.2596359 / z_mp;
+    let f_ve = 224.7008001 / z_mp;
+    let f_ea = 365.2563629 / z_mp;
+    let f_ma = 686.9798519 / z_mp;
+    let f_ju = 4332.589348 / z_mp;
+    let f_sa = 10759.22722 / z_mp;
+    let t = (jd - J2000) / 36525.0;
+    let t2 = t * t;
+    let me = mean_elements(t);
+    let pl = mean_elements_pl(t, t2);
+    let s_nf = mods3600(me.nf);
+    let s_d = mods3600(me.d);
+    let s_lp = mods3600(me.swelp);
+    let s_mp = mods3600(me.mp);
+    let (mut mp, niter) = if apogee { (648000.0, 4) } else { (0.0, 5) };
+    let mut dd = 18000.0;
+    let mut pol = [0.0; 3];
+    for _ in 0..=niter {
+        let d_mp = s_mp - mp;
+        let m_lp = s_lp - d_mp;
+        let m_nf = s_nf - d_mp;
+        let m_d = s_d - d_mp;
+        let mut m_mp = s_mp - d_mp;
+        let mut rsv = [0.0; 3];
+        for (ii, r) in rsv.iter_mut().enumerate() {
+            // C: `(ii-1)*dd` is int*double, then `/f*` left to right.
+            let off = (ii as f64 - 1.0) * dd;
+            let sample_me = MeanElements {
+                m: me.m + off / f_m,
+                nf: m_nf + off / f_nf,
+                mp: m_mp + off,
+                d: m_d + off / f_d,
+                swelp: m_lp + off / f_lp,
+            };
+            let sample_pl = PlanetaryElements {
+                ve: pl.ve + off / f_ve,
+                ea: pl.ea + off / f_ea,
+                ma: pl.ma + off / f_ma,
+                ju: pl.ju + off / f_ju,
+                sa: pl.sa + off / f_sa,
+            };
+            let moonpol = moon_polar(t, &sample_me, &sample_pl);
+            if ii == 1 {
+                pol = moonpol;
+            }
+            *r = moonpol[2];
+        }
+        let mut c_mp =
+            (1.5 * rsv[0] - 2.0 * rsv[1] + 0.5 * rsv[2]) / (rsv[0] + rsv[2] - 2.0 * rsv[1]);
+        c_mp *= dd;
+        c_mp -= dd;
+        m_mp += c_mp;
+        mp = m_mp;
+        dd /= 10.0;
+    }
+    pol
 }
 
 fn corr_mean_node(jd: f64) -> f64 {

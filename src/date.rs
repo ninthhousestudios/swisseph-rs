@@ -77,6 +77,35 @@ pub fn julday(year: i32, month: i32, day: i32, hour: f64, cal: CalendarType) -> 
     jd
 }
 
+/// `"JD 2451545.0 = 01.01.2000 12:00:00 TT"`-style date label used in C error
+/// messages. Port of the static `jd_and_date` (sweph.c:2237-2258): Julian
+/// calendar (suffix `j`) before 2299160.5, time only when nonzero.
+pub(crate) fn jd_and_date(tjd: f64) -> String {
+    let mut s = if (tjd * 10.0 - (tjd * 10.0 + 0.5).floor()).abs() < 1e-6 {
+        format!("JD {tjd:.1} = ")
+    } else {
+        format!("JD {tjd:.6} = ")
+    };
+    let cal = if tjd < 2299160.5 {
+        CalendarType::Julian
+    } else {
+        CalendarType::Gregorian
+    };
+    let (year, mon, day, hour) = revjul(tjd, cal);
+    s.push_str(&format!("{day:02}.{mon:02}.{year:04}"));
+    if cal == CalendarType::Julian {
+        s.push('j');
+    }
+    if hour != 0.0 {
+        let p = crate::math::split_degrees(hour, crate::flags::SplitDegFlags::ROUND_SEC);
+        s.push_str(&format!(
+            " {}:{:02}:{:02} TT",
+            p.degrees, p.minutes, p.seconds
+        ));
+    }
+    s
+}
+
 /// Convert a Julian Day to `(year, month, day, hour)`, `hour` fractional UT. Port of `swe_revjul`.
 pub fn revjul(jd: f64, cal: CalendarType) -> (i32, i32, i32, f64) {
     let mut u0 = jd + 32082.5;

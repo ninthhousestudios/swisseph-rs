@@ -34,7 +34,7 @@ src/
 │                          fixed bodies, fictitious via catalog, asteroids via .se1 file +
 │                          seasnam.txt fallback)
 ├── math.rs             — pure math functions: normalize, chebyshev, cartpol, cotrans, poly_eval
-├── date.rs             — Julian Day ↔ calendar conversion, delta-T, UTC
+├── date.rs             — Julian Day ↔ calendar conversion, delta-T, UTC; jd_and_date (C's static "JD … = dd.mm.yyyy[j] [h:mm:ss TT]" error-text label, sweph.c:2237)
 ├── obliquity.rs        — swi_epsiln port: all 11 obliquity models
 ├── bias.rs             — swi_bias port: GCRS↔J2000 frame rotation; icrs2fk5 (RB matrix), fk4_fk5 (B1950 RA correction)
 │                          models_for_denum: C's swi_get_denum>=403 gate on every ICRS→J2000 bias — pre-DE403 JPL
@@ -80,6 +80,7 @@ src/
 │                          because SEI_SUN==SEI_EARTH in C) returns sun_bary with single analytic
 │                          light-time retardation, via finish_helctr. BARYCTR now fully implemented
 │                          for all bodies on Swiss/JPL; Moshier rejects globally. Osculating lunar node/apogee (swisseph-rs/84, PNOC 3): plan_for_osc_elem (swi_plan_for_osc_elem port — rotates a raw pre-bias geocentric moon 6-vector into ecliptic-of-date via bias->precess->nutation matrix->ecliptic->ecliptic-nutation; ALWAYS precesses to date + uses obliquity-of-date because the SEFLG_J2000/SIDEREAL skips live inside the dead `#ifdef SID_TNODE_FROM_ECL_T0` — the ref doc's Part C pseudocode is WRONG on this, verified against sweph.c:5758; speed is a PURE rotation, precessed via `precess` not `precess_speed` and nutated with nutv=None); lunar_osc_elem (sweph.c:5168, D.2-D.4: node tangent-line direction + osculating-ellipse apogee computed together, node/apogee speeds via plain central difference over speed_intv — the D.2 quadratic node speed is dead code overwritten by D.3; osc_output_frame does the xreturn[24] assembly incl. the SEFLG_J2000 re-projection elif that precesses the of-date node/apogee to J2000, position via precess/speed via precess_speed, AND returns the x2000 J2000-equatorial vector the SEFLG_SIDEREAL ECL_T0/SSY_PLANE rigorous branches need — built by removing the full nutation matrix [nutate(..., backward=true)] from the equatorial-of-date vector + precessing to J2000, per sweph.c:5527-5540; calc_inner threads this x2000 to apply_sidereal so ECL_T0/SSY_PLANE no longer silently fall back to traditional ayanamsa subtraction, swisseph-rs/84 review fix); raw_osc_moon_moshier/sweph/jpl (per-backend raw geocentric-equ-J2000 pre-bias moon pos+vel, reusing compute()/SwephProvider::moon_geo/JplProvider::moon_geo). CRITICAL: the C MOSEPH branch (sweph.c:5336-5354) has NO light-time correction — only JPL/SWIEPH re-evaluate at t-dt; Moshier node/apogee speed carries a documented stateless artifact (< 4e-6 deg/day, see CLAUDE.md <stateless_tolerance> §3).
+│                          Interpolated lunar apsides (swisseph-rs/195): calc_intp_apsis (C intp_apsides, sweph.c:5879) — Moshier lunar math on EVERY backend (flags echo the requested bit), 3 samples at (jd-0.1)+0.1 accumulated, plain central-difference polar speed, light-time quirk corrects only y,z (C loop starts at i=1); output via ecl_of_date_pipeline (the mean_element_pipeline tail, split out; guard_j2000=false because intp precesses x2000 unconditionally); SIDEREAL drops J2000 for the frame (C's if SIDEREAL / else if J2000). calc_inner: HELCTR/BARYCTR → zeros, then the [MOSHLUEPH_START, MOSHLUEPH_END] range error with C's exact text. calc_with_config: requested-Moshier + BARYCTR → "barycentric Moshier positions are not supported." for ANY body (swecalc sweph.c:660, before dispatch).
 │                          Planetocentric positions (swisseph-rs/90, PNOC 9): pctr_light_time
 │                          (§3a-§3c light-time iteration with center as observer, returns retarded
 │                          epoch + dt + speed correction xxsp), pctr_pipeline (§4-§9: planetocentric
@@ -130,7 +131,7 @@ src/
 ├── moshier/
 │   ├── mod.rs          — PlantTbl struct, PLANETS array re-export, element-count tests
 │   ├── backend.rs      — compute() public API, compute_pipeline() for calc.rs, embofs_mosh, planet/earth velocity helpers, Body dispatch; both entry points apply C's swi_moshmoon (Moon, ±0.2 d) then swi_moshplan (Earth, ±0.3 d) range gates (swisseph-rs/199)
-│   ├── moon.rs         — moshmoon2() lunar series evaluator: MeanElements, mean_elements(), chewm(), moon1–4, mean_node(), mean_apogee(), correction interpolation
+│   ├── moon.rs         — moshmoon2() lunar series evaluator: MeanElements, mean_elements(), chewm(), moon1–4 (run via moon_polar(t, &MeanElements, &PlanetaryElements)), mean_node(), mean_apogee(), correction interpolation; intp_apsides_polar(jd, apogee) — swi_intp_apsides port (parabolic search over MP for the extremal Moshier lunar distance; result is the LAST pass's centre sample before its own correction)
 │   ├── moon_tables.rs  — generated const arrays: LR/MB/LRT/BT/LRT2/BT2 + z[25] + MEAN_NODE_CORR[304] + MEAN_APSIS_CORR[304]
 │   ├── planets.rs      — moshplan2() series evaluator, sscc() harmonic recurrence, fundamental argument constants
 │   └── tables.rs       — generated const arrays: 9 planet tables (do not hand-edit, see scripts/gen_moshier_tables.py)
@@ -827,6 +828,11 @@ tests/
 │   ├── deltat.rs      — golden tests for delta-T (217 cases: 5 models × 43 epochs)
 │   ├── sidereal_time.rs — golden tests for sidereal time (128 cases: 4 models × 32 epochs)
 │   ├── mean_elements.rs — golden tests for mean node, mean apogee, ECL_NUT (231 cases: 165 tropical [3 bodies × 11 epochs × 5 flag combos] + 66 sidereal [2 lunar bodies × 11 epochs × 3 sid_modes {Lahiri, Lahiri|ECL_T0, Lahiri|SSY_PLANE}, SEFLG_SIDEREAL|SEFLG_SPEED] — regression guard for the swisseph-rs/84 review follow-up threading x2000 through mean_element_pipeline; tropical eps 1e-10, sidereal 1e-9 pos / 1e-7 speed)
+│   ├── intp_apsides.rs — golden tests for SE_INTP_APOG/SE_INTP_PERG (swisseph-rs/195: 852 cases, 2 bodies ×
+│                          {MOSEPH, SWIEPH, JPLEPH}: 11 tropical flag combos incl. TRUEPOS/TOPOCTR/RADIANS ×
+│                          9 epochs incl. the MOSHLUEPH edges, 4 sidereal combos incl. Lahiri|J2000,
+│                          HELCTR/BARYCTR/HELCTR|TOPOCTR, out-of-range error text. eps 1e-12. TOPOCTR+SPEED
+│                          at the range start errors in C too: it takes swe_calc's 3-call speed path)
 │   ├── truenode.rs     — golden tests for osculating node/apogee (swisseph-rs/84: 252 cases, 2
 │                          bodies {SE_TRUE_NODE, SE_OSCU_APOG} × {MOSEPH, SWIEPH}. 168 tropical: × 6
 │                          flag combos {SPEED, SPEED|EQUATORIAL, SPEED|XYZ, SPEED|NONUT, SPEED|J2000,
@@ -994,6 +1000,7 @@ tests/
 │   ├── deltat.json     — C-generated reference data for delta-T
 │   ├── sidereal_time.json — C-generated reference data for sidereal time
 │   ├── mean_elements.json — C-generated reference data for mean node, mean apogee, ECL_NUT (231 cases: 165 tropical + 66 sidereal)
+│   ├── intp_apsides.json — C-generated reference data for swe_calc SE_INTP_APOG/SE_INTP_PERG (852 cases; serr recorded for rc<0)
 │   ├── truenode.json   — C-generated reference data for swe_calc SE_TRUE_NODE/SE_OSCU_APOG (252 cases: 168 tropical + 84 sidereal)
 │   ├── nodaps.json     — C-generated reference data for swe_nod_aps mean branch (key "mean", 200 cases; PNOC 5 adds oscu/oscu_bar/fopoint keys)
 │   ├── moshier_backend.json — C-generated reference data for backend::compute (swe_calc with ICRS)
@@ -1047,6 +1054,7 @@ tests/
     ├── gen_pheno.c     — C harness to regenerate pheno.json (swe_pheno: Sun..Pluto × 4 epochs ×
     │                       {MOSEPH, MOSEPH|TRUEPOS, SWIEPH}; asteroids omitted, boundary-safe 1800 epoch)
     ├── gen_mean_elements.c — C harness to regenerate mean_elements.json (mean node, mean apogee, ECL_NUT; 165 tropical + 66 sidereal [MeanNode/MeanApogee × 11 epochs × 3 sid_modes via swe_set_sid_mode])
+    ├── gen_intp_apsides.c — C harness to regenerate intp_apsides.json (tools/regen-golden.sh intp_apsides; swe_set_topo(10,50,100), de441.eph)
     ├── gen_truenode.c  — C harness to regenerate truenode.json (swe_calc SE_TRUE_NODE/SE_OSCU_APOG, 2 bodies × {MOSEPH,SWIEPH}; 168 tropical [6 flags × 7 epochs] + 84 sidereal [3 sid_modes {Lahiri, Lahiri|ECL_T0, Lahiri|SSY_PLANE} × 7 epochs, via swe_set_sid_mode]; sets ephe path for SWIEPH)
     ├── gen_nodaps.c    — C harness to regenerate nodaps.json (swe_nod_aps, SE_NODBIT_MEAN: 10 bodies × 4 epochs × 5 flags = 200 cases; 2 TRUEPOS combos for tight geometry assertion)
     ├── gen_corrections.c — C harness to regenerate corrections.json (meff copied from sweph.c, swi_aberr_light direct, pipeline via swe_calc)

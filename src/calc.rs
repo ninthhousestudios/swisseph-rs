@@ -975,7 +975,23 @@ fn mean_element_pipeline(
     // Ecliptic polar → ecliptic cartesian (with speed)
     let cart = polar_to_cartesian_with_speed(*xx);
     *xx = cart;
+    ecl_of_date_pipeline(xx, jd, flags, models, true)
+}
 
+/// Output stage shared by the mean elements (`app_pos_etc_mean`) and the
+/// interpolated apsides (`intp_apsides`): `xx` is a mean-ecliptic-of-date
+/// cartesian 6-vector carrying no nutation. Rotates to the equator of date,
+/// builds the SIDEREAL `x2000`, re-projects for J2000, and finishes with
+/// [`app_pos_rest`] (forward nutation, true ecliptic). `guard_j2000` skips the
+/// sidereal `x2000` precession at exactly J2000, as `app_pos_etc_mean` does;
+/// `intp_apsides` precesses unconditionally (sweph.c:5965).
+fn ecl_of_date_pipeline(
+    xx: &mut [f64; 6],
+    jd: f64,
+    flags: CalcFlags,
+    models: &AstroModels,
+    guard_j2000: bool,
+) -> OscOutput {
     // Ecliptic → equatorial: rotate by -obliquity of date
     let eps_date = obliquity(jd, flags, models);
     let pos_eq = rotate_x_sincos([xx[0], xx[1], xx[2]], -eps_date.sin_eps, eps_date.cos_eps);
@@ -1003,7 +1019,7 @@ fn mean_element_pipeline(
     // we must too, or the sidereal SPEED comes out short by that rate.
     let x2000 = if flags.contains(CalcFlags::SIDEREAL) {
         let mut x = *xx;
-        if jd != J2000 {
+        if !guard_j2000 || jd != J2000 {
             let mut pos3 = [x[0], x[1], x[2]];
             precess(
                 &mut pos3,
@@ -1117,6 +1133,50 @@ pub fn calc_mean_apogee(
     xreturn[5] = 0.0;
 
     Ok((xreturn, x2000))
+}
+
+/// `SE_INTP_APOG` / `SE_INTP_PERG`: interpolated lunar apogee or perigee. Port
+/// of C `intp_apsides` (sweph.c:5879-6030). Always Moshier lunar math whatever
+/// the ephemeris source; the caller handles HELCTR/BARYCTR and the date range.
+///
+/// C quirks kept: the sample epochs accumulate `t += 0.1` from `jd - 0.1`; the
+/// speed is a plain central difference in the mean-ecliptic-of-date polar frame;
+/// the light-time loop starts at `i = 1`, correcting only y and z.
+pub fn calc_intp_apsis(jd: f64, apogee: bool, flags: CalcFlags, models: &AstroModels) -> OscOutput {
+    const SPEED_INTV: f64 = 0.1;
+    let has_speed = flags.contains(CalcFlags::SPEED);
+    let mut xpos = [[0.0; 3]; 3];
+    let mut t = jd - SPEED_INTV;
+    for (i, x) in xpos.iter_mut().enumerate() {
+        if has_speed || i == 1 {
+            *x = crate::moshier::moon::intp_apsides_polar(t, apogee);
+        }
+        t += SPEED_INTV;
+    }
+    let mut xx = [xpos[1][0], xpos[1][1], xpos[1][2], 0.0, 0.0, 0.0];
+    if has_speed {
+        xx[3] = diff_radians(xpos[2][0], xpos[0][0]) / SPEED_INTV / 2.0;
+        xx[4] = (xpos[2][1] - xpos[0][1]) / SPEED_INTV / 2.0;
+        xx[5] = (xpos[2][2] - xpos[0][2]) / SPEED_INTV / 2.0;
+    }
+    let mut xx = polar_to_cartesian_with_speed(xx);
+    if !flags.contains(CalcFlags::TRUEPOS) {
+        let dt = (xx[0] * xx[0] + xx[1] * xx[1] + xx[2] * xx[2]).sqrt() * AUNIT / CLIGHT / 86400.0;
+        // C's loop starts at i = 1 (sweph.c:5927): x is left uncorrected.
+        xx[1] -= dt * xx[4];
+        xx[2] -= dt * xx[5];
+    }
+    // C's output frames are `if SIDEREAL ... else if J2000 ...` (sweph.c:5955-5990):
+    // SIDEREAL ignores J2000, unlike app_pos_etc_mean which applies both.
+    let frame_flags = if flags.contains(CalcFlags::SIDEREAL) {
+        flags - CalcFlags::J2000
+    } else {
+        flags
+    };
+    let (mut xr, x2000) = ecl_of_date_pipeline(&mut xx, jd, frame_flags, models, false);
+    xr[0] = crate::math::normalize_degrees(xr[0]);
+    xr[12] = crate::math::normalize_degrees(xr[12]);
+    (xr, x2000)
 }
 
 /// Internal: computes the ecliptic obliquity and nutation side-channel output

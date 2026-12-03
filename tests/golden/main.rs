@@ -22,6 +22,7 @@ mod fixstar_ayanamsa;
 mod heliacal;
 mod heliacal_internals;
 mod houses;
+mod intp_apsides;
 mod jpl_denum;
 mod jpl_header;
 mod jpl_moon_edge;

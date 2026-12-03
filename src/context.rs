@@ -421,6 +421,15 @@ impl Ephemeris {
         ) {
             flags.remove(CalcFlags::DPSIDEPS_1980 | CalcFlags::JPLHOR_APPROX);
         }
+        // swecalc (sweph.c:660-664): no barycentric positions with a requested
+        // Moshier ephemeris, for any body — checked before the per-body dispatch,
+        // so it also preempts the nodes' and apsides' zero return.
+        if flags.contains(CalcFlags::BARYCTR) && config.ephemeris_source == EphemerisSource::Moshier
+        {
+            return Err(Error::CError(
+                "barycentric Moshier positions are not supported.".to_string(),
+            ));
+        }
         if flags.contains(CalcFlags::TOPOCTR) && config.topographic.is_none() {
             return Err(Error::CError(
                 "topocentric requires topographic position".to_string(),
@@ -1996,6 +2005,27 @@ impl Ephemeris {
                 Body::MeanApogee => crate::calc::calc_mean_apogee(jd_tt, flags, models)?,
                 _ => unreachable!(),
             };
+            return Ok((xr, x2000, flags));
+        }
+
+        if matches!(body, Body::IntpApogee | Body::IntpPerigee) {
+            // sweph.c:1007-1058: HELCTR/BARYCTR give zeros without an error; the
+            // date range is checked next. Moshier lunar math whatever the source,
+            // and the returned flags keep the requested ephemeris bit.
+            if flags.intersects(CalcFlags::HELCTR | CalcFlags::BARYCTR) {
+                return Ok(([0.0; 24], [0.0; 6], flags));
+            }
+            use crate::constants::{MOSHLUEPH_END, MOSHLUEPH_START};
+            if !(MOSHLUEPH_START..=MOSHLUEPH_END).contains(&jd_tt) {
+                return Err(Error::CError(format!(
+                    "interpolated apsides not available at {}; restricted to {} - {}",
+                    crate::date::jd_and_date(jd_tt),
+                    crate::date::jd_and_date(MOSHLUEPH_START),
+                    crate::date::jd_and_date(MOSHLUEPH_END),
+                )));
+            }
+            let (xr, x2000) =
+                crate::calc::calc_intp_apsis(jd_tt, body == Body::IntpApogee, flags, models);
             return Ok((xr, x2000, flags));
         }
 
