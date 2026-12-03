@@ -68,6 +68,26 @@ what the map already documents are wasting tokens. Update after landing new modu
 - Every module must have golden-data differential tests against the C library. Bitwise-exact for pure math, epsilon for iterative functions.
 </testing>
 
+<swetest_scope>
+## swetest is a probe, not a target
+The goal is a correct library. Byte-for-byte equality between Rust swetest and C swetest is
+NOT a goal. C swetest output mixes three things: CLI formatting, C's own quirks/bugs, and
+library values (sometimes contaminated by libswe's global caches — see `<stateless_tolerance>`).
+Only the last one matters.
+
+- A swetest-vs-C diff becomes a task only after it reproduces as a failing **library-level**
+  golden test (or a minimal libswe C probe vs a direct library call). If it doesn't reproduce
+  there, it's CLI behaviour: note it if interesting, don't file it.
+- Tasks filed from swetest diffs state the library function and the library-level repro, not
+  the swetest command line. Don't tag them `swetest`.
+- Do not spend effort matching C swetest row formats, option quirks, or C bugs in the CLI.
+- swetest reports every library error it discards on **stderr** (`swetest/src/liberr.rs`);
+  stdout stays C-comparable. When sweeping, read stderr: a `swetest: library error in ...` line
+  next to a blank/zero column is a library failure, not a formatting diff. New library calls in
+  swetest that discard an `Err` must go through `LibResult::lib_ok` (or `lib_ok_or_rejected`
+  where C rejects the same body class), never a bare `.ok()` / `if let Ok`.
+</swetest_scope>
+
 <stateless_tolerance>
 ## Stateless vs Stateful: Known Precision Boundaries
 

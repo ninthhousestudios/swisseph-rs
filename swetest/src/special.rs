@@ -5,6 +5,7 @@ use swisseph::types::{Body, CalendarType};
 use crate::args::{BodySpec, EclipseFilters, SpecialEvent, SweTestArgs, TimeMode};
 use crate::compute;
 use crate::format;
+use crate::liberr::LibResult;
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -144,7 +145,9 @@ fn ut_to_lmt_lat(eph: &Ephemeris, args: &SweTestArgs, t_ut: f64) -> f64 {
         TimeMode::LMT => t_ut + args.geo_longitude / 360.0,
         TimeMode::LAT => {
             let lmt = t_ut + args.geo_longitude / 360.0;
-            eph.lmt_to_lat(lmt, args.geo_longitude).unwrap_or(lmt)
+            eph.lmt_to_lat(lmt, args.geo_longitude)
+                .lib_ok(format_args!("lmt_to_lat"))
+                .unwrap_or(lmt)
         }
         _ => t_ut,
     }

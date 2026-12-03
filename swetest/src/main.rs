@@ -3,6 +3,7 @@ mod args;
 mod astpos;
 mod compute;
 mod format;
+mod liberr;
 mod serr;
 mod special;
 

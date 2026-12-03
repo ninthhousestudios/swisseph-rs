@@ -4,6 +4,7 @@ use swisseph::math::normalize_degrees;
 use swisseph::types::{Body, CalendarType};
 
 use crate::args::{StepUnit, SweTestArgs};
+use crate::liberr::LibResult;
 
 const ZODIAC_NAMES: [&str; 12] = [
     "ar", "ta", "ge", "cn", "le", "vi", "li", "sc", "sa", "cp", "aq", "pi",
@@ -436,7 +437,10 @@ fn format_char(
         'R' => Some(fmt_decimal_dist(ctx.data[2], ep)),
         'r' => {
             if ctx.body == Some(Body::Moon) {
-                if let Ok(pheno) = eph.pheno(ctx.tjd_tt, Body::Moon, ctx.args.build_iflag()) {
+                if let Some(pheno) = eph
+                    .pheno(ctx.tjd_tt, Body::Moon, ctx.args.build_iflag())
+                    .lib_ok(format_args!("pheno(Moon)"))
+                {
                     Some(format!(
                         "{}\"",
                         c_space_f(pheno.0.horizontal_parallax * 3600.0, 13, 5)
@@ -461,15 +465,18 @@ fn format_char(
                     | CalcFlags::MOSEPH
                     | CalcFlags::HELCTR
                     | CalcFlags::BARYCTR);
-            let dar = match eph.orbit_max_min_true_distance(ctx.tjd_tt, body, iflagi) {
-                Ok((dmax, dmin, dtrue)) => {
+            let dar = match eph
+                .orbit_max_min_true_distance(ctx.tjd_tt, body, iflagi)
+                .lib_ok_or_rejected(format_args!("orbit_max_min_true_distance({body:?})"))
+            {
+                Some((dmax, dmin, dtrue)) => {
                     if (dmax - dmin).abs() < f64::EPSILON {
                         0
                     } else {
                         ((1.0 - (dtrue - dmin) / (dmax - dmin)) * 1000.0 + 0.5) as i32
                     }
                 }
-                Err(_) => 0,
+                None => 0,
             };
             Some(format!("{dar:>5}"))
         }
@@ -716,7 +723,7 @@ fn format_char(
             };
             let result = eph
                 .nod_aps_after_calc(ctx.tjd_tt, body, ctx.args.build_iflag(), imeth)
-                .ok()?;
+                .lib_ok_or_rejected(format_args!("nod_aps_after_calc({body:?}, {imeth:?})"))?;
             let use_dms_here = ctx.args.dms;
             let mut s = if use_dms_here {
                 dms(result.ascending[0], rflag | DmsFlags::ZODIAC, ep)
@@ -741,13 +748,16 @@ fn format_char(
             let iflag = ctx.args.build_iflag();
             let result = eph
                 .nod_aps_after_calc(ctx.tjd_tt, body, iflag, imeth)
-                .ok()?;
+                .lib_ok_or_rejected(format_args!("nod_aps_after_calc({body:?}, {imeth:?})"))?;
             let mut s = fmt_decimal(result.perihelion[0], ep);
             s.push_str(gap);
             s.push_str(&fmt_decimal(result.aphelion[0], ep));
             // focal point
             let imeth_foc = imeth | swisseph::nodaps::NodApsMethod::FOPOINT;
-            if let Ok(foc) = eph.nod_aps_after_calc(ctx.tjd_tt, body, iflag, imeth_foc) {
+            if let Some(foc) = eph
+                .nod_aps_after_calc(ctx.tjd_tt, body, iflag, imeth_foc)
+                .lib_ok_or_rejected(format_args!("nod_aps_after_calc({body:?}, {imeth_foc:?})"))
+            {
                 s.push_str(gap);
                 s.push_str(&fmt_decimal(foc.aphelion[0], ep));
             }

@@ -5,6 +5,7 @@ use swisseph::{Ephemeris, EphemerisConfig};
 
 use crate::args::{BodySpec, DiffMode, StepUnit, SweTestArgs, TimeMode, c_atoi};
 use crate::format::{self, FormatContext, FormatNeeds};
+use crate::liberr::{self, LibResult};
 
 const VERSION: &str = "0.1.0";
 pub(crate) const GREG_BOUNDARY_JD: f64 = 2299161.0; // 15 Oct 1582
@@ -394,8 +395,8 @@ pub(crate) fn print_header(
     let no_nut = args.sidereal || iflag.contains(CalcFlags::NONUT);
     let ecl_nut = eph
         .calc(info.tjd_tt, Body::EclipticNutation, iflag)
-        .map(|r| r.data)
-        .unwrap_or([0.0; 6]);
+        .lib_ok(format_args!("calc(EclipticNutation) for the header"))
+        .map_or([0.0; 6], |r| r.data);
     if !args.planet_selection.contains('o') {
         if no_nut {
             // C prints x[0] = eps + nutlo[1], but under NONUT `swi_check_nutation`
@@ -581,9 +582,15 @@ fn compute_supplementary(
             return Some([0.0; 6]);
         }
         match star {
-            Some(s) => eph.fixstar2(s, tjd_tt, fl).ok().map(|(_, r)| r.data),
+            Some(s) => eph
+                .fixstar2(s, tjd_tt, fl)
+                .lib_ok(format_args!("fixstar2({s}, {fl:?})"))
+                .map(|(_, r)| r.data),
             None => body
-                .and_then(|b| eph.calc(tjd_tt, b, fl).ok())
+                .and_then(|b| {
+                    eph.calc(tjd_tt, b, fl)
+                        .lib_ok(format_args!("calc({b:?}, {fl:?})"))
+                })
                 .map(|r| r.data),
         }
     };
@@ -592,7 +599,9 @@ fn compute_supplementary(
         if failed || star.is_some() {
             return calc(fl);
         }
-        body.and_then(|b| calc_body(eph, args, tjd_tt, b, fl).ok())
+        body.and_then(|b| {
+            calc_body(eph, args, tjd_tt, b, fl).lib_ok(format_args!("calc_body({b:?}, {fl:?})"))
+        })
     };
 
     if needs.equatorial {
@@ -648,7 +657,10 @@ fn compute_supplementary(
         let sidt = swisseph::sidereal_time::sidereal_time(tjd_ut, eph.config());
         let armc = swisseph::math::normalize_degrees(sidt * 15.0 + args.geo_longitude);
         armc_val = Some(armc);
-        if let Ok(ecl_nut) = eph.calc(tjd_tt, Body::EclipticNutation, CalcFlags::empty()) {
+        if let Some(ecl_nut) = eph
+            .calc(tjd_tt, Body::EclipticNutation, CalcFlags::empty())
+            .lib_ok(format_args!("calc(EclipticNutation) for house_pos"))
+        {
             let xobl = ecl_nut.data[0];
             let hsys = swisseph::types::HouseSystem::try_from(args.house_system as u8)
                 .unwrap_or(swisseph::types::HouseSystem::Placidus);
@@ -661,16 +673,18 @@ fn compute_supplementary(
                     // With a star name the body is ignored.
                     let target = body.or(star.map(|_| Body::Sun)).filter(|_| !failed);
                     if let Some(target) = target
-                        && let Ok(hp) = eph.gauquelin_sector(
-                            tjd_ut,
-                            target,
-                            star,
-                            iflag,
-                            args.hpos_method,
-                            geopos,
-                            0.0,
-                            0.0,
-                        )
+                        && let Some(hp) = eph
+                            .gauquelin_sector(
+                                tjd_ut,
+                                target,
+                                star,
+                                iflag,
+                                args.hpos_method,
+                                geopos,
+                                0.0,
+                                0.0,
+                            )
+                            .lib_ok(format_args!("gauquelin_sector({target:?})"))
                     {
                         hposj = Some(hp);
                         hpos = Some((hp - 1.0) * 10.0);
@@ -680,8 +694,9 @@ fn compute_supplementary(
                     if args.hpos_method == 1 {
                         xpin[1] = 0.0;
                     }
-                    if let Ok(hp) =
+                    if let Some(hp) =
                         swisseph::houses::house_pos(armc, args.geo_latitude, xobl, hsys, xpin, None)
+                            .lib_ok(format_args!("house_pos({hsys:?})"))
                     {
                         hposj = Some(hp);
                         if hsys == swisseph::types::HouseSystem::Gauquelin {
@@ -706,7 +721,9 @@ fn compute_supplementary(
     if needs.phenomena && (failed || star.is_some()) {
         let mut a = [0.0; 6];
         if let Some(s) = star.filter(|_| !failed)
-            && let Ok((_, mag)) = eph.fixstar2_mag(s)
+            && let Some((_, mag)) = eph
+                .fixstar2_mag(s)
+                .lib_ok(format_args!("fixstar2_mag({s})"))
         {
             a[4] = mag;
         }
@@ -714,7 +731,9 @@ fn compute_supplementary(
     } else if needs.phenomena
         && star.is_none()
         && let Some(body) = body
-        && let Ok(pheno) = eph.pheno(tjd_tt, body, iflag)
+        && let Some(pheno) = eph
+            .pheno(tjd_tt, body, iflag)
+            .lib_ok(format_args!("pheno({body:?})"))
     {
         attr = Some([
             pheno.0.phase_angle,
@@ -928,28 +947,32 @@ fn compute_body(
             [0.0; 6]
         });
         apply_diff(&mut data, &x2, args.diff_mode);
+        // Follow-up ref calcs: C zeroes on failure; report library errors.
+        let ref_or_zero = |fl: CalcFlags| -> [f64; 6] {
+            ref_calc(fl).unwrap_or_else(|e| {
+                if let Some(e) = e {
+                    liberr::report(format_args!("calc(diff reference, {fl:?})"), &e);
+                }
+                [0.0; 6]
+            })
+        };
         if let Some(ref mut eq) = xequ {
             apply_diff(
                 eq,
-                &ref_calc(iflag | CalcFlags::EQUATORIAL).unwrap_or([0.0; 6]),
+                &ref_or_zero(iflag | CalcFlags::EQUATORIAL),
                 args.diff_mode,
             );
         }
         if let Some(ref mut cart) = xcart {
-            apply_diff(
-                cart,
-                &ref_calc(iflag | CalcFlags::XYZ).unwrap_or([0.0; 6]),
-                args.diff_mode,
-            );
+            apply_diff(cart, &ref_or_zero(iflag | CalcFlags::XYZ), args.diff_mode);
         }
         if let Some(ref mut ecart) = xecart {
             let fl = iflag | CalcFlags::XYZ | CalcFlags::EQUATORIAL;
-            apply_diff(ecart, &ref_calc(fl).unwrap_or([0.0; 6]), args.diff_mode);
+            apply_diff(ecart, &ref_or_zero(fl), args.diff_mode);
         }
         if let Some(ref mut az) = xaz {
             let whicheph = iflag & (CalcFlags::SWIEPH | CalcFlags::JPLEPH | CalcFlags::MOSEPH);
-            let xt =
-                ref_calc(whicheph | CalcFlags::EQUATORIAL | CalcFlags::TOPOCTR).unwrap_or([0.0; 6]);
+            let xt = ref_or_zero(whicheph | CalcFlags::EQUATORIAL | CalcFlags::TOPOCTR);
             let az2 = eph.azalt(
                 tjd_ut,
                 swisseph::azalt::AzAltDir::EquToHor,
