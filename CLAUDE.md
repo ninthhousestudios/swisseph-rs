@@ -125,6 +125,19 @@ on the Moshier SPEED by up to ~3.6e-6 deg/day (≈0.013"/day — astronomically 
 Golden test tolerance (`tests/golden/truenode.rs`): Moshier node/apogee speeds relaxed to 5e-6;
 Swiss speeds stay at 1e-7; all positions 1e-9. (swisseph-rs/84)
 
+### 4. `swe_nod_aps` + SPEED after a JPL Horizons `swe_calc` (C-only, not a library tolerance)
+`swe_nod_aps` strips JPLHOR/JPLHOR_APPROX/DPSIDEPS_1980 (swecl.c:5121), so with a cold cache its
+result does not depend on them. Rust `nod_aps` matches that cold C call at the standard
+osculating tolerances (`tests/golden/nodaps.rs::oscu_speed_jplhor_approx_pre1962_cold`). The C
+sequence `swe_calc(te, ipl, JPLHOR|SPEED)` then `swe_nod_aps(te, ...|SPEED)` (what swetest
+`-fFS -jplhor` runs) reuses the cached Horizons nutation (`swed.nut`, keyed by date, recomputed
+only if it lacks speed). The measured C-vs-cold gap is up to ~2.2e-5 deg on the points across
+1600-2000 for every body, up to 7.4e-4 deg on a low-inclination node (Uranus, J2000; the frame
+tilt gets amplified by 1/sin i), and up to 2.6e-4 deg/day in speed. A prior calc without SPEED,
+or with NONUT, gives no leak. `nod_aps_after_calc` emulates only the non-SPEED obliquity leak
+(swisseph-rs/207). Do not extend it to SPEED, and do not file swetest diffs of this shape.
+(swisseph-rs/209)
+
 ### Do not chase sub-milliarcsecond deflection speed differences
 Four debugging sessions were spent on swisseph-rs/41 trying to exactly match C's deflection
 speed output. The root cause is that C's global state produces a slightly different geometric

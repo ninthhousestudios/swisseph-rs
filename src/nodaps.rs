@@ -424,13 +424,20 @@ fn mean_branch(ipl: Body, t: f64, do_focal_point: bool) -> [[f64; 6]; 4] {
 /// survives the whole call even though `swe_nod_aps` strips JPLHOR/JPLHOR_APPROX
 /// from its own flags. Under JPLHOR_APPROX that obliquity differs (Vondrak plus
 /// the dcor_eps_jpl offset, or IAU 1976 before 1962; swephlib.c:899-965), which
-/// tilts the osculating node/apsis frame. With SPEED, the first sample at
-/// `te - dt` refreshes the cache.
+/// tilts the osculating node/apsis frame. With SPEED, the off-`te` samples
+/// refresh the obliquity cache (residual leak <= 4e-10 deg, C probe).
 ///
-/// Nutation does not leak: `swed.nut` is also keyed by date, but the
-/// `swe_calc(te, ipli, iflg0)` at swecl.c:5248 runs for every body, the Moon
-/// included, and carries SPEED without NONUT. That recomputes the cache, which a
-/// non-SPEED `prior` filled without SPEED (sweph.c:6322-6324).
+/// Non-SPEED `prior`: nutation does not leak. `swed.nut` is also keyed by date,
+/// but the `swe_calc(te, ipli, iflg0)` at swecl.c:5248 runs for every body, the
+/// Moon included, and carries SPEED without NONUT. That recomputes the cache,
+/// which a non-SPEED `prior` filled without SPEED (sweph.c:6322-6324).
+///
+/// SPEED `prior` (and so a SPEED `swe_nod_aps`): nutation DOES leak. The
+/// cached JPLHOR_APPROX nutation already has speed, so it is reused. That is
+/// ~2e-5 deg on the points (7e-4 deg on a low-inclination node), and the leak
+/// goes away if `prior` drops SPEED or adds NONUT (C probe, swisseph-rs/209).
+/// This is deliberately not emulated: this function returns the stripped
+/// `flags` for SPEED. See CLAUDE.md `<stateless_tolerance>` §4.
 fn oec_flags(flags: CalcFlags, prior_calc_flags: Option<CalcFlags>) -> CalcFlags {
     match prior_calc_flags {
         Some(prior) if !flags.contains(CalcFlags::SPEED) => prior,

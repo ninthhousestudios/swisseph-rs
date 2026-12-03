@@ -1209,7 +1209,8 @@ impl Ephemeris {
     /// approximation, which `swe_nod_aps` otherwise strips. The difference
     /// reaches ~1e-4 degrees in the osculating node longitudes under
     /// `JPLHOR_APPROX`. With `SPEED`, or without a Horizons flag, this equals
-    /// [`nod_aps`](Self::nod_aps).
+    /// [`nod_aps`](Self::nod_aps). C's SPEED sequence leaks the cached Horizons
+    /// nutation instead; that leak is not emulated (swisseph-rs/209).
     pub fn nod_aps_after_calc(
         &self,
         tjd_et: f64,
