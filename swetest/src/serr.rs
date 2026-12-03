@@ -403,29 +403,6 @@ pub(crate) fn prints_calc_error(spec: &BodySpec, ipl: i32) -> bool {
         || ipl >= PLMOON_OFFSET
 }
 
-/// C's `jd_and_date` (sweph.c:2237): "JD 2451545.0 = 01.01.2000[j][ h:mm:ss TT]".
-fn jd_and_date(tjd: f64) -> String {
-    let mut s = if (tjd * 10.0 - (tjd * 10.0 + 0.5).floor()).abs() < 1e-6 {
-        format!("JD {tjd:.1} = ")
-    } else {
-        format!("JD {tjd:.6} = ")
-    };
-    let cal = crate::compute::calendar_for_jd(tjd);
-    let (y, m, d, hour) = swisseph::date::revjul(tjd, cal);
-    s.push_str(&format!("{d:02}.{m:02}.{y:04}"));
-    if cal == swisseph::types::CalendarType::Julian {
-        s.push('j');
-    }
-    if hour != 0.0 {
-        let p = swisseph::math::split_degrees(hour, swisseph::flags::SplitDegFlags::ROUND_SEC);
-        s.push_str(&format!(
-            " {}:{:02}:{:02} TT",
-            p.degrees, p.minutes, p.seconds
-        ));
-    }
-    s
-}
-
 /// The ephemeris path as C's `swe_set_ephe_path` stores it: with a trailing `/`.
 fn ephe_path_display(args: &SweTestArgs) -> String {
     let mut p = args.ephe_dir.clone().unwrap_or_else(|| ".".to_owned());
@@ -485,9 +462,9 @@ pub(crate) fn calc_serr(
             };
             format!(
                 "{name} not available at {}; restricted to {} - {}",
-                jd_and_date(*jd_tt),
-                jd_and_date(start),
-                jd_and_date(end)
+                swisseph::date::jd_and_date(*jd_tt),
+                swisseph::date::jd_and_date(start),
+                swisseph::date::jd_and_date(end)
             )
         }
         (
@@ -496,9 +473,9 @@ pub(crate) fn calc_serr(
         ) => {
             format!(
                 "interpolated apsides not available at {}; restricted to {} - {}",
-                jd_and_date(*jd_tt),
-                jd_and_date(*start),
-                jd_and_date(*end)
+                swisseph::date::jd_and_date(*jd_tt),
+                swisseph::date::jd_and_date(*start),
+                swisseph::date::jd_and_date(*end)
             )
         }
         (Error::BeyondEphemerisLimits { jd_tt, start, end }, Some(b))
@@ -578,9 +555,17 @@ pub(crate) fn calc_serr(
 /// sweph.c:2494-2499: where `tjd` falls outside a file's `(start, end)`.
 fn limit_text(tjd: f64, (t0, t1): (f64, f64)) -> String {
     if tjd < t0 {
-        format!("{} < lower limit {};", jd_and_date(tjd), jd_and_date(t0))
+        format!(
+            "{} < lower limit {};",
+            swisseph::date::jd_and_date(tjd),
+            swisseph::date::jd_and_date(t0)
+        )
     } else {
-        format!("{} > upper limit {};", jd_and_date(tjd), jd_and_date(t1))
+        format!(
+            "{} > upper limit {};",
+            swisseph::date::jd_and_date(tjd),
+            swisseph::date::jd_and_date(t1)
+        )
     }
 }
 
@@ -877,10 +862,16 @@ mod tests {
 
     #[test]
     fn jd_and_date_matches_c() {
-        assert_eq!(jd_and_date(2451544.5), "JD 2451544.5 = 01.01.2000");
-        assert_eq!(jd_and_date(-105192.5), "JD -105192.5 = 01.01.-5000j");
         assert_eq!(
-            jd_and_date(2451545.0),
+            swisseph::date::jd_and_date(2451544.5),
+            "JD 2451544.5 = 01.01.2000"
+        );
+        assert_eq!(
+            swisseph::date::jd_and_date(-105192.5),
+            "JD -105192.5 = 01.01.-5000j"
+        );
+        assert_eq!(
+            swisseph::date::jd_and_date(2451545.0),
             "JD 2451545.0 = 01.01.2000 12:00:00 TT"
         );
     }

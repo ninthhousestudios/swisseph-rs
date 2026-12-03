@@ -80,7 +80,7 @@ pub fn julday(year: i32, month: i32, day: i32, hour: f64, cal: CalendarType) -> 
 /// `"JD 2451545.0 = 01.01.2000 12:00:00 TT"`-style date label used in C error
 /// messages. Port of the static `jd_and_date` (sweph.c:2237-2258): Julian
 /// calendar (suffix `j`) before 2299160.5, time only when nonzero.
-pub(crate) fn jd_and_date(tjd: f64) -> String {
+pub fn jd_and_date(tjd: f64) -> String {
     let mut s = if (tjd * 10.0 - (tjd * 10.0 + 0.5).floor()).abs() < 1e-6 {
         format!("JD {tjd:.1} = ")
     } else {
