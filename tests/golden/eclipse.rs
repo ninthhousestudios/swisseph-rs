@@ -1054,6 +1054,8 @@ fn occ_when_glob_ifltype() {
 /// `occ_where`/`occ_when_glob`, both search directions. The star cases exercise the point-source
 /// contact-1/4-aliased-from-2/3 branch (swecl.c:2696-2699, c-ref-occultation.md §3 step 9); the
 /// Venus/forward case exercises `OCC_BEG_DAYLIGHT`/`OCC_END_DAYLIGHT` (retval bits 8192/16384).
+/// Cases 4-7 use observers where the body rises or sets mid-occultation, so `time_rise`/`time_set`
+/// (tret[5]/[6]) are non-zero -- rise and set for each of Venus and Aldebaran (swisseph-rs/93).
 #[test]
 fn occ_when_loc() {
     let data = load();

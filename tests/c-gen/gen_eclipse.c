@@ -18,8 +18,8 @@
  * Compile (from repo root):
  *   cc -O2 -I../swisseph -o tests/c-gen/gen_eclipse tests/c-gen/gen_eclipse.c \
  *      -L../swisseph -lswe -lm
- * Run:
- *   ./tests/c-gen/gen_eclipse > tests/golden-data/eclipse.json
+ * Run (from tests/c-gen, so swe_set_ephe_path("../../ephe") finds the repo's sefstars.txt):
+ *   cd tests/c-gen && ./gen_eclipse > ../golden-data/eclipse.json
  */
 
 #include <stdio.h>
@@ -361,44 +361,58 @@ int main(void) {
     printf("\n  ],\n");
 
     /* === occ_when_loc === */
-    /* Venus (planet, finite disc) + Aldebaran (star, point source) -- same two occulted-body
-     * shapes as occ_where/occ_when_glob's first and third entries, skipping Mars to keep the
-     * battery small (RSE 12 spec). */
-    struct occ_body occ_when_loc_bodies[] = { occ_bodies[0], occ_bodies[2] };
-    #define N_OCC_WHEN_LOC_BODIES \
-        (sizeof(occ_when_loc_bodies) / sizeof(occ_when_loc_bodies[0]))
-    static double occ_when_loc_geopos[3] = { 8.55, 47.37, 500.0 };
-    static double occ_when_loc_tjd_start = 2451545.0;
+    /* Cases 0-3: Venus (planet, finite disc) + Aldebaran (star, point source) from Zurich at
+     * J2000, forward and backward -- same two occulted-body shapes as occ_where/occ_when_glob's
+     * first and third entries, skipping Mars to keep the battery small (RSE 12 spec). These all
+     * leave the body rise/set slots tret[5]/tret[6] zero.
+     *
+     * Cases 4-7 (swisseph-rs/93): observers chosen so the occulted body rises or sets inside the
+     * [1st,4th]-contact window, making C populate tret[5] (rise) or tret[6] (set) -- the true
+     * branch of swecl.c:2747-2750. Found with a throwaway C probe over geopos; each pair covers
+     * rise and set for one body shape (planet via ipl, star via starname). */
+    struct {
+        struct occ_body body; double geopos[3]; double tjd_start; int backward;
+    } occ_when_loc_cases[] = {
+        { { SE_VENUS, NULL },     { 8.55, 47.37, 500.0 }, 2451545.0, 0 },
+        { { SE_VENUS, NULL },     { 8.55, 47.37, 500.0 }, 2451545.0, 1 },
+        { { -1, "Aldebaran" },    { 8.55, 47.37, 500.0 }, 2451545.0, 0 },
+        { { -1, "Aldebaran" },    { 8.55, 47.37, 500.0 }, 2451545.0, 1 },
+        { { SE_VENUS, NULL },     { 40.0, -60.0, 0.0 },   2451545.0, 0 }, /* tret[5] rise */
+        { { SE_VENUS, NULL },     { -110.0, -60.0, 0.0 }, 2451545.0, 0 }, /* tret[6] set */
+        { { -1, "Aldebaran" },    { 0.0, 0.0, 0.0 },      2451545.0, 1 }, /* tret[5] rise */
+        { { -1, "Aldebaran" },    { -110.0, 20.0, 0.0 },  2451545.0, 1 }, /* tret[6] set */
+    };
+    #define N_OCC_WHEN_LOC_CASES (sizeof(occ_when_loc_cases) / sizeof(occ_when_loc_cases[0]))
     printf("  \"occ_when_loc\": [\n");
     first = 1;
-    for (size_t i = 0; i < N_OCC_WHEN_LOC_BODIES; i++) {
-        for (int backward = 0; backward <= 1; backward++) {
-            double geopos[3] = {
-                occ_when_loc_geopos[0], occ_when_loc_geopos[1], occ_when_loc_geopos[2]
-            };
-            double tjd_start = occ_when_loc_tjd_start;
-            int32 ipl = occ_when_loc_bodies[i].ipl;
-            char starbuf[AS_MAXCH] = { 0 };
-            if (occ_when_loc_bodies[i].starname != NULL)
-                strcpy(starbuf, occ_when_loc_bodies[i].starname);
-            char *starname = occ_when_loc_bodies[i].starname != NULL ? starbuf : NULL;
-            double tret[10] = { 0 };
-            double attr[20] = { 0 };
-            char serr[256] = { 0 };
-            int32 retval = swe_lun_occult_when_loc(tjd_start, ipl, starname, SEFLG_MOSEPH,
-                                                     geopos, tret, attr, backward, serr);
+    for (size_t i = 0; i < N_OCC_WHEN_LOC_CASES; i++) {
+        double geopos[3] = {
+            occ_when_loc_cases[i].geopos[0], occ_when_loc_cases[i].geopos[1],
+            occ_when_loc_cases[i].geopos[2]
+        };
+        double tjd_start = occ_when_loc_cases[i].tjd_start;
+        int backward = occ_when_loc_cases[i].backward;
+        int32 ipl = occ_when_loc_cases[i].body.ipl;
+        char starbuf[AS_MAXCH] = { 0 };
+        if (occ_when_loc_cases[i].body.starname != NULL)
+            strcpy(starbuf, occ_when_loc_cases[i].body.starname);
+        char *starname = occ_when_loc_cases[i].body.starname != NULL ? starbuf : NULL;
+        double tret[10] = { 0 };
+        double attr[20] = { 0 };
+        char serr[256] = { 0 };
+        int32 retval = swe_lun_occult_when_loc(tjd_start, ipl, starname, SEFLG_MOSEPH,
+                                                 geopos, tret, attr, backward, serr);
 
-            if (!first) printf(",\n");
-            first = 0;
-            printf("    {\"geopos\": [%.17g, %.17g, %.17g], \"tjd_start\": %.17g, \"ipl\": %d, "
-                   "\"starname\": %s, \"backward\": %s, \"retval\": %d, \"tret\": [",
-                   geopos[0], geopos[1], geopos[2], tjd_start, ipl,
-                   starname ? "\"Aldebaran\"" : "null", backward ? "true" : "false", retval);
-            for (int k = 0; k < 10; k++) printf("%s%.20e", k ? ", " : "", tret[k]);
-            printf("], \"attr\": [");
-            for (int k = 0; k < 11; k++) printf("%s%.20e", k ? ", " : "", attr[k]);
-            printf("]}");
-        }
+        if (!first) printf(",\n");
+        first = 0;
+        printf("    {\"geopos\": [%.17g, %.17g, %.17g], \"tjd_start\": %.17g, \"ipl\": %d, "
+               "\"starname\": %s, \"backward\": %s, \"retval\": %d, \"tret\": [",
+               geopos[0], geopos[1], geopos[2], tjd_start, ipl,
+               starname ? "\"Aldebaran\"" : "null", backward ? "true" : "false", retval);
+        for (int k = 0; k < 10; k++) printf("%s%.20e", k ? ", " : "", tret[k]);
+        printf("], \"attr\": [");
+        for (int k = 0; k < 11; k++) printf("%s%.20e", k ? ", " : "", attr[k]);
+        printf("]}");
     }
     printf("\n  ],\n");
 
