@@ -20,6 +20,7 @@ mod file_boundary;
 mod fixstar;
 mod fixstar_aya_boundary;
 mod fixstar_ayanamsa;
+mod fixstar_lookup;
 mod heliacal;
 mod heliacal_internals;
 mod houses;

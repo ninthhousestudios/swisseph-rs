@@ -45,7 +45,8 @@ pub struct StarCatalog {
     /// Records with a unique Bayer designation, sorted by `skey` (used for sequential-number
     /// lookup and Bayer-designation search).
     pub bayer_records: Vec<Star>,
-    /// Records with a non-empty traditional name (used for name search).
+    /// Records with a non-empty traditional name, sorted by `skey` (stable: duplicates keep
+    /// file order). Used for name and `%`-wildcard search.
     pub named_records: Vec<Star>,
     by_bayer: HashMap<String, usize>,
     by_name: HashMap<String, usize>,
@@ -234,10 +235,17 @@ fn format_search_name(input: &str) -> Result<String, Error> {
     Ok(result)
 }
 
+fn first_index_by_skey(records: &[Star]) -> HashMap<String, usize> {
+    let mut map = HashMap::with_capacity(records.len());
+    for (i, s) in records.iter().enumerate() {
+        map.entry(s.skey.clone()).or_insert(i);
+    }
+    map
+}
+
 fn parse_catalog(contents: &str) -> Result<StarCatalog, Error> {
     let mut bayer_records: Vec<Star> = Vec::new();
     let mut named_records: Vec<Star> = Vec::new();
-    let mut by_name: HashMap<String, usize> = HashMap::new();
     let mut last_bayer = String::new();
 
     for line in contents.lines() {
@@ -259,10 +267,8 @@ fn parse_catalog(contents: &str) -> Result<StarCatalog, Error> {
                 .filter(|c| *c != ' ')
                 .collect();
             let mut named = star.clone();
-            named.skey = skey.clone();
-            let idx = named_records.len();
+            named.skey = skey;
             named_records.push(named);
-            by_name.insert(skey, idx);
         }
 
         // Bayer record (consecutive dedup)
@@ -277,15 +283,17 @@ fn parse_catalog(contents: &str) -> Result<StarCatalog, Error> {
         last_bayer = star.bayer;
     }
 
-    // Sort bayer_records by skey (lexicographic == C strcmp for ASCII);
-    // sequential-number lookup uses position in this sorted array.
+    // Sort both sections by skey (byte order == C strcmp). The sort is stable, which is C's
+    // `fixedstar_name_compare` recno tie-break (255717a): equal keys keep file order.
+    // Sequential-number lookup uses positions in the sorted bayer array; the '%' wildcard
+    // scans named_records in this sorted order.
     bayer_records.sort_by(|a, b| a.skey.cmp(&b.skey));
+    named_records.sort_by(|a, b| a.skey.cmp(&b.skey));
 
-    let by_bayer: HashMap<String, usize> = bayer_records
-        .iter()
-        .enumerate()
-        .map(|(i, s)| (s.skey.clone(), i))
-        .collect();
+    // C's search walks back to the first record of equal keys, so the FIRST record in file
+    // order wins among duplicates: keep the first index, never overwrite.
+    let by_bayer = first_index_by_skey(&bayer_records);
+    let by_name = first_index_by_skey(&named_records);
 
     Ok(StarCatalog {
         bayer_records,
@@ -444,6 +452,22 @@ mod tests {
         let cat = parse_catalog(input).unwrap();
         assert_eq!(cat.n_real(), 1); // one unique bayer (alfCMa)
         assert_eq!(cat.n_named(), 2); // "alfCMa" + "Sirius"
+    }
+
+    // swisseph-rs/214: among equal skeys the FIRST record in file order wins (C 255717a),
+    // for both the name and the Bayer map. Non-consecutive Bayer duplicates survive the
+    // consecutive dedup, so the Bayer map sees both.
+    #[test]
+    fn test_duplicate_keys_first_record_wins() {
+        let input = concat!(
+            "Dup,xBay,ICRS,01,00,00,+01,00,00,0,0,0,0,1.0\n",
+            "Other,yBay,ICRS,02,00,00,+02,00,00,0,0,0,0,2.0\n",
+            "Dup,xBay,ICRS,03,00,00,+03,00,00,0,0,0,0,3.0\n",
+        );
+        let cat = parse_catalog(input).unwrap();
+        assert_eq!(cat.search("dup").unwrap().mag, 1.0);
+        assert_eq!(cat.search(",xBay").unwrap().mag, 1.0);
+        assert_eq!(cat.search("du%").unwrap().mag, 1.0);
     }
 
     #[test]
