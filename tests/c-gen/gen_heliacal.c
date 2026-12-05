@@ -162,6 +162,26 @@ int main(void) {
     run_case(&first, 2453371.4167, "sirius",
              SEFLG_SWIEPH | SE_HELFLAG_VISLIM_SCOTOPIC, "SWIEPH_VISLIM_SCOTOPIC", SEFLG_SWIEPH);
 
+    /* ── HIGH_PRECISION: full nutation/aberration instead of NONUT|TRUEPOS
+     * in object_loc / rise-set / magnitude (swisseph-rs/113) ─────────── */
+    {
+        int hp = SEFLG_SWIEPH | SE_HELFLAG_HIGH_PRECISION;
+        run_case(&first, 2453371.0,    "venus",   hp, "SWIEPH_HIGH_PRECISION", SEFLG_SWIEPH);
+        run_case(&first, 2453370.6667, "venus",   hp, "SWIEPH_HIGH_PRECISION", SEFLG_SWIEPH);
+        run_case(&first, 2453371.4167, "sirius",  hp, "SWIEPH_HIGH_PRECISION", SEFLG_SWIEPH);
+        run_case(&first, 2453371.25,   "sirius",  hp, "SWIEPH_HIGH_PRECISION", SEFLG_SWIEPH);
+        run_case(&first, 2453395.4167, "moon",    hp, "SWIEPH_HIGH_PRECISION", SEFLG_SWIEPH);
+        run_case(&first, 2453395.25,   "moon",    hp, "SWIEPH_HIGH_PRECISION", SEFLG_SWIEPH);
+        run_case(&first, 2453370.8333, "mercury", hp, "SWIEPH_HIGH_PRECISION", SEFLG_SWIEPH);
+        run_case(&first, 2453371.4167, "mercury", hp, "SWIEPH_HIGH_PRECISION", SEFLG_SWIEPH);
+        run_case(&first, 2453371.4167, "sirius",
+                 hp | SE_HELFLAG_VISLIM_DARK, "SWIEPH_HIGH_PRECISION_VISLIM_DARK", SEFLG_SWIEPH);
+        run_case(&first, 2453371.0, "venus",
+                 SEFLG_MOSEPH | SE_HELFLAG_HIGH_PRECISION, "MOSEPH_HIGH_PRECISION", SEFLG_MOSEPH);
+        run_case(&first, 2453395.4167, "moon",
+                 SEFLG_MOSEPH | SE_HELFLAG_HIGH_PRECISION, "MOSEPH_HIGH_PRECISION", SEFLG_MOSEPH);
+    }
+
     /* ── MOSEPH duplicates (planets only, no stars) ───────────── */
     run_case(&first, 2453371.0, "venus", SEFLG_MOSEPH, "MOSEPH", SEFLG_MOSEPH);
     run_case(&first, 2453370.75, "venus", SEFLG_MOSEPH, "MOSEPH", SEFLG_MOSEPH);
@@ -425,15 +445,22 @@ int main(void) {
             /* Moon evening first at young-crescent evenings, Mecca */
             {"moon", 3, 2453469.229,  dgeo_mecca, SEFLG_SWIEPH, "moon_ef_mecca1"},
             {"moon", 3, 2453498.240,  dgeo_mecca, SEFLG_SWIEPH, "moon_ef_mecca2"},
-            /* Moon with HIGH_PRECISION */
-            {"moon", 3, 2453469.229,  dgeo_mecca, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "moon_ef_mecca1_hp"},
+            /* Moon with AVKIND_VR / HIGH_PRECISION (swisseph-rs/113) */
+            {"moon", 3, 2453469.229,  dgeo_mecca, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "moon_ef_mecca1_avkindvr"},
+            {"moon", 3, 2453469.229,  dgeo_mecca, SEFLG_SWIEPH | SE_HELFLAG_HIGH_PRECISION, "moon_ef_mecca1_hp"},
             /* Venus morning first, Cairo */
             {"venus", 1, 2453720.0,   dgeo_cairo, SEFLG_SWIEPH, "venus_mf_cairo1"},
             {"venus", 2, 2453000.0,   dgeo_cairo, SEFLG_SWIEPH, "venus_el_cairo1"},
-            {"venus", 1, 2453720.0,   dgeo_cairo, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "venus_mf_cairo1_hp"},
+            {"venus", 1, 2453720.0,   dgeo_cairo, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "venus_mf_cairo1_avkindvr"},
+            {"venus", 1, 2453720.0,   dgeo_cairo, SEFLG_SWIEPH | SE_HELFLAG_HIGH_PRECISION, "venus_mf_cairo1_hp"},
+            {"venus", 2, 2453000.0,   dgeo_cairo, SEFLG_SWIEPH | SE_HELFLAG_HIGH_PRECISION, "venus_el_cairo1_hp"},
             /* Sirius morning first, Cairo */
             {"sirius", 1, 2453586.0,  dgeo_cairo, SEFLG_SWIEPH, "sirius_mf_cairo"},
-            {"sirius", 1, 2453586.0,  dgeo_cairo, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "sirius_mf_cairo_hp"},
+            {"sirius", 1, 2453586.0,  dgeo_cairo, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "sirius_mf_cairo_avkindvr"},
+            {"sirius", 1, 2453586.0,  dgeo_cairo, SEFLG_SWIEPH | SE_HELFLAG_HIGH_PRECISION, "sirius_mf_cairo_hp"},
+            {"mercury", 1, 2453720.0, dgeo_cairo, SEFLG_SWIEPH | SE_HELFLAG_HIGH_PRECISION, "mercury_mf_cairo_hp"},
+            {"moon", 4, 2453469.0,    dgeo_cairo, SEFLG_SWIEPH | SE_HELFLAG_HIGH_PRECISION, "moon_ml_cairo_hp"},
+            {"venus", 1, 2453720.0,   dgeo_cairo, SEFLG_MOSEPH | SE_HELFLAG_HIGH_PRECISION, "venus_mf_cairo_moseph_hp"},
             /* Mercury morning first, Cairo */
             {"mercury", 1, 2453720.0, dgeo_cairo, SEFLG_SWIEPH, "mercury_mf_cairo"},
             /* Venus evening last, Mecca */
