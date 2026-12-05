@@ -1086,56 +1086,17 @@ impl SweTestArgs {
     }
 }
 
-/// C `atof`: parse the longest leading decimal-float prefix (after leading
-/// whitespace), returning 0.0 when there is none.
+/// C `atof` (shared with the library's C-compatible file readers).
 fn c_atof(s: &str) -> f64 {
-    let s = s.trim_start();
-    let b = s.as_bytes();
-    let digits_from = |mut i: usize| {
-        while i < b.len() && b[i].is_ascii_digit() {
-            i += 1;
-        }
-        i
-    };
-    let mut end = usize::from(matches!(b.first(), Some(b'+' | b'-')));
-    let int_end = digits_from(end);
-    let mut has_digits = int_end > end;
-    end = int_end;
-    if b.get(end) == Some(&b'.') {
-        let frac_end = digits_from(end + 1);
-        has_digits |= frac_end > end + 1;
-        end = frac_end;
-    }
-    if !has_digits {
-        return 0.0;
-    }
-    if matches!(b.get(end), Some(b'e' | b'E')) {
-        let exp_start = end + 1 + usize::from(matches!(b.get(end + 1), Some(b'+' | b'-')));
-        let exp_end = digits_from(exp_start);
-        if exp_end > exp_start {
-            end = exp_end;
-        }
-    }
-    s[..end].parse().unwrap_or(0.0)
+    swisseph::cparse::c_atof(s.as_bytes())
 }
 
 /// C `atoi`: optional leading whitespace and sign, then the leading decimal
 /// digits; anything after is ignored and no digits gives 0 (`"5abc"` -> 5,
 /// `""` -> 0). swetest reads `-xs`/`-xv`/`-xz` this way.
 pub(crate) fn c_atoi(s: &str) -> i32 {
-    let t = s.trim_start();
-    let (neg, digits) = match t.as_bytes().first() {
-        Some(b'-') => (true, &t[1..]),
-        Some(b'+') => (false, &t[1..]),
-        _ => (false, t),
-    };
-    let n = digits
-        .bytes()
-        .take_while(u8::is_ascii_digit)
-        .fold(0i32, |acc, d| {
-            acc.saturating_mul(10).saturating_add(i32::from(d - b'0'))
-        });
-    if neg { -n } else { n }
+    let n = swisseph::cparse::c_atoi(s.as_bytes());
+    i32::try_from(n).unwrap_or(if n < 0 { i32::MIN } else { i32::MAX })
 }
 
 #[cfg(test)]

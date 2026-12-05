@@ -89,6 +89,8 @@ pub mod bias;
 pub mod calc;
 /// Relativistic corrections: aberration, light deflection, mass effect.
 pub mod corrections;
+/// C `atoi`/`atof` prefix parsing for C-compatible text readers.
+pub mod cparse;
 /// Longitude / latitude crossing search.
 pub mod crossings;
 /// Julian Day ↔ calendar conversion, delta-T, UTC.
