@@ -977,6 +977,7 @@ tests/
 │                         3 geopos all |lat|≤60 (Zurich/Null Island/Tokyo) × 2 bodies × 2 epochs ×
 │                         RISE/SET (no FORCE_SLOW — that's what selects the fast path), eps 1e-6
 │                         vs C tret0 + a same-input fast-vs-full cross-check eps 1e-5 day)
+│   ├── split_deg.rs — swe_split_deg NAKSHATRA: 35 values × 13 flag combos × 4 sid-mode states, bit-exact (swisseph-rs/216)
 │   ├── speed3_edge.rs — SPEED3 stencils straddling the Swiss->Moshier light-time edge after
 │                          sepl_18 tfstart (sepl_18+semo_18 subset, swisseph-rs/42): 96 cases, 6 bodies ×
 │                          8 offsets k·dt around the C-bisected flip date × {SPEED3, SPEED}. Mixed
@@ -1246,7 +1247,8 @@ All `pub fn`. Key functions and their line ranges:
 | polar_to_cartesian_with_speed | 267–289 | ([f64;6]) → [f64;6] |
 | cotrans | 295–302 | ([f64;3], f64) → [f64;3] |
 | cotrans_with_speed | 304–318 | ([f64;6], f64) → [f64;6] |
-| split_degrees | 332–392 | (f64, SplitDegFlags) → DegreeParts |
+| split_degrees | ~372 | (f64, SplitDegFlags) → DegreeParts — swe_split_deg with C's default sid mode |
+| split_degrees_for_mode | ~385 | (f64, SplitDegFlags, Option<SiderealMode>) → DegreeParts — NAKSHATRA path reads the mode (Sheoran 3°20' shift for TrueSheoran AND User, C bit-test quirk); golden tests/golden/split_deg.rs (swisseph-rs/216) |
 | poly_eval | 394–396 | (&[f64], f64) → f64 — Horner's method |
 | OWEN_T0S | 402 | [f64; 5] — Owen interval boundaries |
 | owen_t0_icof | 404 | (f64) → (f64, usize) — Owen interval + index |

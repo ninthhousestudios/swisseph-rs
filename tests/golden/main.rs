@@ -51,6 +51,7 @@ mod se1_header;
 mod sidereal_time;
 mod source_consistency;
 mod speed3_edge;
+mod split_deg;
 mod sweph_eval;
 mod tfend_edge;
 mod truenode;

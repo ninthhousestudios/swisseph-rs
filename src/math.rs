@@ -9,7 +9,7 @@ use std::f64::consts::PI;
 
 use crate::constants::{DEG180, DEG360, DEGTORAD, RADTODEG, TWOPI};
 use crate::flags::SplitDegFlags;
-use crate::types::DegreeParts;
+use crate::types::{DegreeParts, SiderealMode};
 
 // ---------------------------------------------------------------------------
 // Angle normalization
@@ -367,23 +367,36 @@ pub fn cotrans_with_speed(xpo: [f64; 6], eps: f64) -> [f64; 6] {
 // ---------------------------------------------------------------------------
 
 /// Split a decimal degree value into sign, degrees, minutes, seconds, and a fractional-second
-/// remainder, applying the rounding/zodiacal-sign options in `flags`. Port of `swe_split_deg`.
-pub fn split_degrees(mut ddeg: f64, flags: SplitDegFlags) -> DegreeParts {
+/// remainder, applying the rounding/zodiacal-sign/nakshatra options in `flags`. Port of
+/// `swe_split_deg` with C's default (non-Sheoran) sidereal mode; see [`split_degrees_for_mode`].
+pub fn split_degrees(ddeg: f64, flags: SplitDegFlags) -> DegreeParts {
+    split_degrees_for_mode(ddeg, flags, None)
+}
+
+/// [`split_degrees`] with the sidereal mode C's `swe_split_deg` reads from global state.
+///
+/// Only [`SplitDegFlags::NAKSHATRA`] depends on it: C `split_deg_nakshatra` shifts the input by
+/// 3°20' when `(sid_mode & SE_SIDM_TRUE_SHEORAN) == SE_SIDM_TRUE_SHEORAN` (Sheoran "Vedic"
+/// ayanamsa: 0 Aries = 3°20' Ashvini). That bit test matches `TrueSheoran` (39) and also
+/// `User` (255) — a C quirk reproduced here. `None` is C's never-set default (Fagan/Bradley).
+pub fn split_degrees_for_mode(
+    mut ddeg: f64,
+    flags: SplitDegFlags,
+    sidereal_mode: Option<SiderealMode>,
+) -> DegreeParts {
     let mut sign = 1i32;
     if ddeg < 0.0 {
+        // C checks the sign before NAKSHATRA: negative input takes the plain path.
         sign = -1;
         ddeg = -ddeg;
+    } else if flags.contains(SplitDegFlags::NAKSHATRA) {
+        let sheoran = matches!(
+            sidereal_mode,
+            Some(SiderealMode::TrueSheoran | SiderealMode::User)
+        );
+        return split_degrees_nakshatra(ddeg, flags, sheoran);
     }
-    // NAKSHATRA: silently ignored (deferred to swisseph-rs/9)
-    let mut dadd = if flags.contains(SplitDegFlags::ROUND_DEG) {
-        0.5
-    } else if flags.contains(SplitDegFlags::ROUND_MIN) {
-        0.5 / 60.0
-    } else if flags.contains(SplitDegFlags::ROUND_SEC) {
-        0.5 / 3600.0
-    } else {
-        0.0
-    };
+    let mut dadd = split_round_add(flags);
     if flags.contains(SplitDegFlags::KEEP_DEG) {
         if (ddeg + dadd) as i32 - ddeg as i32 > 0 {
             dadd = 0.0;
@@ -399,6 +412,52 @@ pub fn split_degrees(mut ddeg: f64, flags: SplitDegFlags) -> DegreeParts {
         }
         ddeg %= 30.0;
     }
+    split_dms(ddeg, flags, sign)
+}
+
+/// Port of C `split_deg_nakshatra` (swephlib.c): 27 nakshatras of 13°20'; `sign` carries the
+/// nakshatra index (0-26). ZODIACAL is ignored on this path, as in C. Input is non-negative
+/// (the caller routes negatives to the plain path), so C's `ddeg < 0` branch is dead.
+fn split_degrees_nakshatra(mut ddeg: f64, flags: SplitDegFlags, sheoran: bool) -> DegreeParts {
+    const NAKSHATRA_SIZE: f64 = 13.33333333333333;
+    // C computes the KEEP_* reference before the Sheoran shift.
+    let ddeg_help = ddeg % NAKSHATRA_SIZE;
+    if sheoran {
+        ddeg = normalize_degrees(ddeg + 3.33333333333333);
+    }
+    let mut dadd = split_round_add(flags);
+    if flags.contains(SplitDegFlags::KEEP_DEG) {
+        if (ddeg_help + dadd) as i32 - ddeg_help as i32 > 0 {
+            dadd = 0.0;
+        }
+    } else if flags.contains(SplitDegFlags::KEEP_SIGN) && ddeg_help + dadd >= NAKSHATRA_SIZE {
+        dadd = 0.0;
+    }
+    ddeg += dadd;
+    let mut nakshatra = (ddeg / NAKSHATRA_SIZE) as i32;
+    if nakshatra == 27 {
+        nakshatra = 0; // rounding up from 359.9999
+    }
+    ddeg %= NAKSHATRA_SIZE;
+    split_dms(ddeg, flags, nakshatra)
+}
+
+/// Rounding increment selected by the ROUND_* flags (DEG wins over MIN over SEC).
+fn split_round_add(flags: SplitDegFlags) -> f64 {
+    if flags.contains(SplitDegFlags::ROUND_DEG) {
+        0.5
+    } else if flags.contains(SplitDegFlags::ROUND_MIN) {
+        0.5 / 60.0
+    } else if flags.contains(SplitDegFlags::ROUND_SEC) {
+        0.5 / 3600.0
+    } else {
+        0.0
+    }
+}
+
+/// Shared degree/minute/second extraction tail of C `swe_split_deg` and `split_deg_nakshatra`,
+/// including the 2.10.04 zeroing of the fields below the rounding unit.
+fn split_dms(mut ddeg: f64, flags: SplitDegFlags, sign: i32) -> DegreeParts {
     let degrees = ddeg as i32;
     ddeg -= degrees as f64;
     let minutes = (ddeg * 60.0) as i32;
