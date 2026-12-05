@@ -46,6 +46,8 @@ src/
 ├── deltat/
 │   ├── mod.rs          — calc_deltat dispatcher (delta_t_userdef short-circuit at top,
 │   │                       swisseph-rs/124), 6 delta-T models (StephensonEtc2020 default since C 2.10.04; its <1962 branch precedes the 2016 branch, with a 1000-day blend into the tables), Bessel interpolation, future extrapolation, tidal correction
+│   ├── table.rs        — DeltaTTable: C init_dt port; swe_deltat.txt/sedeltat.txt parsed in Ephemeris::new
+│   │                       into EphemerisConfig.delta_t_table (overrides/extends DT, sets tabsiz/tabend) (swisseph-rs/215)
 │   └── data.rs         — static tables: DT (414 entries 1620–2033), DT97 (43), DT2 (27), DTCF16 (54×6 spline), DTCF20 (58×6 spline, JD-indexed)
 ├── nutation/
 │   ├── mod.rs          — router + 5 algorithms: IAU 1980, Herring 1987, IAU 2000A/B, Woolard
@@ -830,7 +832,7 @@ tests/
 │   ├── obliquity_bias.rs — golden tests for obliquity + bias
 │   ├── precession.rs  — golden tests for precession (374 cases)
 │   ├── nutation.rs    — golden tests for nutation (80 cases + router tests)
-│   ├── deltat.rs      — golden tests for delta-T (217 cases: 5 models × 43 epochs)
+│   ├── deltat.rs      — golden tests for delta-T (217 cases: 5 models × 43 epochs); golden_deltat_file: 1818 cases over 3 fixture dirs in golden-data/deltat-file/ (upstream swe_deltat.txt, sedeltat.txt fallback, gapped table)
 │   ├── sidereal_time.rs — golden tests for sidereal time (128 cases: 4 models × 32 epochs)
 │   ├── mean_elements.rs — golden tests for mean node, mean apogee, ECL_NUT (231 cases: 165 tropical [3 bodies × 11 epochs × 5 flag combos] + 66 sidereal [2 lunar bodies × 11 epochs × 3 sid_modes {Lahiri, Lahiri|ECL_T0, Lahiri|SSY_PLANE}, SEFLG_SIDEREAL|SEFLG_SPEED] — regression guard for the swisseph-rs/84 review follow-up threading x2000 through mean_element_pipeline; tropical eps 1e-10, sidereal 1e-9 pos / 1e-7 speed)
 │   ├── intp_apsides.rs — golden tests for SE_INTP_APOG/SE_INTP_PERG (swisseph-rs/195: 852 cases, 2 bodies ×
@@ -1082,6 +1084,7 @@ tests/
     ├── gen_precession.c — C harness to regenerate precession.json
     ├── gen_nutation.c  — C harness to regenerate nutation.json
     ├── gen_deltat.c    — C harness to regenerate deltat.json
+    ├── gen_deltat_file.c — C harness for deltat_file.json (forks per fixture dir: C reads the file once per process)
     ├── gen_sidereal_time.c — C harness to regenerate sidereal_time.json
     ├── gen_moshier_backend.c — C harness to regenerate moshier_backend.json (swe_calc with all corrections disabled + ICRS)
     ├── gen_moshier_moon.c — C harness to regenerate moshier_moon.json

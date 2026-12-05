@@ -58,6 +58,12 @@ pub struct EphemerisConfig {
     /// User-defined Delta T value (days). When `Some`, bypasses all Delta T models.
     /// Replaces `swe_set_delta_t_userdef`.
     pub delta_t_userdef: Option<f64>,
+    /// Yearly delta-T table overriding/extending the built-in one (C `swe_deltat.txt`).
+    /// `None` = built-in table. [`Ephemeris::new`](crate::Ephemeris::new) fills a `None` from
+    /// `ephe_path/swe_deltat.txt` (else `sedeltat.txt`) when present; a caller-supplied table
+    /// is kept. Not serialized: it is re-read from `ephe_path` on construction.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub delta_t_table: Option<crate::deltat::table::DeltaTTable>,
     /// Extra leap-second years beyond the built-in table.
     pub extra_leap_seconds: Vec<i32>,
     /// Path to a custom leap-seconds file (overrides built-in table entirely).
@@ -87,6 +93,7 @@ impl Default for EphemerisConfig {
             astro_models: AstroModels::default(),
             tidal_acceleration: None,
             delta_t_userdef: None,
+            delta_t_table: None,
             extra_leap_seconds: Vec::new(),
             leap_seconds_file: None,
             asteroid_numbers: Vec::new(),

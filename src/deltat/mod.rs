@@ -7,6 +7,8 @@
 
 /// Generated delta-T historical and tidal-acceleration tables.
 pub mod data;
+/// External `swe_deltat.txt` table override (C `init_dt`).
+pub mod table;
 
 use crate::config::EphemerisConfig;
 use crate::constants::*;
@@ -310,25 +312,24 @@ fn deltat_espenak_meeus_1620(tjd: f64, tid_acc: f64) -> f64 {
 // Tabulated + Bessel interpolation + future extrapolation (swephlib.c:2733–2839)
 // ---------------------------------------------------------------------------
 
-fn deltat_aa(tjd: f64, tid_acc: f64, model: DeltaTModel) -> f64 {
-    let tabsiz = TABSIZ;
-    let tabend = TABSTART as f64 + tabsiz as f64 - 1.0;
+fn deltat_aa(tjd: f64, tid_acc: f64, model: DeltaTModel, dt: &[f64]) -> f64 {
+    let tabend = TABSTART as f64 + dt.len() as f64 - 1.0;
     let y = 2000.0 + (tjd - 2451544.5) / 365.25;
 
     if y <= tabend {
-        bessel_interpolation(y, tid_acc)
+        bessel_interpolation(y, tid_acc, dt)
     } else {
-        future_extrapolation(y, tabend, tabsiz, model)
+        future_extrapolation(y, tabend, model, dt)
     }
 }
 
-fn bessel_interpolation(y: f64, tid_acc: f64) -> f64 {
-    let tabsiz = TABSIZ;
+fn bessel_interpolation(y: f64, tid_acc: f64, dt: &[f64]) -> f64 {
+    let tabsiz = dt.len();
     let p_int = y.floor();
     let iy = (p_int - TABSTART as f64) as usize;
     let p = y - p_int;
 
-    let mut ans = DT[iy];
+    let mut ans = dt[iy];
 
     // First order
     let k = iy + 1;
@@ -336,7 +337,7 @@ fn bessel_interpolation(y: f64, tid_acc: f64) -> f64 {
         let ans = adjust_for_tidacc(ans, y, tid_acc, TIDAL_26, false);
         return ans / 86400.0;
     }
-    ans += p * (DT[k] - DT[iy]);
+    ans += p * (dt[k] - dt[iy]);
 
     // Guard for second differences
     if iy < 1 || iy + 2 >= tabsiz {
@@ -350,7 +351,7 @@ fn bessel_interpolation(y: f64, tid_acc: f64) -> f64 {
     for (i, di) in d.iter_mut().enumerate() {
         let k = k_start + i as i32;
         if k >= 0 && (k + 1) < tabsiz as i32 {
-            *di = DT[(k + 1) as usize] - DT[k as usize];
+            *di = dt[(k + 1) as usize] - dt[k as usize];
         }
     }
 
@@ -391,7 +392,7 @@ fn bessel_interpolation(y: f64, tid_acc: f64) -> f64 {
     ans / 86400.0
 }
 
-fn future_extrapolation(y: f64, tabend: f64, tabsiz: usize, model: DeltaTModel) -> f64 {
+fn future_extrapolation(y: f64, tabend: f64, model: DeltaTModel, dt: &[f64]) -> f64 {
     let stephenson = matches!(
         model,
         DeltaTModel::StephensonEtc2016 | DeltaTModel::StephensonEtc2020
@@ -415,7 +416,7 @@ fn future_extrapolation(y: f64, tabend: f64, tabsiz: usize, model: DeltaTModel) 
 
     // 100-year transition blend
     if y <= tabend + 100.0 && !(stephenson && y >= 2500.0) {
-        let ans3 = DT[tabsiz - 1];
+        let ans3 = dt[dt.len() - 1];
         let dd = ans2 - ans3;
         ans += dd * (y - (tabend + 100.0)) * 0.01;
     }
@@ -435,6 +436,15 @@ pub fn calc_deltat(tjd: f64, config: &EphemerisConfig) -> f64 {
         return dt;
     }
     let model = config.astro_models.delta_t;
+    // C's static dt[] after init_dt: the file override when one was loaded. (C's 1600-1620
+    // blends read dt[0] without calling init_dt, so they see the override only once some
+    // earlier call reached the table — the stateless port always uses it.)
+    let dt = config
+        .delta_t_table
+        .as_ref()
+        .map_or(&DT[..], |t| t.values());
+    // A loaded table always reaches past 2000 (DeltaTTable::parse), so it is never empty.
+    let dt_1620 = dt.first().copied().unwrap_or(DT[0]);
     let tid_acc = resolve_tidal_acceleration(config);
     let y = 2000.0 + (tjd - J2000) / 365.25;
     let y_greg = 2000.0 + (tjd - J2000) / 365.2425;
@@ -464,7 +474,7 @@ pub fn calc_deltat(tjd: f64, config: &EphemerisConfig) -> f64 {
                 deltat_stephenson_morrison_2004(tjd, tid_acc)
             } else {
                 let dd = (y - 1600.0) / 20.0;
-                let ans = DT2[26] + dd * (DT[0] - DT2[26]);
+                let ans = DT2[26] + dd * (dt_1620 - DT2[26]);
                 let ans = adjust_for_tidacc(ans, y_greg, tid_acc, TIDAL_26, false);
                 ans / 86400.0
             }
@@ -474,13 +484,13 @@ pub fn calc_deltat(tjd: f64, config: &EphemerisConfig) -> f64 {
                 deltat_stephenson_morrison_1997(tjd, tid_acc)
             } else {
                 let dd = (y - 1600.0) / 20.0;
-                let ans = DT97[42] + dd * (DT[0] - DT97[42]);
+                let ans = DT97[42] + dd * (dt_1620 - DT97[42]);
                 let ans = adjust_for_tidacc(ans, y_greg, tid_acc, TIDAL_26, false);
                 ans / 86400.0
             }
         }
         DeltaTModel::StephensonMorrison1984 if y < 1620.0 => deltat_stephenson_morrison_1984(tjd),
-        _ if y >= 1620.0 => deltat_aa(tjd, tid_acc, model),
+        _ if y >= 1620.0 => deltat_aa(tjd, tid_acc, model, dt),
         _ => 0.0 / 86400.0,
     }
 }

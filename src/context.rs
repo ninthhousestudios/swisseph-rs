@@ -123,6 +123,13 @@ impl Ephemeris {
     pub fn new(mut config: EphemerisConfig) -> crate::Result<Self> {
         let user_tidal_acceleration = config.tidal_acceleration;
         let leap_seconds = Self::build_leap_seconds(&config)?;
+        // C init_dt: swe_deltat.txt / sedeltat.txt from the ephemeris path, silent if absent.
+        if config.delta_t_table.is_none() {
+            config.delta_t_table = config
+                .ephe_path
+                .as_deref()
+                .and_then(crate::deltat::table::DeltaTTable::load);
+        }
 
         #[cfg(feature = "jpl")]
         let mut jpl_file: Option<crate::jpl::JplFile> = None;

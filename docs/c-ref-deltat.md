@@ -20,7 +20,7 @@ Porting reference for the ΔT (ET − UT) computation. Read this instead of the 
 | `deltat_espenak_meeus_1620` | swephlib.c:3038–3084 | Historical model EM2006 — yes |
 | `adjust_for_tidacc` | swephlib.c:3143–3151 | Tidal correction — yes |
 | `bessel` | swephlib.c:2004–2067 | Used by nutation EOP only — skip |
-| `init_dt` | swephlib.c:3089–3133 | Reads swe_deltat.txt — skip |
+| `init_dt` | swephlib.c:3249–3293 (oracle 255717a) | Reads swe_deltat.txt / sedeltat.txt — yes, see "External delta-T file (init_dt)" |
 | `swe_set_delta_t_userdef` | swephlib.c:3176–3183 | User override — skip |
 | `swe_set_tid_acc` | swephlib.c:3165–3174 | Manual tidal acc — skip |
 | `swe_get_tid_acc` | swephlib.c:3154–3157 | Getter — skip |
@@ -1273,3 +1273,27 @@ Note "SE2.10.03" parses to 2.1003 (< 2.1004) -> 2_06 preset (delta-T model 5).
 - Unrelated whitespace-only edits in `split_deg_nakshatra` / `swe_split_deg` comments.
 - New `swe_get_denum(void)` declaration in swephexp.h (definition is not in swephlib.c; not delta-T).
 - No other delta-T-related changes in swephlib.c / swephexp.h / sweph.h.
+
+## External delta-T file (init_dt)
+
+swephlib.c:3249–3293 (oracle 255717a; TABEND 2033, TABSIZ 414, TABSIZ_SPACE 514). Ported in
+`src/deltat/table.rs` (swisseph-rs/215).
+
+- Called only from `deltat_aa` (swephlib.c:2768). Guarded by `swed.init_dt_done`, which is set on
+  the first call and **never reset** (not by `swe_close`, not by `swe_set_ephe_path`): the file is
+  read once per process, from the ephe path in effect at the first table lookup.
+- Opens `swe_deltat.txt`, else `sedeltat.txt`, via `swi_fopen(-1, name, swed.ephepath, NULL)`.
+  Missing file: silent, returns TABSIZ.
+- Per `fgets` line (AS_MAXCH buffer): skip leading ' '/'\t'; skip the line if the next char is
+  '#' or '\n'. `year = atoi(s)` (whole line); `tab_index = year - 1620`; skipped if
+  `>= TABSIZ_SPACE`. **No lower bound check** — a negative index (e.g. a '\r'-only or
+  non-numeric line, atoi → 0) is an out-of-bounds write; the port ignores such lines.
+  Value: `sp += 4` from the first non-blank char (fixed 4-byte year width, regardless of the
+  digits actually present), skip ' '/'\t', `dt[tab_index] = atof(sp)`.
+- Table size (computed on every call): `tabsiz` = first index `i >= 2001-1620` (381) with
+  `dt[i] == 0`, else TABSIZ_SPACE. A gap or a zero value after 2000 truncates the table there.
+  `tabend = 1620 + tabsiz - 1` moves the Bessel guards and the start/anchor (`dt[tabsiz-1]`) of
+  the future extrapolation + 100-year blend.
+- History dependence: the 1600–1620 blends of the 1997/2004 models read `dt[0]` without calling
+  `init_dt`, so a file override of 1620 is visible there only after some earlier table lookup.
+  The stateless port always uses the loaded table.
