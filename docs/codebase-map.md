@@ -43,6 +43,7 @@ src/
 │                          calc_pctr, nod_aps OSCU, fixstar (step-10 keeps bias for BARYCTR, as C). Moshier fallbacks
 │                          keep the caller's models (C: Moshier is denum 403). Golden: tests/golden/jpl_denum.rs (swisseph-rs/185)
 ├── precession.rs       — swi_precess port: 3 algorithm families, 11 models, JPLHOR paths
+├── cparse.rs           — C atoi/atof prefix parsing (byte slices), shared by deltat/table.rs and swetest args
 ├── deltat/
 │   ├── mod.rs          — calc_deltat dispatcher (delta_t_userdef short-circuit at top,
 │   │                       swisseph-rs/124), 6 delta-T models (StephensonEtc2020 default since C 2.10.04; its <1962 branch precedes the 2016 branch, with a 1000-day blend into the tables), Bessel interpolation, future extrapolation, tidal correction
