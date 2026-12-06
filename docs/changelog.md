@@ -2,6 +2,62 @@
 
 ## Unreleased
 
+Ports upstream Swiss Ephemeris 2.10.04 (the final v2 release; v3 is not ported).
+
+### Changed — default delta-T model is Stephenson et al. 2020 (swisseph-rs/167, /176)
+
+- `AstroModels::default().delta_t` is now `DeltaTModel::StephensonEtc2020` (was
+  `StephensonEtc2016`), and `TIDAL_DEFAULT` is `TIDAL_DE441` (was `TIDAL_DE431`). The tidal
+  acceleration adjustment uses C 2.10.04's formula (pivot 1955.5), for every model. The delta-T
+  table runs to 2033.
+- **Every `*_ut` result before 1962 moves**, because UT → TT changes. The Moon is affected most,
+  by up to ~100″. Pass `DeltaTModel::StephensonEtc2016` in `EphemerisConfig.astro_models` to
+  keep the old values.
+- The default JPL file is `de441.eph` (`FNAME_DFT`). New constants: `FNAME_DE441`, `DE_NUMBER`,
+  `TIDAL_STEPHENSON_2020`.
+- Sidereal time: the long-term offsets at 1850/2050 come from the model delta T, as in C, which
+  removes the 0.007 s / 0.125 s jumps. `SIDT_LTERM_OFS0/1` are gone.
+
+### Added
+
+- `DeltaTModel::StephensonEtc2020`, `TryFrom<i32> for DeltaTModel`, and
+  `Error::InvalidDeltaTModel` (FFI code `InvalidArg`).
+- `swe_deltat.txt` / `sedeltat.txt` support (swisseph-rs/215): `Ephemeris::new` reads the file
+  from `ephe_path` into the new `EphemerisConfig.delta_t_table` field (`deltat::table::DeltaTTable`).
+  As in C, the file overrides and extends the built-in table.
+- `SplitDegFlags::NAKSHATRA` works in `split_degrees` (it was ignored before). The new
+  `split_degrees_for_mode` applies C's Sheoran 3°20′ shift for `TrueSheoran` (and, matching C's
+  bit test, `User`) (swisseph-rs/216).
+- Interpolated lunar apsides (`Body::IntpApogee` / `IntpPerigee`) on every backend
+  (swisseph-rs/195).
+- `Ephemeris::nod_aps_after_calc` models C's `swe_calc` → `swe_nod_aps` obliquity-cache sequence
+  under `JPLHOR_APPROX` (swisseph-rs/207).
+
+### Changed — API stability markers (swisseph-rs/217)
+
+- `Error` and `EphemerisSource` are `#[non_exhaustive]`, so downstream `match`es need a wildcard
+  arm. New error variants and a possible built-in-ephemeris backend can then land in minor
+  releases.
+- Construct `EphemerisConfig` with `..Default::default()`, because new fields may be added in minor
+  releases. This release adds `delta_t_table`.
+
+### Changed — fixed-star lookup (swisseph-rs/214)
+
+When `sefstars.txt` has several records with the same name, the first one is used, as in C. It
+used to be the last. `%` wildcard matches go in sorted-key order, not file order.
+
+### Changed — range and fallback behaviour follows C 2.10.04
+
+- `.se1` file selection uses the calc date plus the first-day rule (swisseph-rs/168, /180, /181).
+  `file_data()` selects the same way.
+- JPL falls back to Moshier on `BeyondEphemerisLimits` inside the Moshier window
+  (swisseph-rs/184). Swiss falls back the same way for planets, the Moon and the osculating
+  node/apogee. Outside the window, `calc` errors like C (swisseph-rs/199).
+- `nod_aps` reads `.se1` asteroids under the Moshier and JPL sources (swisseph-rs/210). It
+  rejects `IntpApogee`/`IntpPerigee` with `InvalidBody` (swisseph-rs/213).
+- `fixstar2` with `TOPOCTR` and no observer errors (swisseph-rs/200).
+- The `BARYCTR` check looks at the requested ephemeris bit (swisseph-rs/211, /212).
+
 ### Changed — no extrapolation past `.se1` coverage (swisseph-rs/42)
 
 A light-time epoch up to 0.3 days past an installed file's coverage no longer reads that file. As in
