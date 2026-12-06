@@ -103,7 +103,7 @@ pub(crate) unsafe fn cstr_to_str<'a>(ptr: *const c_char) -> Result<&'a str, &'st
 /// Return the library version as a static NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub extern "C" fn swisseph_version() -> *const c_char {
-    static VERSION: &[u8] = b"0.2.0\0";
+    static VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "\0");
     VERSION.as_ptr() as *const c_char
 }
 

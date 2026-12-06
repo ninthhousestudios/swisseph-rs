@@ -264,7 +264,7 @@ fn version_not_null() {
     let ptr = swisseph_ffi::swisseph_version();
     assert!(!ptr.is_null());
     let cstr = unsafe { std::ffi::CStr::from_ptr(ptr) };
-    assert_eq!(cstr.to_str().unwrap(), "0.2.0");
+    assert_eq!(cstr.to_str().unwrap(), env!("CARGO_PKG_VERSION"));
 }
 
 #[test]

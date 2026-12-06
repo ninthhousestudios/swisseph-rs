@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — unreleased
+
+Companion crates: `swisseph-ffi` 0.3.0 (C ABI unchanged; the Rust `error_code` takes the
+new `swisseph::Error`; `swisseph_version()` now reports the Cargo package version),
+`swetest` 0.2.0.
 
 Ports upstream Swiss Ephemeris 2.10.04 (the final v2 release; v3 is not ported).
 
