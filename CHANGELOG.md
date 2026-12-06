@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — unreleased
+## 0.3.0 — 2026-12-06
 
 Companion crates: `swisseph-ffi` 0.3.0 (C ABI unchanged; the Rust `error_code` takes the
 new `swisseph::Error`; `swisseph_version()` now reports the Cargo package version),
