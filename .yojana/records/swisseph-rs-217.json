@@ -1,0 +1,119 @@
+{
+  "id": "01a24c30-6164-70a0-9086-0d9e0190e7f6",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/217",
+  "sequence_number": 217,
+  "title": "Apply #[non_exhaustive] policy from /177: Error (+ core-side mapping) and EphemerisSource; document EphemerisConfig construction; start CHANGELOG",
+  "description": "Implements the decisions recorded on swisseph-rs/177 (revised 2026-12-06: upstream Swiss Ephemeris v2 is frozen at 2.10.04 — v3 replaced Moshier with a built-in DE441 ephemeris and changed ephemeris files, no new models/features — and porting v3 is not planned now).\n\n1. Add #[non_exhaustive] to Error (src/error.rs:14). Preserve the compile-time guarantee that every variant gets an explicit FFI code: put the exhaustive variant->category match INSIDE the core crate (e.g. a #[doc(hidden)] method returning the code category), and have swisseph-ffi/src/error.rs `error_code` translate it to SweErrorCode. Current mapping: InvalidDeltaTModel -> InvalidArg, all others 1:1.\n2. Add #[non_exhaustive] to EphemerisSource (src/types.rs:737) — the one axis upstream v3 changed (a built-in DE441 backend would be a new variant).\n3. Do NOT mark the model enums, SiderealMode, Body, HouseSystem, CalendarType, or EphemerisConfig #[non_exhaustive]. Model/sidereal sets are final (v2 frozen). EphemerisConfig: add a doc line on the struct — construct with `..Default::default()`; new fields may be added in minor releases.\n4. Fix any out-of-crate exhaustive matches the attributes break (swetest, swisseph-ffi, tests/, benches/, examples/).\n5. Create CHANGELOG.md (Keep a Changelog style) with an Unreleased section listing 2.10.04 user-visible changes: default delta-T model now Stephenson et al. 2020; TIDAL_DEFAULT = DE441; *_ut outputs before 1962 shift by up to ~100\" for the Moon; new DeltaTModel::StephensonEtc2020 and Error::InvalidDeltaTModel; swe_deltat.txt/sedeltat.txt support + EphemerisConfig.delta_t_table (/215); nakshatra split Sheoran shift (/216); fixed-star duplicate-name/wildcard lookup change (/214); the non_exhaustive changes. Check git log since the 0.2.1 version commit for anything else user-visible.\n\nVersion bump stays on /177.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Error and EphemerisSource carry #[non_exhaustive]; model enums, SiderealMode, Body, HouseSystem, CalendarType, EphemerisConfig unchanged"
+    },
+    {
+      "done": true,
+      "text": "The exhaustive Error variant->category match lives in the core crate; swisseph-ffi error_code has no silent catch-all that could swallow a future variant without a core-crate compile error"
+    },
+    {
+      "done": true,
+      "text": "EphemerisConfig doc states the ..Default::default() construction contract"
+    },
+    {
+      "done": true,
+      "text": "cargo build --workspace --all-targets and cargo test --workspace pass; clippy clean"
+    },
+    {
+      "done": true,
+      "text": "CHANGELOG.md exists with an Unreleased section covering the 2.10.04 user-visible changes"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Core exposes #[doc(hidden)] exhaustive ErrorKind (1:1 field-less mirror of Error) via Error::kind(); FFI matches ErrorKind -> SweErrorCode.",
+      "rationale": "Two-sided compile guarantee: a new Error variant fails in core's kind() match; a new ErrorKind fails in the FFI table. FFI-code policy (InvalidDeltaTModel -> InvalidArg) stays in the FFI crate.",
+      "rejected": "Core returning a coarser category/FFI-code enum directly — moves C-ABI code policy into the core crate."
+    },
+    {
+      "decision": "Extended the existing docs/changelog.md instead of creating root CHANGELOG.md.",
+      "rationale": "docs/changelog.md already had a Keep-a-Changelog Unreleased section (/42, /163, /188, /206); a second file would duplicate it, and lowercase matches Josh's .md naming rule.",
+      "rejected": "git mv to root CHANGELOG.md (cargo/crates.io convention) — Josh's call; trivial to do at release."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Commits 5cdfec8 (code) + bba6939 (changelog). The AC's 'CHANGELOG.md' was met by extending the pre-existing docs/changelog.md (see decisions). 'Clippy clean' means no new warnings from the touched code; the workspace has ~1100 pre-existing pedantic warnings (indexing_slicing etc.) and one on swisseph-ffi write_err (# Safety section), untouched. Only out-of-crate breakage: two exhaustive EphemerisSource matches in tests/golden/{nodaps,orbit}.rs, given unreachable! arms.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/177"
+    },
+    {
+      "type": "git:commit",
+      "value": "bba6939"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "2.10.04",
+    "release",
+    "api"
+  ],
+  "history": [
+    {
+      "ts": 1796574568809,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 217
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796574814392,
+      "kind": "updated",
+      "payload": {
+        "field": "title",
+        "from": "Apply #[non_exhaustive] policy from /177: model enums, SiderealMode, Error (+ core-side ErrorKind); document EphemerisConfig construction; start CHANGELOG",
+        "to": "Apply #[non_exhaustive] policy from /177: Error (+ core-side mapping) and EphemerisSource; document EphemerisConfig construction; start CHANGELOG"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796574894802,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796575024508,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796574568809,
+  "updated_at": 1796575024508,
+  "completed_at": 1796575024508,
+  "edges": [
+    {
+      "id": "01a24c30-9037-7711-be0b-1a836c560042",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/177",
+      "target": "swisseph-rs/217",
+      "note": "Version bump waits for the non_exhaustive + CHANGELOG work",
+      "created_at": 1796574580791
+    }
+  ]
+}

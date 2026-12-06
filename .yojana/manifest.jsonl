@@ -37,9 +37,9 @@
 {"id":"swisseph-rs/37","title":"SE1 file format types, header parsing, and memory mapping","status":"done","closed_at":1782567039835}
 {"id":"swisseph-rs/38","title":"SE1 segment coefficient unpacking and position evaluation","status":"done","closed_at":1782590354849}
 {"id":"swisseph-rs/39","title":"SE1 file manager, sweplan orchestration, and calc pipeline integration","status":"done","closed_at":1782673878917}
-{"id":"swisseph-rs/40","title":"EP4 file format reader and Everett interpolation","status":"ready-for-agent","closed_at":null}
+{"id":"swisseph-rs/40","title":"EP4 file format reader and Everett interpolation","status":"wontfix","closed_at":1796483005999}
 {"id":"swisseph-rs/41","title":"Fix remaining golden_calc_sweph failures (1560 element errors)","status":"done","closed_at":1782673862064}
-{"id":"swisseph-rs/42","title":"SPEED3 mixed-backend fallback at SE1 coverage edges","status":"needs-triage","closed_at":null}
+{"id":"swisseph-rs/42","title":"SPEED3 mixed-backend fallback at SE1 coverage edges","status":"done","closed_at":1796326317452}
 {"id":"swisseph-rs/43","title":"JPL DE backend: mmap reader + header parse","status":"done","closed_at":1782741846910}
 {"id":"swisseph-rs/44","title":"JPL DE backend: interp() + swi_pleph body assembly","status":"done","closed_at":1782742564478}
 {"id":"swisseph-rs/45","title":"Refactor sweph calc pipeline over a barycentric position provider","status":"done","closed_at":1782743403602}
@@ -90,7 +90,7 @@
 {"id":"swisseph-rs/90","title":"PNOC 9/9: Planetocentric positions (swe_calc_pctr → Ephemeris::calc_pctr)","status":"done","closed_at":1783025547095}
 {"id":"swisseph-rs/91","title":"Break calc↔context module cycle: extract EphemerisConfig/TopoPosition into leaf config.rs","status":"done","closed_at":1782992404145}
 {"id":"swisseph-rs/92","title":"Golden coverage for occultation ifltype filtering + untested branches (RSE 11/12 follow-up)","status":"done","closed_at":1782999060259}
-{"id":"swisseph-rs/93","title":"Golden coverage for occult_when_loc body rise/set slots tret[5]/tret[6] (true branch)","status":"ready-for-agent","closed_at":null}
+{"id":"swisseph-rs/93","title":"Golden coverage for occult_when_loc body rise/set slots tret[5]/tret[6] (true branch)","status":"done","closed_at":1796328264866}
 {"id":"swisseph-rs/94","title":"Add dedicated SEFLG_HELCTR golden coverage (calc)","status":"done","closed_at":1783002932030}
 {"id":"swisseph-rs/95","title":"Plan: Asteroid ephemeris support","status":"done","closed_at":1783034243245}
 {"id":"swisseph-rs/96","title":"Implement heliocentric Earth path in calc (calc(Body::Earth, HELCTR) returns real position)","status":"done","closed_at":1783168758816}
@@ -110,7 +110,7 @@
 {"id":"swisseph-rs/110","title":"Heliacal 7/8: event-search infrastructure (conjunctions, oblique ascension, day search, visibility timing)","status":"done","closed_at":1783093533169}
 {"id":"swisseph-rs/111","title":"Heliacal 8/8: event drivers + Ephemeris::heliacal_ut (arc completion)","status":"done","closed_at":1783096172141}
 {"id":"swisseph-rs/112","title":"Enforce epheflag/EphemerisConfig source consistency","status":"done","closed_at":1783098679626}
-{"id":"swisseph-rs/113","title":"Heliacal golden tests: add SE_HELFLAG_HIGH_PRECISION coverage","status":"ready-for-agent","closed_at":null}
+{"id":"swisseph-rs/113","title":"Heliacal golden tests: add SE_HELFLAG_HIGH_PRECISION coverage","status":"done","closed_at":1796482973771}
 {"id":"swisseph-rs/114","title":"Polish 1/7: Cargo feature flags, optional deps, package metadata","status":"done","closed_at":1783193912149}
 {"id":"swisseph-rs/115","title":"Polish 2/7: Curated crate-root API surface + crate-level docs in lib.rs","status":"done","closed_at":1783204420282}
 {"id":"swisseph-rs/116","title":"Polish 3/7: Doc-comment sweep A — core types, flags, error, config, Ephemeris methods (+ swe_* doc aliases)","status":"done","closed_at":1783205833172}
@@ -158,5 +158,61 @@
 {"id":"swisseph-rs/158","title":"calcPctr: extend SwephProvider for numbered asteroids and planet moons","status":"done","closed_at":1784656120894}
 {"id":"swisseph-rs/159","title":"nodaps: wire asteroid_files into nodaps_osc_body_j2000's SwephProvider","status":"done","closed_at":1784656747615}
 {"id":"swisseph-rs/160","title":"House cusp/angle speeds diverge to >1e6 °/day near ecliptic-horizon tangency","status":"done","closed_at":1786523885805}
-{"id":"swisseph-rs/161","title":"Hand cusp-speed tangency guard patch to upstream Swiss Ephemeris (Alois)","status":"ready-for-human","closed_at":null}
-{"id":"swisseph-rs/162","title":"House speed cap leaves a bounded gray-band of bogus speeds near ecliptic-horizon tangency","status":"ready-for-human","closed_at":null}
+{"id":"swisseph-rs/161","title":"Hand cusp-speed tangency guard patch to upstream Swiss Ephemeris (Alois)","status":"wontfix","closed_at":1796053083544}
+{"id":"swisseph-rs/162","title":"House speed cap leaves a bounded gray-band of bogus speeds near ecliptic-horizon tangency","status":"wontfix","closed_at":1796053085262}
+{"id":"swisseph-rs/163","title":"Adopt upstream analytic house cusp-speed rework; retire the tangency backstop","status":"done","closed_at":1796146996174}
+{"id":"swisseph-rs/164","title":"Moon two-body-drift demo: falsify \"live Keplerian dynamics\" ephemeris claims","status":"done","closed_at":1787199491547}
+{"id":"swisseph-rs/165","title":"fixstar2 returns raw input iflag as flags_used instead of the engine retflag (drops SWIEPH always, NONUT for sidereal)","status":"done","closed_at":1788013526820}
+{"id":"swisseph-rs/166","title":"Re-baseline golden oracle to C v2.10.04: new ephe files + regenerate goldens","status":"done","closed_at":1796053804569}
+{"id":"swisseph-rs/167","title":"Port 2.10.04 delta-T: Stephenson 2020 model (new default), tidacc formula, dt[] to 2033, TIDAL_DEFAULT=DE441","status":"done","closed_at":1796061466501}
+{"id":"swisseph-rs/168","title":"Port 2.10.04 calc pipeline: SE1 file selection by calc date (tsel/first-day rule) + heliocentric light-time from helio distance","status":"done","closed_at":1796065929571}
+{"id":"swisseph-rs/169","title":"SE1 segment index overflow at jd == tfend; JPL Moon light-time beyond file range (2.10.04 fixes)","status":"done","closed_at":1796137284575}
+{"id":"swisseph-rs/170","title":"Golden tests: read ephe from swisseph-rs/ephe only, drop ../swisseph/ephe dependency","status":"done","closed_at":1796056435308}
+{"id":"swisseph-rs/171","title":"swisseph-ffi c_smoke_test fails to link: -L target/debug no longer holds libswisseph_ffi","status":"done","closed_at":1796056550195}
+{"id":"swisseph-rs/172","title":"mooncross_ut_de441_newton_cycle no longer reproduces the Newton 2-cycle; replace with a synthetic discontinuity test","status":"done","closed_at":1796061671932}
+{"id":"swisseph-rs/173","title":"Port swe_set_astro_models \"SE<version>\" presets (AMODELS_SE_1_00..2_1004 + tid_acc side effects)","status":"wontfix","closed_at":1796062114351}
+{"id":"swisseph-rs/174","title":"swetest header prints delta t as (tjd_tt - tjd_ut)*86400 instead of the deltaT value (~1e-5 s display drift vs C)","status":"done","closed_at":1796061776481}
+{"id":"swisseph-rs/175","title":"swetest output fidelity gaps vs C: -s2mo month stepping, -head blank lines, step-time rounding, column widths, header padding, -lat label","status":"done","closed_at":1796154107726}
+{"id":"swisseph-rs/176","title":"Port 2.10.04 DE441 default ephemeris file (FNAME_DFT -> de441.eph, SE_DE_NUMBER 441); reject SE-preset strings in swetest -amod","status":"done","closed_at":1796065095354}
+{"id":"swisseph-rs/177","title":"Release hygiene for 2.10.04: minor version bump (0.2.1 -> 0.3.0) for breaking enum additions; decide on #[non_exhaustive]","status":"done","closed_at":1796575141170}
+{"id":"swisseph-rs/178","title":"deltat_stephenson_etc_2020: call revjul only when the spline lookup misses","status":"done","closed_at":1796065236758}
+{"id":"swisseph-rs/179","title":"swetest: print C's astro-models block (swe_get_astro_models) at end of output when -amod is given","status":"done","closed_at":1796152369553}
+{"id":"swisseph-rs/180","title":"file_data(): report the file the 2.10.04 selection rule picks (first-day rule), not latest-start-covering","status":"done","closed_at":1796135575000}
+{"id":"swisseph-rs/181","title":"SE1 selection: find_file_or_nearest masks C NOT_AVAILABLE when the tsel-named file is missing (partial installs); reselect branch untested","status":"done","closed_at":1796136326697}
+{"id":"swisseph-rs/182","title":"Star-based sidereal ayanamsa: fixstar evaluations inside swe_calc should choose SE1 file by the outer calc date (jd_calc)","status":"done","closed_at":1796136720779}
+{"id":"swisseph-rs/183","title":"Moshier Moon SPEED3 differs from C by 1.2e-7 deg/day at 1800 (no file involved)","status":"done","closed_at":1796136876318}
+{"id":"swisseph-rs/184","title":"JPL backend: port C's JPL→Moshier fallback on BEYOND_EPH_LIMITS (short DE files, e.g. DE406)","status":"done","closed_at":1796138089149}
+{"id":"swisseph-rs/185","title":"JPL denum < 403 (DE200, DE102): skip ICRS frame bias like C","status":"done","closed_at":1796138591317}
+{"id":"swisseph-rs/186","title":"fixstar2 with SEFLG_BARYCTR diverges from C (distance off ~0.76 AU, lat ~7e-5 deg)","status":"done","closed_at":1796138823132}
+{"id":"swisseph-rs/187","title":"nod_aps OSCU with the JPL backend diverges from C (up to ~1e-4 deg); no JPL golden coverage","status":"done","closed_at":1796146097630}
+{"id":"swisseph-rs/188","title":"Skip the ayanamsa-rate evaluations when house speeds aren't wanted (houses / houses_ex)","status":"done","closed_at":1796151952996}
+{"id":"swisseph-rs/189","title":"Moshier: non-default long-term precession (-amod0,1) gives Sun distance 3e-10 AU / lon 1.5e-9° off C at 1000 CE","status":"done","closed_at":1796153073405}
+{"id":"swisseph-rs/190","title":"swetest special-event output gaps vs C: -solecl -local, -lunecl, -occult, -metr, -ejpl -jplhor","status":"done","closed_at":1796155309469}
+{"id":"swisseph-rs/191","title":"swetest -jplhor without -ejpl: \"only with the JPL file; ignored\" warning printed where C prints none","status":"done","closed_at":1796224898089}
+{"id":"swisseph-rs/192","title":"-ejpl: intp. Apogee/Perigee fail (\"ephemeris not available ... from Jpl\") and swetest -pa prints an Earth row","status":"done","closed_at":1796225350174}
+{"id":"swisseph-rs/193","title":"Fixed-star rise/set: residual ms-level differences vs C (one event 13.7 ms)","status":"done","closed_at":1796225928472}
+{"id":"swisseph-rs/194","title":"swetest -pz without -xz: \"invalid body specification\" where C computes Cupido","status":"done","closed_at":1796226246761}
+{"id":"swisseph-rs/195","title":"Port interpolated lunar apsides (Body::IntpApogee/IntpPerigee, C intp_apsides) — unported on all backends","status":"done","closed_at":1796311017479}
+{"id":"swisseph-rs/196","title":"swetest -utc: UTC input not converted to UT1 (C swe_utc_to_jd), 0.355 s off in 2000","status":"done","closed_at":1796226420283}
+{"id":"swisseph-rs/197","title":"swetest -cob: \"ephemeris not available\" because swetest never declares the 9n99 COB file","status":"done","closed_at":1796228405592}
+{"id":"swisseph-rs/198","title":"swetest: failed calc should print C's \"error: <serr>\" line then a zero row, not \"<name> error: ...\"","status":"done","closed_at":1796233886321}
+{"id":"swisseph-rs/199","title":"calc succeeds where C swe_calc errors: Moshier range, SE1 beyond file range, -pc","status":"done","closed_at":1796234466622}
+{"id":"swisseph-rs/200","title":"swetest: smaller C mismatches seen in 198 (h+m format, star topo azalt, -d failing ref body, missing -ejpl file)","status":"done","closed_at":1796238548235}
+{"id":"swisseph-rs/201","title":"swetest -pc: calc_pctr node/apogee errors, stale row on self-center, 1e-4\" latitude","status":"done","closed_at":1796242382631}
+{"id":"swisseph-rs/202","title":"swetest: ephemeris fallback warnings (\"trying Swiss Eph;\", \"using Moshier eph.;\") and -jplhor under a missing -ejpl file","status":"done","closed_at":1796243197130}
+{"id":"swisseph-rs/203","title":"swetest: -d/-D house position (G/g/j) and cartesian midpoint follow C's x2 reuse","status":"wontfix","closed_at":1796321346822}
+{"id":"swisseph-rs/204","title":"swetest: -p list with 'd' prints no '-1' row; -house cusp rows differ from C","status":"wontfix","closed_at":1796321347434}
+{"id":"swisseph-rs/205","title":"swetest -emos: C never calls swe_set_ephe_path, so asteroid/sepm/sefstars/seorbel/-py read the compiled default path","status":"wontfix","closed_at":1796321348129}
+{"id":"swisseph-rs/206","title":"Ephemeris: load a partial SE1 file set and fall back to Moshier per file, not wholesale (incl. BARYCTR on the fallback)","status":"done","closed_at":1796322553873}
+{"id":"swisseph-rs/207","title":"nod_aps OSCU under JPLHOR_APPROX: Moon perihelion 72.2323102 vs C 72.2323100 (-ejplde441 -jplhor -fPlF)","status":"done","closed_at":1796244761362}
+{"id":"swisseph-rs/208","title":"swetest vs current C binary: -pq/-pb/-po/-px row formats, Mars/Chiron speed last digit","status":"wontfix","closed_at":1796321348631}
+{"id":"swisseph-rs/209","title":"nod_aps osculating + SPEED under JPLHOR_APPROX pre-1962 diverges ~6e-6° from C: bug or C cache leak? (time-boxed, 1 session)","status":"done","closed_at":1796325842392}
+{"id":"swisseph-rs/210","title":"nod_aps fails for asteroids (Chiron, Eros, ...) under the JPL and Moshier sources; calc routes them to SE1, nod_aps doesn't","status":"done","closed_at":1796321916796}
+{"id":"swisseph-rs/211","title":"Moshier+BARYCTR gate checks the clamped source, not the requested bit (regression from swisseph-rs/195)","status":"done","closed_at":1796311646370}
+{"id":"swisseph-rs/212","title":"BARYCTR on a Swiss/JPL->Moshier fallback: C computes Moshier heliocentric as \"barycentric\", Rust errors","status":"done","closed_at":1796312236288}
+{"id":"swisseph-rs/213","title":"nod_aps on IntpApogee/IntpPerigee returns 'ephemeris not available' on every backend; C returns NaN — make it InvalidBody","status":"done","closed_at":1796322899492}
+{"id":"swisseph-rs/214","title":"Fixed-star name lookup: duplicate names return the LAST record (C: first in file order); '%' wildcard matches in file order (C: sorted-key order)","status":"done","closed_at":1796483687436}
+{"id":"swisseph-rs/215","title":"Port C init_dt: read swe_deltat.txt / sedeltat.txt from ephe_path to override/extend the built-in delta-T table","status":"done","closed_at":1796484366152}
+{"id":"swisseph-rs/216","title":"split_degrees silently ignores SplitDegFlags::NAKSHATRA (C split_deg_nakshatra)","status":"done","closed_at":1796483851898}
+{"id":"swisseph-rs/217","title":"Apply #[non_exhaustive] policy from /177: Error (+ core-side mapping) and EphemerisSource; document EphemerisConfig construction; start CHANGELOG","status":"done","closed_at":1796575024508}
+{"id":"swisseph-rs/218","title":"Public API review before 1.0.0","status":"ready-for-human","closed_at":null}

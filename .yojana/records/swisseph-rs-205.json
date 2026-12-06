@@ -1,0 +1,54 @@
+{
+  "id": "01a2386f-a937-7370-9d61-906191602fb8",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/205",
+  "sequence_number": 205,
+  "title": "swetest -emos: C never calls swe_set_ephe_path, so asteroid/sepm/sefstars/seorbel/-py read the compiled default path",
+  "description": "swetest.c:1366 calls swe_set_ephe_path only when whicheph != SEFLG_MOSEPH, so under -emos -edir is ignored and libswe uses SE_EPHE_PATH (C binary: '.:/home/ephe/'). Against ../swisseph/swetest with `-edir$PWD/ephe -head -b1.1.2000 -emos`: -pD errors \"SwissEph file 'seas_18.se1' not found in PATH '.:/home/ephe/'\" (Rust computes Chiron from the file); -ps -xs433 errors on 'se00433s.se1'; -pv -xv9599 errors on 'sepm9599.se1'; -pf -xfAldebaran errors on 'sefstars.txt'; -pJ gets no seorbel.txt (built-in elements); -py's swe_time_equ (always Swiss) warns \"SwissEph file 'sepl_18.se1' not found in PATH '.:/home/ephe/' \\nusing Moshier eph.; \". Rust uses -edir for all of these. Found while doing swisseph-rs/202 (serr.rs century_file already skips disk lookups under -emos).",
+  "category": "bug",
+  "status": "wontfix",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796243171639,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 205
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321348129,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "wontfix"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "wontfix: C CLI quirk. C's swetest skips swe_set_ephe_path under -emos and reads the compiled default path; Rust honouring -edir is the saner behaviour and no library code is involved. Project policy (CLAUDE.md <swetest_scope>).",
+      "ts": 1796321343850
+    }
+  ],
+  "created_at": 1796243171639,
+  "updated_at": 1796321348129,
+  "completed_at": 1796321348129,
+  "edges": []
+}

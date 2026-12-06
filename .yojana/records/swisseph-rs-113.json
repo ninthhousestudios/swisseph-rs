@@ -1,0 +1,73 @@
+{
+  "id": "019f289b-5a53-7021-bcfb-f172e8ff8734",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/113",
+  "sequence_number": 113,
+  "title": "Heliacal golden tests: add SE_HELFLAG_HIGH_PRECISION coverage",
+  "description": "The heliacal golden test battery's `_hp` pheno cases (swisseph-rs/109) use `SE_HELFLAG_AVKIND_VR` (65536) instead of `SE_HELFLAG_HIGH_PRECISION` (256). This means the code path where `HIGH_PRECISION` skips adding `NONUT|TRUEPOS` to iflag (in `object_loc`, `calc_rise_and_set`, `magnitude`, and the `vis_limit_mag`/`vis_lim_magn` chain) is never exercised by golden data.\n\nFound by Codex adversarial review of swisseph-rs/109.\n\n### Fix\n1. In `tests/c-gen/gen_heliacal.c`, change the `_hp` pheno cases from `SE_HELFLAG_AVKIND_VR` to `SEFLG_SWIEPH | SE_HELFLAG_HIGH_PRECISION` (= 2 | 256 = 258).\n2. Optionally add a few `SE_HELFLAG_HIGH_PRECISION` cases to the `vis_limit` key as well (the existing 33 vis_limit cases also never set HIGH_PRECISION).\n3. Regenerate `heliacal.json` and update the Rust test to handle any tolerance differences (HIGH_PRECISION uses full nutation/aberration, so positions may shift slightly vs the NONUT|TRUEPOS approximation).\n\n### Scope\nGolden test data only — no Rust implementation changes expected.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Kept the existing AVKIND_VR pheno cases (renamed *_avkindvr) and added separate *_hp cases with HIGH_PRECISION, rather than switching the flag in place as the task suggested",
+      "rationale": "The AVKIND_VR cases still cover a distinct flag path; the bug was only the misleading label",
+      "rejected": "In-place flag swap — would silently drop AVKIND_VR pheno coverage"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Added 7 HIGH_PRECISION pheno cases (moon ef/ml, venus mf/el, sirius, mercury, venus MOSEPH) and 11 vis_limit cases (all 4 objects, incl. a below-horizon one, VISLIM_DARK combo, 2 MOSEPH). HP visibly changes the C output (e.g. venus pheno AltO -0.0025 deg, RiseO +0.2 s; vis_limit mag ~1e-3), so the non-NONUT|TRUEPOS path really is exercised now. Rust passed all of them at the existing tolerances (1e-7 / 1e-5) with no implementation or test-code changes.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/109"
+    },
+    {
+      "type": "git:commit",
+      "value": "ab1c8c1"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "heliacal",
+    "testing"
+  ],
+  "history": [
+    {
+      "ts": 1783092697683,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 113
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796482908166,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796482973771,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1783092697683,
+  "updated_at": 1796482973771,
+  "completed_at": 1796482973771,
+  "edges": []
+}

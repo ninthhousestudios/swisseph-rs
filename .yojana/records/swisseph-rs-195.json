@@ -1,0 +1,109 @@
+{
+  "id": "01a2375f-9fee-70f2-8f32-425ed42f0496",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/195",
+  "sequence_number": 195,
+  "title": "Port interpolated lunar apsides (Body::IntpApogee/IntpPerigee, C intp_apsides) — unported on all backends",
+  "description": "Split from swisseph-rs/192. SE_INTP_APOG (21) / SE_INTP_PERG (22) were never ported: the Body variants, names, ID conversions and JPLHOR flag stripping exist, but no computation does. calc_body_moshier/_sweph/_jpl (src/context.rs) fall through to `_ => EphemerisNotAvailable` for every source. Deferred in docs/c-ref-moshier.md:764 and c-ref-nodaps.md:28, and never picked up.\n\nC computes them with Moshier-lunar math independent of the ephemeris source (sweph.c:1007-1058, intp_apsides sweph.c:5879, swi_intp_apsides swemmoon.c:1854). C 2.10.04 gives the same output for -eswe/-emos/-ejpl, e.g. 1.1.2000: intp. Apogee 259°10'22.9900 3°41'0.3130 0.002717143 -0°1'13.8431; intp. Perigee 91°36'49.2116 -2°47'55.8301.\n\nRef doc: docs/c-ref-intp-apsides.md. It has not been reviewed against the C yet. Treat it as the planning input and read the C directly for any golden failure.\n- Reuse moshier/moon.rs (mean_elements, mean_elements_pl, moon1..moon4, MoonState): make them pub(super) and extract a moon_polar helper from moshmoon2.\n- C quirks to port as-is: the light-time loop starts at i=1; the result is the last pass's centre sample taken before correction; returned flags keep the requested ephemeris bit.\n- The osc_output_frame tail is reusable only for J2000/sidereal. The tropical branch differs (nutation is applied forward).\n- HELCTR/BARYCTR returns zeros with no error; outside [625000.5, 2818000.5] it is an error with C's exact message.\n\nDownstream: swe_dashboard already offers these bodies in the UI (Planets and Differential tabs, \"More bodies\") through swisseph.rs.dart. That binding pins swisseph-ffi rev f2f2045, so it needs a rev bump and release after this lands.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Body::IntpApogee/IntpPerigee compute on Moshier, Swiss and JPL sources, matching C across tropical, J2000, sidereal, equatorial, XYZ, SPEED, TRUEPOS/NOABERR and TOPOCTR (check what C honours)"
+    },
+    {
+      "done": true,
+      "text": "HELCTR/BARYCTR returns zeros; out-of-range returns an error matching C"
+    },
+    {
+      "done": true,
+      "text": "Golden tests in tests/golden/ against C 2.10.04 cover multiple epochs and flag combos, including -ejpl"
+    },
+    {
+      "done": true,
+      "text": "swetest -pa matches C for the intp rows under -eswe/-emos/-ejpl and -hel/-bary"
+    },
+    {
+      "done": true,
+      "text": "docs/codebase-map.md updated"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Reuse mean_element_pipeline's tail (split out as ecl_of_date_pipeline) for intp's output frames",
+      "rationale": "Same sequence as C intp_apsides B.4: ecliptic → equatorial of date, x2000 for sidereal, J2000 re-projection, then app_pos_rest (forward nutation with nutv, true ecliptic). The differences are captured by guard_j2000 and the caller dropping J2000 under SIDEREAL.",
+      "rejected": "Reusing osc_output_frame: its tropical head removes nutation (inverse sequence), which is wrong for intp."
+    },
+    {
+      "decision": "Port C's Moshier+BARYCTR rejection globally in calc_with_config",
+      "rationale": "It is C's actual pre-dispatch check, it is needed for -pa -bary parity, and it is one gate rather than per-body special cases.",
+      "rejected": "An intp-only check: it would leave planets with wrong error text and nodes returning zeros where C errors."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Ported as planned and bit-near on the first run: 852 golden cases over MOSEPH/SWIEPH/JPLEPH pass at 1e-12, and the intp rows of swetest -pa match C in all 120 runs (5 dates × 3 backends × 8 flag sets). Things the ref doc missed, now fixed in it:\n(1) TOPOCTR is not simply ignored. With SPEED (and no NOABERR), swe_calc takes its 3-call speed path (sweph.c:435, dt=0.0001), so at the MOSHLUEPH start the t-dt call fails the range check. Rust's SPEED3 path already does the same.\n(2) swecalc rejects a requested Moshier + BARYCTR for EVERY body before dispatch (sweph.c:660). Rust used to give UnsupportedFlags, with different text, for planets, and zeros for nodes and apsides. calc_with_config now has C's gate, which also fixed the -pa -emos -bary header line.\n(3) intp's frames are `if SIDEREAL / else if J2000`, so SIDEREAL|J2000 must drop J2000. app_pos_etc_mean applies both.\n(4) intp precesses the sidereal x2000 even at exactly J2000, unlike the mean elements. ecl_of_date_pipeline (split out of mean_element_pipeline) therefore takes a guard_j2000 flag.\nAlso: swetest had a private jd_and_date with a 2299161.0 calendar boundary. It now reuses the library port, which uses C's 2299160.5 (commit 02c1a00).\nDownstream: the swisseph.dart rev bump is filed as swisseph.dart/5.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "doc:path",
+      "value": "docs/c-ref-intp-apsides.md"
+    },
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/192"
+    },
+    {
+      "type": "git:commit",
+      "value": "3397bcd"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "moshier",
+    "nodaps"
+  ],
+  "history": [
+    {
+      "ts": 1796225343470,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 195
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796310435522,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796311017479,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "agent",
+      "text": "Review: approve with notes. Port of intp_apsides/swi_intp_apsides is faithful (checked line-by-line against sweph.c:5879 / swemmoon.c:1854; SIDEREAL reuse of ecl_of_date_pipeline is sound because plaus_iflag forces NONUT). Findings: (M) the new Moshier+BARYCTR gate tests the CLAMPED source, not the requested bit — probe: Moshier-configured Ephemeris, flags SWIEPH|BARYCTR, no .se1 → Rust errors 'barycentric Moshier…' for MeanNode/IntpApogee/Mars; C 2.10.04 returns zeros+SWIEPH for MeanNode/IntpApogee and a Moshier fallback for Mars. Regression for the node/apogee bodies (they returned zeros before 3397bcd). (L) error variant change UnsupportedFlags→CError for Moshier+BARYCTR leaves context.rs:1558 + tests/golden/nodaps.rs:253 docs stale and nod_aps OSCU_BAR/Moshier on the old variant; pyswisseph-rs maps the two to different exception classes. (L) swetest/src/serr.rs:470 (BeyondEphemerisLimits, Intp*) arm is now unreachable. (L) 'barycentric Moshier positions are not supported.' literal now in 3 places in context.rs.",
+      "ts": 1796311255634
+    }
+  ],
+  "created_at": 1796225343470,
+  "updated_at": 1796311017479,
+  "completed_at": 1796311017479,
+  "edges": []
+}

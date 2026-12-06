@@ -1,0 +1,132 @@
+{
+  "id": "01a22daa-5ce0-75c1-8f8a-2404cb7057ca",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/177",
+  "sequence_number": 177,
+  "title": "Release hygiene for 2.10.04: minor version bump (0.2.1 -> 0.3.0) for breaking enum additions; decide on #[non_exhaustive]",
+  "description": "Follow-up from the swisseph-rs/167 review. The execution record there says the breaking API changes need a minor version bump before release, but nothing tracks it and there is no CHANGELOG.\n\nBreaking changes so far: swisseph-rs/167 added DeltaTModel::StephensonEtc2020 (src/types.rs:874) and Error::InvalidDeltaTModel (src/error.rs:26). Neither enum is #[non_exhaustive] (checked), so any downstream `match` that lists every variant stops compiling. The crate is at 0.2.1 (swisseph-ffi 0.2.0, swetest 0.1.0). Under 0.x semver a breaking change needs 0.2 -> 0.3. Other open 2.10.04 tasks (/168, /169, /176, /163) may add more breaking changes, so bump once when the 2.10.04 wave is ready to release, not per task.\n\nDecision needed (HITL): should the public model enums (DeltaTModel, PrecessionModel, NutationModel, BiasModel, SiderealTimeModel, ...) and Error be marked #[non_exhaustive] in the same release?\n- For: future upstream models and error variants stop being breaking changes. Every C release that adds a model would otherwise force another minor bump.\n- Against: #[non_exhaustive] applies across crate boundaries, and swisseph-ffi and swetest are separate crates. swisseph-ffi/src/error.rs `error_code` matches every Error variant with no wildcard arm. It would need a `_ =>` arm and would lose the compile-time guarantee that each new Error variant gets an explicit SweErrorCode mapping. A possible middle ground: non_exhaustive on the model enums only (the FFI and swetest already map them through TryFrom), with Error left exhaustive.\n\nAlso decide whether to start a CHANGELOG.md now. The 2.10.04 wave changes user-visible results: the default delta-T model is now the Stephenson 2020 model, TIDAL_DEFAULT is DE441, and *_ut outputs before 1962 shift by up to ~100\" for the Moon.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Decision recorded on #[non_exhaustive] (which enums, if any), with rationale and the rejected alternative"
+    },
+    {
+      "done": true,
+      "text": "Cargo.toml versions bumped (swisseph 0.3.0; ffi/swetest per their own API changes) when the 2.10.04 wave is ready to release"
+    },
+    {
+      "done": true,
+      "text": "If non_exhaustive is adopted: swisseph-ffi and swetest still compile, and any wildcard arm added to error_code is documented (implemented in swisseph-rs/217)"
+    },
+    {
+      "done": true,
+      "text": "CHANGELOG decision recorded; if adopted, it lists the 2.10.04 user-visible changes (default delta-T model, TIDAL_DEFAULT=DE441, new enum variants) (implemented in swisseph-rs/217)"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "swisseph-ffi 0.2.0 -> 0.3.0 (not patch)",
+      "rationale": "C ABI header is unchanged (doc-only diff), but the ffi rlib's public Rust fn error_code(&swisseph::Error) exposes the core type, so moving core to 0.3 is a breaking change for Rust consumers of the ffi crate.",
+      "rejected_alternative": "0.2.1 on the grounds the C ABI is unchanged."
+    },
+    {
+      "decision": "swetest 0.1.0 -> 0.2.0",
+      "rationale": "Binary crate; large CLI additions (amod, serr options) since 0.1.0 and depends on core 0.3.",
+      "rejected_alternative": "Leave at 0.1.0 as an unpublished test harness."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Wave check: no other open 2.10.04-tagged tasks at close. Found swisseph_version() hardcoded \\\"0.2.0\\\" (already stale vs Cargo.toml drift risk); replaced with concat!(env!(\\\"CARGO_PKG_VERSION\\\"), \\\"\\\\0\\\") and the test asserts against CARGO_PKG_VERSION. Changelog heading is '0.3.0 — unreleased': not tagged or published — cargo publish/git tag is Josh's step. Verified: cargo build --workspace --all-targets, cargo test -p swisseph-ffi green.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/167"
+    },
+    {
+      "type": "git:commit",
+      "value": "f253919"
+    },
+    {
+      "type": "git:commit",
+      "value": "2439c06"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "2.10.04",
+    "release",
+    "api"
+  ],
+  "history": [
+    {
+      "ts": 1796062469344,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 177
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796574579766,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "ready-for-agent"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796575074277,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796575141170,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "From the 2.10.04 port audit: widen the #[non_exhaustive] decision to cover `EphemerisConfig` too, not only the model enums and `Error`.\n\nWhy: swisseph-rs/215 (port C init_dt, which reads swe_deltat.txt / sedeltat.txt) will most likely add a public field to `EphemerisConfig` to hold the delta-T table override. Any caller that builds the config as a struct literal without `..Default::default()` stops compiling. That is the same semver break as a new enum variant. Every future config addition will hit the same problem.\n\nTrade-off: #[non_exhaustive] on a struct blocks struct-literal construction from other crates entirely, even with `..Default::default()`. Callers would have to write `EphemerisConfig { .. }` via `Default::default()` and then assign fields. The other option is a constructor. That conflicts with the CLAUDE.md rule \"Construction via EphemerisConfig struct with Default. No builder pattern\", so check how swisseph-ffi and swetest build the config before deciding. Also order the release after /214 and /216, since both change user-visible results.",
+      "ts": 1796483467684
+    }
+  ],
+  "created_at": 1796062469344,
+  "updated_at": 1796575141170,
+  "completed_at": 1796575141170,
+  "edges": [
+    {
+      "id": "01a24c30-9037-7711-be0b-1a836c560042",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/177",
+      "target": "swisseph-rs/217",
+      "note": "Version bump waits for the non_exhaustive + CHANGELOG work",
+      "created_at": 1796574580791
+    },
+    {
+      "id": "01a24c34-f913-7044-9855-7d759642d3d3",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/218",
+      "target": "swisseph-rs/177",
+      "note": "1.0 API review follows the 0.3.0 release",
+      "created_at": 1796574869779
+    }
+  ]
+}

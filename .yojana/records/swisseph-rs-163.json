@@ -1,0 +1,149 @@
+{
+  "id": "01a00ff5-5046-7ea0-a21f-8a16d2d3b85a",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/163",
+  "sequence_number": 163,
+  "title": "Adopt upstream analytic house cusp-speed rework; retire the tangency backstop",
+  "description": "Follow-up to swisseph-rs/160. Timothy van der Ham sent Alois a comprehensive rework of house cusp-speed computation for the C library (../swisseph-latest/swehouse-*.patch, 10 patches). Alois has applied and lightly tested; he said he'd test more before pushing to GitHub. When it lands upstream, align swisseph-rs.\n\nBLOCKED on Alois pushing to the swisseph GitHub. Do not start porting before that — swisseph-rs's contract is bit-for-bit C parity, so porting ahead of the reference diverges from what we validate against.\n\nThe centerpiece patch (swehouse-analytic-cusp-speeds.patch, ~1900 lines) replaces the finite-difference interpolation fallback with closed-form derivatives for 9 house systems (I/i, L, Q, S, X, M, F, B, Y) and fixes 9 distinct defects. It cures the ecliptic-horizon tangency divergence of swisseph-rs/160 AT THE SOURCE: at armc 270 / 66.5607N, 8 letters go from up to 15.5M deg/day to <665 deg/day, with no gray band — strictly better than our magnitude cap.\n\nThe other patches decompose into (a) mutually-exclusive slices of the centerpiece (radians, porphyry, koch, krusinski, whole-sign) and (b) genuinely independent fixes that compose with either: apc-equator-fix, sunshine-error-path (a real segfault when serr=NULL), sidereal-ayanamsa-rate, gauquelin-porphyry-fallback.\n\nContract-change caller risks to gate/changelog: sidereal speeds now differ from tropical by the ayanamsa rate (43/47 modes); W/N cusps now report 0 speed (division-by-zero risk); SEFLG_RADIANS speeds now scaled by 1/57.3.</description>\n<parameter name=\"implementation_plan\">1. FIRST: remove the tangency backstop we already shipped in swisseph-rs (commit e2ce75e): MAX_PLAUSIBLE_HOUSE_SPEED + guard_house_speed() in src/houses.rs, and tests/house_speed_tangency.rs. Once analytic speeds are <665 at the singularity it never fires (dead code); the analytic path's do_interpol non-finite fallback is the real backstop.\n2. Regenerate goldens from the new upstream C — 9 systems' speeds change; Sunshine 'i' positions change on exact-landing inputs (armc multiple of 30, Sun dec 0).\n3. Port the analytic derivatives: plac_speed, apc_sector_speed, the Krusinski rotation chain, the Koch ad3 chain, Porphyry 11/12 from mc_speed, whole-sign zero speeds, etc.\n4. Port the independent fixes regardless of the speed rework — especially sunshine-error-path (check whether swisseph-rs reproduces the serr=NULL segfault-equivalent) and apc-equator-fix.\n5. Verify bit-for-bit against the patched C on the regenerated goldens.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "HITL",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Keep Err for an invalid Sunshine sundec instead of porting C 2.10.04's zero-filled arrays + ERR",
+      "rationale": "The Rust API returns a Result with no caller-owned arrays, so there is nothing to pollute; the sidereal wrappers propagate the Err rather than shifting zeros.",
+      "rejected": "Return Ok with zeroed HouseResult to mimic C: it hides an invalid input behind plausible-looking data."
+    },
+    {
+      "decision": "Expose C's retc<0 internally via houses_armc_ex(..) -> (HouseResult, failed) rather than adding a public field to HouseResult",
+      "rationale": "Only the sidereal wrappers and the interpolation fallback need it (ito clamp, G 13..36 clearing); keeps the public type unchanged.",
+      "rejected": "pub failed/warning field on HouseResult: an API change for an internal C detail."
+    },
+    {
+      "decision": "Fix the 'H' fi/th round-trip parity in this task",
+      "rationale": "The new speed_edges golden exposed it (vertex speed 2x at lat 5e-11). It is a one-line port of C's in-place restore, and leaving it would have required a carve-out tolerance in the new test.",
+      "rejected": "File a separate task and loosen speed_edges for H at the equator."
+    }
+  ],
+  "implementation_plan": "UNBLOCKED 2026-11-30: the patch set landed in upstream tag v2.10.04 (../swisseph-latest). Verified by applying all 10 swehouse-*.patch files to v2.10.3bfinal swehouse.c and diffing against v2.10.04. Remaining upstream differences beyond the patches:\n (a) NEW sidereal_frame_speeds(ssypl, tjde, iflag, hsys, ito, ...): in ECL_T0 and SSY_PLANE modes the speeds now include the motion of the auxiliary frame (d(dvpxe)/dt etc., via the extracted helpers ecl_t0_frame()/ssypl_frame(), evaluated on both sides of tjde). Previously ~4e-5 deg/day too large. sidereal_houses_ecl_t0/ssypl gained an iflag parameter. 'N' (0 Aries) cusps stand still.\n (b) The cusp-speed-tangency-guard patch (MAX_PLAUSIBLE_HOUSE_SPEED) was NOT adopted upstream, so the port's cap must go to keep parity.\n (c) Comment-only: APC equator fix and Makransky fixes (southern w==90/270, w==180 boundary >=, result normalised to [0,360)) are documented as position-changing.\n (d) TRACE blocks removed (irrelevant).\nUse `git diff v2.10.3bfinal v2.10.04 -- swehouse.c` in ../swisseph-latest as the source of truth, not the loose .patch files.\n\n1. FIRST: remove the tangency backstop (commit e2ce75e): MAX_PLAUSIBLE_HOUSE_SPEED + guard_house_speed() in src/houses.rs, tests/house_speed_tangency.rs, and the gray-band docs (01ba22a).\n2. Depends on the golden re-baseline (swisseph-rs/166): regenerate house goldens from 2.10.04.\n3. Port the analytic derivatives: AscDash-based C/R/T/H unchanged; plac_speed (P/G); chain rule for O/L/S; F; apc_sector_speed (Y); Makransky slope; Pullen SR slopes; Krusinski chain; Koch MC derivative; Porphyry 11/12 from mc_speed; W/N zero speeds; RADIANS speed scaling; the non-finite -> do_interpol fallback.\n4. Port position-changing fixes: APC equator (sin(kv)), Makransky w180/normalisation, Gauquelin Porphyry fallback (cusps 13-36 cleared on failure), Sunshine error path.\n5. Port sidereal speeds: ayanamsa rate in the traditional mode, plus sidereal_frame_speeds for ECL_T0/SSY.\n6. Verify bit-for-bit against C 2.10.04, all 26 systems, including near-polar/tangency cases (expect < ~665 deg/day there).\n7. Changelog the contract changes: sidereal speeds differ from tropical by the ayanamsa rate; W/N speeds are 0; RADIANS speeds are scaled.",
+  "execution_record": "Landed as ca21718 (port + golden), 77f2fd2 (docs: c-ref-houses §4 rewritten for 2.10.04, codebase-map, new docs/changelog.md), ad6d008 (FFI doc). Result: bit-for-bit with C 2.10.04 on all existing house batteries (measured residual 0 for every system; G 5.7e-14), so the 1e-7 speed tolerances were tightened to exact (G 1e-12).\n\nSurprises / divergences from plan:\n- New golden sections were needed: the existing battery never reached the changed edge paths. Added speed_edges (325 armc-level cases: all 25 letters × 13 points covering tangency, near-polar P/G including G failure, APC equator band, Sunshine exact landings, and Sunshine 'I' NaN cusps at lat -70/dec -20, which do reach the non-finite→interpolation fallback; C prints non-finite as null) and speed_edges_ut (16 houses_ex2 cases: RADIANS, trad sidereal W/N/G/Y/i, ECL_T0 either side of t0 plus NONUT, SSY_PLANE). All compared at 1e-12 relative.\n- Pre-existing parity bug found by speed_edges: C 'H' computes in place on fi/th and \"restores\" them from the co-latitude round trip (90-(90-fi), degnorm(th2+180)). The special points (vertex, coasc, polasc) read the round-tripped values: at lat 5e-11 the VERY_SMALL clamp brings fi back as ~1e-10, which doubles the vertex speed. Ported the restore; ascmc.armc stays the driver's armc, like C's ascmc[2].\n- gen_houses sets the ephe path before the new sections, so speed_edges_ut must use EphemerisSource::Swiss plus ephe_dir for the Sunshine Sun declination. Default Moshier is 5e-7 off.\n- The task's \"<665 deg/day at tangency\" only holds for some letters. At armc 270 / 66.5607 C gives up to 1656 (K); at 66.0 it gives ~15000, and at 66.5 / 268.7, K gives 40722. These are C's genuine analytic values and we match them.\n- Rust has no retc, so CalcH grew a `failed` flag (houses_armc_ex). This drives the 13..36 clearing and the sidereal ito clamp, and makes the interpolation side samples require a non-failed CalcH, as C's rm1/rp1>=0 check does.\n- Removed test kept at /tmp/house_speed_tangency.rs.bak.\n\nNot done (out of scope): README still says \"Bit-compatible with upstream C version 2.10.03\" (swisseph-rs/166 deferred that line to full parity), and the crate version was not bumped. Both public signature changes (sidereal_houses_trad gains ayanamsa_rate; ecl_t0/ssypl gain nonut) are recorded in docs/changelog.md.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/160",
+      "label": "original tangency fix (backstop)"
+    },
+    {
+      "type": "git:commit",
+      "value": "e2ce75e",
+      "label": "backstop to remove"
+    },
+    {
+      "type": "doc:path",
+      "value": "../swisseph-latest/swehouse-analytic-cusp-speeds.patch",
+      "label": "centerpiece patch"
+    },
+    {
+      "type": "git:commit",
+      "value": "ca21718"
+    },
+    {
+      "type": "git:commit",
+      "value": "77f2fd2",
+      "label": "docs"
+    },
+    {
+      "type": "git:commit",
+      "value": "ad6d008",
+      "label": "ffi doc"
+    },
+    {
+      "type": "git:commit",
+      "value": "f61640d",
+      "label": "review fixes: shift order, sentinel golden"
+    },
+    {
+      "type": "git:commit",
+      "value": "f320b8c",
+      "label": "review fixes: docs, stale FFI header"
+    },
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/188",
+      "label": "follow-up: speed-less sidereal path"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "houses",
+    "upstream",
+    "2.10.04"
+  ],
+  "history": [
+    {
+      "ts": 1786974130246,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 163
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796053077513,
+      "kind": "status_changed",
+      "payload": {
+        "from": "needs-info",
+        "to": "ready-for-human"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796146190344,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796146996174,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "agent",
+      "text": "Review (vidhi-review, inline, range e741657..ad6d008): approve with notes. The port is faithful to C 2.10.04. These were checked line by line against swehouse.c: plac_speed/plac_pole/plac_pole_slope/AscDashPole, the Koch dad3 chain (mc0), the Alcabitius dsda chain, the Krusinski cotrans_sp chain, the Sunshine 4/7 speeds, the H fi/th restore, the driver's non-finite→interpolation fallback and 13..36 clearing, the trad ayanamsa rate with the W/N carve-out, sidereal_frame_speeds (one-sided at t0, only N excluded, armc fac-only) and RADIANS scaling. sutra_review found no constraint violations, orphans or sibling patterns. Notes, all low/medium: (1) changelog says 'W/N stay 0' in the sidereal bullet, but under ECL_T0/SSY_PLANE W speeds are -d(dvpxe)/dt; only N is excluded, in both C and Rust. (2) houses_armc doc says 'Whole Sign and Equal/0° Aries' report zero speed, which reads as Equal A/E; it should say 0° Aries (N). (3) speed_edges records retc but never asserts it, and gen_houses memsets cusps to 0, so the G-failure 13..36 clearing can't be told apart from C not writing them; a sentinel fill would prove it. (4) The trad ayanamsa rate (two extra get_ayanamsa_ex calls) runs on every sidereal houses/houses_ex call, while C runs it only when speeds are requested. This is costly for star-based ayanamsas. (5) The ECL_T0/SSY cusp shift is cusp-(dvpxe+ayan_t0+x00), but C subtracts sequentially. It predates this task and was carried into the new closure; it is within the 1e-12 rel tolerance but not bit-for-bit. (6) codebase-map.md:182 still says calc_h doesn't implement Alcabitius. The FFI ascmc_speed doc doesn't mention radians/day. context_refs list only ca21718, not 77f2fd2 or ad6d008.",
+      "ts": 1796151390554
+    },
+    {
+      "author": "agent",
+      "text": "Review notes addressed in f61640d and f320b8c. (1) ECL_T0/SSY shift now subtracts in C's order. The old pre-summed shift was 1 ulp off (case 10, cusp[2]); speed_edges_ut now checks those positions exactly. (2) The generator's sentinel fill gives byte-identical JSON, so C clears G 13..36 itself. speed_edges asserts the clearing happens exactly when retc<0 (4 failing and 9 converging G points). The generator comment had wrongly credited the G failure to 66.5606, which converges; the failures come from |lat| 70/75. (3) The changelog W wording, the houses_armc doc, the ascmc_speed FFI doc and the codebase-map line are fixed. (4) Found while fixing: ad6d008 left swisseph-ffi include/swisseph.h stale, so header_freshness was failing at 163's close. Regenerated. The review missed this, because it didn't re-run the FFI tests. The speed-less path is filed as swisseph-rs/188.",
+      "ts": 1796151710071
+    }
+  ],
+  "created_at": 1786974130246,
+  "updated_at": 1796151706302,
+  "completed_at": 1796146996174,
+  "edges": [
+    {
+      "id": "01a22d1b-39bc-7481-aadc-2ce1f5e6eb9d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/163",
+      "target": "swisseph-rs/166",
+      "note": null,
+      "created_at": 1796053088700
+    }
+  ]
+}

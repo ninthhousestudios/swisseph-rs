@@ -1,0 +1,73 @@
+{
+  "id": "01a23332-c78f-70ff-a17f-2f2c531b4468",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/193",
+  "sequence_number": 193,
+  "title": "Fixed-star rise/set: residual ms-level differences vs C (one event 13.7 ms)",
+  "description": "Left over from swisseph-rs/190, which fixed the main 14 ms offset (the star was computed without the observer's topocentric config).\n\nProbes: /tmp-style C program calling swe_rise_trans(Sirius, SEFLG_SWIEPH, geopos 8,47,0) vs Rust Ephemeris::rise_trans, starts 2451544.5+d, d=0..5, rise/set/mtransit/itransit.\n- After 190: transits are +0.5 ms vs C, most rises/sets ±0.2 ms. But the SET from start 2451545.5 is +13.7 ms. Before 190 that one matched C exactly and all the others were -14 ms.\n- So in that one call C effectively used a star position without the diurnal aberration.\n- Suspect (unverified): in C's rise_trans_true_hor (swecl.c ~4466-4640) `xc` is never recomputed for a fixed star. It gets overwritten by `swe_azalt_rev(..., xh, xc)` round trips in the sampling, culmination and refinement loops, so later samples use a round-tripped, possibly differently-framed position. Measure it: dump xc per stage in C and Rust (see lesson 019f04e2) instead of reasoning.\n- swetest effect: `-pf -xfSirius -rise -geopos8,47,0 -n60 -head` has 6/60 lines differing, mostly the `dt =` column at a 0.1 s rounding boundary. `-xfAldebaran -geopos-70,-30,500` has 7/60.\n\nAlso seen: occultation magnitude attr[0] for Jupiter on 28.08.2000 prints 275.014733 vs C 275.014732 (last digit, ~4e-9 relative); likely the same kind of sub-ULP-chain noise. Check it once the star issue is understood.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Port C's accumulated time stepping literally in rise_trans_true_hor",
+      "rationale": "The ULP differences decide bisection branches; only the literal form reproduces C bit-for-bit",
+      "rejected": "Keeping the closed-form t0+i*step and widening the golden tolerance: it hides a real, fixable divergence"
+    },
+    {
+      "decision": "Do not chase the occultation attr[0] last-digit difference",
+      "rationale": "Root cause measured as 1 ULP of a dot product amplified ~1e6x by acos near 1; the inputs match C to ULP level",
+      "rejected": "Bit-matching the topocentric Moon/Jupiter vector chain: open-ended, and the same trap as the swisseph-rs/41 deflection-speed sessions"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Measured instead of reasoning, as the task asked. I instrumented copies of swecl.c and swetest.c in /tmp and dumped xc, culmination times, bisection brackets and per-iteration aha on both sides. The suspected xc round trip (swe_azalt_rev overwriting xc for fixed stars) turned out to be identity to 1e-14, a red herring. With a Swiss-source probe the star position matched C bit-for-bit, and the remaining offsets were exact 1-ULP multiples, which traced to the accumulated-time difference. Fixed in 6e4cd4a (riseset) and 94d39e7 (swetest start JD). Result: Sirius rise/set/mtransit/itransit for 6 starts match C exactly (0.0000 ms). Both swetest repros from the task (-xfSirius @8,47 and -xfAldebaran @-70,-30,500, n60) now match apart from the argv echo line; before the fix they had 6/60 and 7/60 diffs. Spot checks of -metr, -p0/-p1 -rise (incl. -lmt, -ut), -solecl (global, -local), -lunecl, -occult (planet and star) and -hev1 match C apart from the argv line. Golden suite passes 204/204.\n\nOccultation magnitude (attr[0], e.g. Jupiter 19.07.2001 31.571435 vs Rust …436): not fixed, and judged to be noise. With C's exact t and geopos as input, Rust attr[1] and attr[2] match bit-for-bit. Only attr[0] = (rsun+rmoon-dctr)/rsun/2 differs, with dctr = acos(dot_prod_unit) at ~1e-6 rad. Near 1, acos turns one ULP of the dot product into 1.1e-10 rad, and the observed dctr difference is exactly that (C 5.62130689e-5° vs Rust 5.62065849e-5°). dot_prod_unit is operation-identical to C's swi_dot_prod_unit. This is ill-conditioning in C's formula fed by 1-ULP differences in the topocentric Moon/Jupiter vectors, and it was present before this task's changes.\n\nSide finding filed as swisseph-rs/196: swetest -utc does no UTC->UT1 conversion.",
+  "reproduction": null,
+  "root_cause": "There were three separate causes. (1) The 13.7 ms event and the +0.5 ms transit offsets came from the probe, not the library: the Rust probe used EphemerisConfig::default() (Moshier source), so the SWIEPH request was silently clamped to Moshier while C used SE1 files. The ~8 mas star offset flipped one decision in the 20-step bisection (whose quantum over a 2 h bracket is ~7 ms). (2) The real library bug: rise_trans_true_hor computed mesh times as tjd_ut - twohrs + ii*twohrs and refinement samples as tcu ± dt, while C accumulates them (t += twohrs, tt += dt). The ULP differences in the JD moved bisection brackets, so results were off by multiples of 0.0402 ms (1 JD ULP). (3) The swetest line diffs: Rust swetest started special events from start.tjd_ut (input minus delta T), but C passes the raw input JD as t_ut.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "94d39e7"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "riseset"
+  ],
+  "history": [
+    {
+      "ts": 1796155295631,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 193
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796225424364,
+      "kind": "status_changed",
+      "payload": {
+        "from": "needs-triage",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796225928472,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796155295631,
+  "updated_at": 1796225928472,
+  "completed_at": 1796225928472,
+  "edges": []
+}

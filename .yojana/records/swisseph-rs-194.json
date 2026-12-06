@@ -1,0 +1,62 @@
+{
+  "id": "01a23758-b230-7218-9b15-625f7c2f5f6f",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/194",
+  "sequence_number": 194,
+  "title": "swetest -pz without -xz: \"invalid body specification\" where C computes Cupido",
+  "description": "Found in swisseph-rs/191. `swetest -edir$PWD/ephe -b1.1.2000 -pz -head`: C 2.10.04 prints a Cupido row (C does `atoi(shyp) + SE_FICT_OFFSET_1`, and with no -xz, atoi gives 0, so Cupido). Rust prints `fictitious ?    error: invalid body specification` because args.fictitious is None, so resolve_body returns None (compute.rs resolve_body/parse_int_arg). Check C's defaults for sastno (-xs) and spmoon (-xv) too. Same pattern, likely same bug.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Scope was wider than filed. Besides the missing defaults: (1) -xz never added SE_FICT_OFFSET_1, so every explicit -xz failed. (2) -xv passed the raw id to PlanetMoonId::new (0-999), so every explicit -xv failed. (3) swetest never declared planet_moon_numbers, so even a resolved moon couldn't compute. (4) get_planet_name returned the bare number for planet moons. Fix: added c_atoi plus spec_ipl (mirrors swetest.c 1690-1695), and resolution now goes through Body::try_from(ipl), so -xv5 gives Jupiter as in C. Asteroid/moon files are declared only when the selection contains s/v and the file exists, so a missing file fails one row instead of aborting construction. Added FileHeader.planet_moon_name, parsed from the sepm elements line with the existing extract_asteroid_name. A diff against C 2.10.04 now matches for -pz, -pz -xz5abc, -pv, -pv -xv9599/9401/9502, -pv -xv5, -p0zsv -fPp. Remaining diffs: Eros speed is 1 digit off in the last place (pre-existing, same with an explicit -xs433). -cob, missing-asteroid-file and -xz0 edges are filed as swisseph-rs/197.",
+  "reproduction": null,
+  "root_cause": "swetest modelled -xs/-xv/-xz as Option<String> with no default and resolved them with a strict parse straight into the body constructors. C keeps them as strings with defaults (\"433\", \"9501\", \"1\") and computes ipl = atoi(...) + offset. So a bare -pz/-ps/-pv produced None. Even an explicit -xz1 failed because the SE_FICT_OFFSET_1 (+39) was never added, and an explicit -xv9501 failed because PlanetMoonId expects raw-9000. Separately, the library's sepm header parser skipped the elements line that C reads into astnam, so planet-moon names were missing.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "5e8cef1"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796224889392,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 194
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796225988665,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796226246761,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796224889392,
+  "updated_at": 1796226246761,
+  "completed_at": 1796226246761,
+  "edges": []
+}

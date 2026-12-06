@@ -1,0 +1,76 @@
+{
+  "id": "01a246c0-0859-74d9-9f91-a3e9d4d1ba81",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/214",
+  "sequence_number": 214,
+  "title": "Fixed-star name lookup: duplicate names return the LAST record (C: first in file order); '%' wildcard matches in file order (C: sorted-key order)",
+  "description": "Found by the 2.10.04 port audit (before swisseph-rs/177).\n\nC oracle 255717a (post-tag cef2a3d) sorts fixed_stars by skey and breaks ties with recno. Name search then walks back to the FIRST record of equal keys, so it returns the first record in sefstars.txt order. Before that commit the choice among duplicates was unspecified.\n\nRust `StarCatalog` (src/stars.rs) builds `by_name` with `HashMap::insert`. A later duplicate overwrites the earlier one, so the LAST record wins. sefstars.txt has many duplicate names: tcrb x4; trappist1, sunpole, nuvirginis, gscorpii, apex, gcrs00, gcliu x3; and more. Some duplicates differ in data, e.g. Nu Virginis line 4048 (nu.Vir, pm -18.96/-181.56) vs lines 4219/4220 (nuVir, pm -21.086/-182.903). No Bayer keys are duplicated, so the `by_bayer` map is unaffected today. It has the same overwrite pattern, though.\n\nSecond divergence (pre-existing, not 2.10.04): the '%' wildcard. C scans the named section of the SORTED array, so it returns the first match in skey order. Rust iterates `named_records` in file order.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Name search returns the first sefstars.txt record among equal skeys (golden: nuVirginis, gScorpii, tCrB vs C)"
+    },
+    {
+      "done": true,
+      "text": "'%' wildcard returns the first match in C's sorted-skey order (golden: al%, a%, ga%)"
+    },
+    {
+      "done": true,
+      "text": "Bayer map uses the same first-wins rule"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Fix: stable-sort named_records by skey (stable sort == C recno tie-break), build both maps with entry().or_insert (first index). Golden: new tests/c-gen/gen_fixstar_lookup.c -> fixstar_lookup.json covers all 60 duplicated names in sefstars.txt, 10 wildcards, 7 Bayer lookups, with positions (SWIEPH|SPEED, jd 2378497.0); failed before the fix on duplicates and wildcards. No duplicate Bayer keys exist in the real catalog, so Bayer first-wins is covered by a synthetic unit test (stars::tests::test_duplicate_keys_first_record_wins). Side observation: C treats '62sgr' as sequential star #62 (atoi on leading digit) -> 80UMa; Rust already matches.",
+  "reproduction": "C probe (libswe.a at 255717a, swe_fixstar2 at jd 2378497.0, SWIEPH):\n  nuVirginis -> \"Nu Virginis,nu.Vir\" lon 171.3611708 lat 4.5950128\n  al% -> Aladfar,etaLyr;  a% -> A3558,ACO3558;  ga% -> GA,GA\nRust (target/release/swetest -b1.1.1800 -ut12 -pf -xfnuVirginis -eswe -edir./ephe):\n  \"Nu Virginis,nuVir\" 171.3612486 4.5951302  (0.28\" / 0.42\" off)\n  al% -> alfTau; ga% -> Galactic Center\nProbe source: /tmp/starprobe/p.c (gcc -I../swisseph p.c ../swisseph/libswe.a -lm -ldl). Add a library-level golden case (fixstar2 for a duplicated name + a wildcard) before fixing.",
+  "root_cause": "StarCatalog built by_name/by_bayer with HashMap::insert, so a later record with the same skey overwrote the earlier one (last wins), whereas C 255717a sorts by skey with a recno tie-break and walks back to the first equal key (first in file order wins). Separately, named_records was never sorted, so the '%' wildcard scanned file order instead of C's sorted named section.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "9199b9a"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "2.10.04",
+    "fixstar"
+  ],
+  "history": [
+    {
+      "ts": 1796483319897,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 214
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796483508027,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796483687436,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796483319897,
+  "updated_at": 1796483687436,
+  "completed_at": 1796483687436,
+  "edges": []
+}

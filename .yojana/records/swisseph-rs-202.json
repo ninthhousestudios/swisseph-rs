@@ -1,0 +1,62 @@
+{
+  "id": "01a23828-e821-7094-9130-4c3cc6418b98",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/202",
+  "sequence_number": 202,
+  "title": "swetest: ephemeris fallback warnings (\"trying Swiss Eph;\", \"using Moshier eph.;\") and -jplhor under a missing -ejpl file",
+  "description": "Since swisseph-rs/200, swetest falls back JPL->Swiss->Moshier at construction instead of aborting, and the numbers match C. Two gaps remain (all `-edir$PWD/ephe -head -b1.1.2000`, vs ../swisseph/swetest):\n(a) C's serr_warn: `-ejplde999.eph -p0123456789mtABD` ends with \"warning: SwissEph file 'de999.eph' not found in PATH '.../ephe/' \\ntrying Swiss Eph; \" (but `-p0` alone doesn't; SE1 file opens clear serr, so this depends on the open-file history; see serr.rs OpenFiles). With `-edir/tmp/empty` (no sepl files), `-p0123` ends with \"warning: SwissEph file 'sepl_18.se1' not found in PATH '/tmp/empty/' \\nusing Moshier eph.; \". Rust prints neither.\n(b) `-ejplde999.eph -p0123 -fPlF -jplhor`: C keeps JPLHOR (iflag still has JPLEPH), defaults to JPLHOR_APPROX and applies it to the Swiss fallback (Sun 279.8584477), with the de999 warning. Rust's effective_config clamps to Swiss and plaus_iflag drops JPLHOR (Sun 279.8584612), and it prints the eop_1962_today.txt warning instead.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Library: plaus_iflag uses requested_source(flags).unwrap_or(source) for the Horizons gate. Sun under -ejplde999 -jplhor is now 279.8584477, as in C. swetest: OpenFiles::calc_warning replaces jplhor_ignored_serr, with WarnState::for_run deciding which notices are reachable. Things I found by diffing against the C binary over about 1300 combos (4 dirs: full, empty, sepl-only, semo-only; 9 flag sets; ~30 -p lists):\n- A fixed star keeps the de999 notice even after a file open, because it reads the Earth twice (sweph.c:6795).\n- A planetary moon's sepm open clears the JPLHOR/EOP notices but not de999, so it got its own slot.\n- -py keeps the Moshier notice.\n- Fictitious bodies drop every notice when seorbel.txt is missing (swetest filters that one).\n- With the JPL file missing, the EOP notice text is \"you did not call swe_set_jpl_file()\", and it survives only for bodies that read no file. It now goes through the same model, which also fixes a pre-existing gap: \"sun: \" prefix for asteroids, cleared by topo/pheno.\n- Rust's Ephemeris falls back to Moshier wholesale over a partial install, so century_file() looks on disk to decide which file C would read.\ncalc_serr names missing seas/sepm/sefstars files like C does.\nRemaining diffs, filed separately: every -emos one (swisseph-rs/205); partial-install numerics and Moshier BARYCTR Moon (206); nod_aps under JPLHOR (207, pre-existing); and a few -fPl+ (swe_pheno) cases with a missing file, which I left as an obscure residual. Unrelated pre-existing row-format diffs: 208.",
+  "reproduction": null,
+  "root_cause": "(a) The swetest serr model only knew plaus_iflag's JPLHOR notice. C also leaves fallback notices in serr: JPL open failures, which C retries on every calc because jpl_file_is_open stays false, and Swiss file misses (swi_fopen text + \" using Moshier eph.[ for moon]; \"). Whether a notice survives depends on which file opens clear serr. (b) Rust's plaus_iflag gated Horizons modes on the clamped (effective) source. C gates them on the requested iflag bit, because plaus_iflag runs before main_planet discovers the JPL file is missing and falls back. So JPLHOR_APPROX applies to the Swiss fallback.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "9b35ab1"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796238534689,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 202
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796242444456,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796243197130,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796238534689,
+  "updated_at": 1796243197130,
+  "completed_at": 1796243197130,
+  "edges": []
+}

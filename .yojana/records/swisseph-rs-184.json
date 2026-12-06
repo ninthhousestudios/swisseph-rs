@@ -1,0 +1,73 @@
+{
+  "id": "01a2321f-d131-779c-97ab-c77641487cc7",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/184",
+  "sequence_number": 184,
+  "title": "JPL backend: port C's JPL→Moshier fallback on BEYOND_EPH_LIMITS (short DE files, e.g. DE406)",
+  "description": "C swecalc falls back from JPL to Moshier when jplplan (or, since 2.10.04, the Moon's light-time point in app_pos_etc_moon; main_planet likewise for planets) returns BEYOND_EPH_LIMITS AND tjd is inside the Moshier range (MOSHLUEPH_START..END = 625000.5..2818000.5 for the Moon, MOSHPLEPH for planets), setting iflag MOSEPH and appending \"using Moshier Eph\" to serr (sweph.c:712-718, 766-774, main_planet). The port's JPL arm in context.rs (`EphemerisSource::Jpl => self.calc_body_jpl(...)?`) has no fallback for any body; the Swiss arm does.\n\nUnreachable with de441 (range -3027215.5..7930192.5 is a superset of the Moshier window, so C errors at its edges too — pinned by tests/golden/jpl_moon_edge.rs, swisseph-rs/169). Reachable with shorter DE files whose edges are inside the Moshier window (DE406 -3000..+3000, DE200/DE405).\n\nTesting needs a short DE file: no such file exists in ephe/. Option: build a fixture by windowing de441 (copy the 2 header records verbatim, then records k..k+m, patching ss[0]/ss[1] at header offset 2652; C read_const_jpl's file-length check uses (ss1-ss0)/ss2, so patched ss stays consistent). Then a C golden via swe_set_jpl_file on the fixture: planets + Moon, tjd just outside each edge (direct BEYOND) and Moon/planet tjd just inside start (light-time point outside), asserting flags_used has MOSEPH and values match C's Moshier result.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "JPL arm falls back to Moshier on BeyondEphemerisLimits iff jd is inside the body's Moshier range (Moon: MOSHLUEPH, planets: MOSHPLEPH), flags_used = (flags & !JPLEPH) | MOSEPH"
+    },
+    {
+      "done": true,
+      "text": "Windowed-DE fixture (or a real short DE file) + C golden covering direct out-of-range and light-time-point out-of-range for Moon and one planet"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Used a real short file (de200.eph, 2305424.5..2513392.5) instead of a windowed de441 fixture. It isn't in the repo: the test panics unless ephe/de200.eph exists. DE406e is no help because both its edges lie outside the Moshier window.\n\nSurprises found through the C golden data:\n(1) Asteroids DO fall back. My first premise, that main_planet_bary returns the error, was wrong. The asteroid and fictitious branches call main_planet(SEI_EARTH) first, and for JPL that runs app_pos_etc_sun. Within ~0.006 d of the file start, the Sun's light-time point is out of range, so Earth falls back and the whole body is computed with Moshier. TRUEPOS skips this. A BEYOND light-time point for the body itself then triggers an ungated redo with Moshier. Ported as jpl_earth_falls_back.\n(2) Planet moons go through main_planet(iplmoon), so the window-gated fallback applies to them too.\n(3) The osc node/apogee JPL arm has its own fallback (sweph.c:5570); ported.\n\nAccepted C-state residues (stateless port; documented in the test's tolerance()):\n- Mars light-time fallback, 2e-9: deflection reads the stale JPL psdp. Confirmed by NOGDEFL cases matching at 1e-9.\n- Cupido without SPEED, 0.01 deg: swi_osc_el_plan adds the stale JPL barycentric Sun to a Moshier heliocentric orbit, a C bug. The test compares these cases against C's SPEED twin instead.\n- Ceres/Cupido: Moshier tolerance 5e-7. Io: known plmoon Moshier gap.\n\nPure-JPL DE200 cases are off by ~6e-6 deg because the port lacks the denum<403 frame-bias skip. Filed as swisseph-rs/185.\n\nThe 9 houses golden failures also fail on clean HEAD and are unrelated (likely swisseph-rs/163).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "5b84a51"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "upstream",
+    "2.10.04",
+    "jpl"
+  ],
+  "history": [
+    {
+      "ts": 1796137275697,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 184
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796137547539,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796138089149,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796137275697,
+  "updated_at": 1796138089149,
+  "completed_at": 1796138089149,
+  "edges": []
+}

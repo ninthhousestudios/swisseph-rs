@@ -1,0 +1,74 @@
+{
+  "id": "01a23305-f1f5-722e-b8d3-2bb409efb638",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/189",
+  "sequence_number": 189,
+  "title": "Moshier: non-default long-term precession (-amod0,1) gives Sun distance 3e-10 AU / lon 1.5e-9° off C at 1000 CE",
+  "description": "Found during swisseph-rs/179 (diffing swetest -amod output vs C 2.10.04). Present before 179's changes (verified by stashing them).\n\nRepro: diff <(../swisseph/swetest -b1.1.1000 -amod0,1 -edir$PWD/ephe -p0 -head -emos -fPRlb -ep) <(target/release/swetest -b1.1.1000 -amod0,1 -edir$PWD/ephe -p0 -head -emos -fPRlb -ep)\n  C:    distance 0.9838435745083850  lon 285.77494465337  lat 0.00013872710\n  Rust: distance 0.9838435741976439  lon 285.77494465491  lat 0.00013872788\n(Column-width differences in that output belong to swisseph-rs/175; ignore them.)\n\nIsolation: only the long-term precession slot (P=1, IAU 1976) moves the numbers (also with 0,1,1 / 0,1,8 / 0,1,8,1,1). Delta T, nutation, bias and sidereal-time slots match bit-for-bit. Short-term P=8 alone gives a much smaller diff (distance 8e-12, lon 4e-11). Swiss ephemeris with the same -amod matches. Interesting detail: Rust's distance equals the default-model distance (…41977), C's does not (…45083). So C's distance depends on the precession model and Rust's does not. Suspect the Moshier path where C precesses heliocentric Earth/Sun with the selected model before light-time/barycentric work (a rotation alone would not change the distance), or a step where Rust hardcodes the default model.\n\nRead the C source directly (CLAUDE.md: algorithm-level golden failure).",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Fix: thread &AstroModels through moshier::backend (compute, compute_pipeline, earth_helio_velocity_at), the Moshier position providers, raw_osc_moon_moshier and the osc-node sampler (raw_moon_at/fetch_osc_samples). Along the way:\n- Rust computed a fresh obliquity at jd-PLAN_SPEED_INTV for the second Earth speed sample; C reads the single global swed.oec for both. Switching to one eps_date made Sun speed bit-exact under -amod0,1 at -2000 (was ~7e-11 deg/day off).\n- precess_speed's non-Vondrak rate used `/3600*DEGTORAD/365.25`, but C uses `/3600/365.25*DEGTORAD`. Switched to C's order. It moved nothing measurable but is C-correct.\n- One leftover residual: Moon RA/lon speed 1.0e-10 deg/day at -2000 under Newcomb, positions bit-identical. Bisected with swetest flags: it disappears under -nonut and -j2000, and it sits in the nutation-rate term (x-xv)/NUT_SPEED_INTV, which amplifies a 1-ULP position difference by 1e4. Not chased. The calc_models speed tolerance is 1e-9 (positions 1e-10).\n- New golden: tests/c-gen/gen_calc_models.c, tests/golden/calc_models.rs (896 cases: 8 precession-slot combos x Sun/Moon/Mercury/Mars x 7 epochs incl. -2000/3000 x 4 flag sets). The generator calls swe_close() before each model switch, because C's position cache is not keyed on the model. Verified the test fails on the pre-fix backend (Sun lon 2.5e-9 at 1900) and passes after.\n- Dedup: extracted earth_helio() shared by compute_pipeline/earth_helio_velocity_at, and compute_pipeline's Moon branch now calls compute_moon. Both were verbatim copies.\nWorkspace: 520 tests pass. The /189 repro now matches C digit-for-digit (column widths remain swisseph-rs/175).",
+  "reproduction": null,
+  "root_cause": "src/moshier/backend.rs hardcoded AstroModels::default() for the obliquity of date and the date->J2000 precession inside embofs_mosh (EMB->Earth Moon offset) and the Moon series. C's embofs_mosh/ecldat_equ2000 use swed.oec and swi_precess, which follow swed.astro_models, so under a non-default precession model C's heliocentric Earth (hence Sun distance) moved while Rust's stayed on the default model. Every existing Moshier golden ran under default models, so the missing plumbing was invisible.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "805181e",
+      "label": "share earth_helio helper"
+    },
+    {
+      "type": "git:commit",
+      "value": "4633414",
+      "label": "compute_pipeline Moon reuses compute_moon"
+    },
+    {
+      "type": "git:commit",
+      "value": "5734a64"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "moshier",
+    "precession",
+    "2.10.04"
+  ],
+  "history": [
+    {
+      "ts": 1796152357365,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 189
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796152440022,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796153073405,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796152357365,
+  "updated_at": 1796153073405,
+  "completed_at": 1796153073405,
+  "edges": []
+}

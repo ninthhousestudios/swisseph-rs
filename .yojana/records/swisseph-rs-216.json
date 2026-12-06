@@ -1,0 +1,87 @@
+{
+  "id": "01a246c0-4071-762d-b460-8c3cea5f0ee6",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/216",
+  "sequence_number": 216,
+  "title": "split_degrees silently ignores SplitDegFlags::NAKSHATRA (C split_deg_nakshatra)",
+  "description": "Found by the 2.10.04 port audit (before swisseph-rs/177).\n\n`SplitDegFlags::NAKSHATRA` (src/flags.rs:227, = SE_SPLIT_DEG_NAKSHATRA 1024) is public. `split_degrees` (src/math.rs:377) ignores it with a comment, \"deferred to swisseph-rs/9\". That comment is stale: swisseph-rs/9 is the ayanamsa plan, which is done and unrelated. Callers that pass the flag get plain degrees back, with no error.\n\nC `split_deg_nakshatra` (swephlib.c) divides the circle into 27 nakshatras of 13°20'. It returns the degrees within the nakshatra and the nakshatra number in isgn. 2.10.04 also changed its rounding outputs the same way as swe_split_deg: dsecfr = 0, plus imin = 0 / isec = 0 when rounding to degrees or minutes.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "NAKSHATRA path ported incl. KEEP_SIGN/KEEP_DEG/ROUND_* interaction and 2.10.04 rounding zeros"
+    },
+    {
+      "done": true,
+      "text": "Golden cases vs C for a sweep of values and flag combinations"
+    },
+    {
+      "done": true,
+      "text": "Stale 'deferred to swisseph-rs/9' comment removed"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Expose the sid-mode dependency through a new split_degrees_for_mode(…, Option<SiderealMode>) and keep split_degrees as the C-default wrapper",
+      "rationale": "The library is stateless, so the C global has to come in as an argument. Keeping the existing signature means current callers don't change.",
+      "rejected": "Changing split_degrees to take the mode. It would break every caller for a parameter that only matters with NAKSHATRA plus Sheoran/User."
+    },
+    {
+      "decision": "Reproduce C's match of SE_SIDM_USER in the Sheoran bit test",
+      "rationale": "Numerical fidelity: the C library returns shifted values for User mode, and golden data confirms it. The quirk is documented on the function.",
+      "rejected": "Applying the shift only for TrueSheoran. That would diverge from C for User-mode callers."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Surprise: C split_deg_nakshatra reads global swed.sidd.sid_mode and shifts the input by 3°20' when (sid_mode & 39) == 39, meaning SE_SIDM_TRUE_SHEORAN. The bit test also matches SE_SIDM_USER (255), and the C golden data confirms that User shifts as well. Other modes with those bits set are ≥ SE_NSIDM_PREDEF and get collapsed to Fagan by swe_set_sid_mode, so only 39 and 255 trigger the shift. Stateless answer: split_degrees(ddeg, flags) keeps its signature and behaves like C's never-set default; the new split_degrees_for_mode(ddeg, flags, Option<SiderealMode>) carries the mode. Other C quirks we reproduce: negative input skips the nakshatra path entirely, because the sign check comes first in swe_split_deg. ZODIACAL is ignored on the nakshatra path. The KEEP_* reference (ddeghelp) is taken before the Sheoran shift. math.json has no tracked generator, so the cases live in a new tests/c-gen/gen_split_deg.c -> split_deg.json: 1820 cases, all bit-exact.",
+  "reproduction": "C (libswe.a 255717a): swe_split_deg(123.456789, SE_SPLIT_DEG_NAKSHATRA) -> 3 27 24 frac 0.440400 isgn=9.\nRust: split_degrees(123.456789, NAKSHATRA) -> degrees 123, sign 1.\nProbe: /tmp/starprobe/q.c",
+  "root_cause": "The original math port stubbed SE_SPLIT_DEG_NAKSHATRA with a comment pointing at an unrelated task (swisseph-rs/9, ayanamsa), so the flag was accepted by the public bitflags type but never dispatched to the C split_deg_nakshatra path. Nothing exercised it, because the math golden data contained no NAKSHATRA cases.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "b90678d"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "2.10.04",
+    "utilities"
+  ],
+  "history": [
+    {
+      "ts": 1796483334257,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 216
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796483721412,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796483851898,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796483334257,
+  "updated_at": 1796483851898,
+  "completed_at": 1796483851898,
+  "edges": []
+}

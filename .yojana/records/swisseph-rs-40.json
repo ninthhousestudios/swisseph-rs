@@ -1,0 +1,98 @@
+{
+  "id": "019f092e-8f8b-7b12-ac2d-69c2cb905e20",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/40",
+  "sequence_number": 40,
+  "title": "EP4 file format reader and Everett interpolation",
+  "description": "Port the EP4 (sweephe4.c) file format reader — the older Swiss Ephemeris format using first/second difference compression and Everett interpolation.\n\n**Priority**: Lower than the SE1 Chebyshev backend (swisseph-rs/37-39). EP4 is a legacy format; most users use .se1 files. No EP4 test files (`sep4_*`) exist in `../swisseph/ephe/` — may need to generate them or obtain from upstream.\n\n## Scope\n\n### 1. EP4 file parsing (sweephe4.c)\n\n**File layout**: files named `sep4_<N>`, each covering 10,000 days. Each record covers 10 days (NDB=10).\n\n```c\nstruct ep4 {\n    short j_10000, j_rest;        // Julian day encoding\n    short ecl0m, ecl0s;           // True ecliptic day 0 (minutes, 0.01″)\n    short ecld1[9];               // First differences of ecliptic, days 1–9\n    short nuts[10];               // Nutation, days 0–9\n    struct elon elo[14];          // Longitudes for 14 bodies\n};\n\nstruct elon {\n    short p0m, p0s;               // Day 0 longitude (minutes, 0.01″)\n    short pd1m, pd1s;             // First difference day 1\n    short pd2[8];                 // Second differences days 2–9\n};\n```\n\n### 2. First/second difference reconstruction\n\n```\np₀ = p0m × 6000 + p0s           (full value in centiseconds)\nd₁ = pd1m × 6000 + pd1s         (first difference)\np₁ = p₀ + d₁\nFor i = 2..9:\n    dᵢ = dᵢ₋₁ + pd2[i−2] × scale  (scale=10 for Moon/Mercury, 1 otherwise)\n    pᵢ = pᵢ₋₁ + dᵢ\n```\n\nWrapping handled at ±180° boundaries.\n\n### 3. Everett 5th-order interpolation (inpolq)\n\n6-point interpolation (n-2 through n+3) for sub-day positions. See catalogue-internal.md §4.2 for full formulas.\n\n**Critical architecture constraint**: The C code uses a static buffer `lon[14][20]` for 20 days of data. In Rust, this MUST be stack-allocated on each call or encapsulated in a short-lived local struct. No `static`, `lazy_static`, or `thread_local` — violates stateless design.\n\n**Interpolation orders**: planets use order 5 (full Everett), mean node/Chiron/Lilith use order 3.\n\n**Velocity**: from derivative of interpolation formula (see catalogue §4.2 velocity section).\n\n### 4. Integration\n\n- Add EP4 file type support to the file manager (SwissEphFiles)\n- EP4 is a fallback format — used only if .se1 files aren't available for the body/time range\n- Wire into the dispatch in calc_inner\n\n## C source reference\nGenerate `docs/c-ref-ep4.md` — launch a Sonnet agent to read sweephe4.c:1-702 and sweephe4.h:1-239. Extract: file layout, record parsing, difference reconstruction algorithm, Everett interpolation formulas, buffer management logic, body-specific scale factors.\n\n## Golden tests\n- Need EP4 test files (`sep4_*`). Check if they can be generated from the C library or obtained from upstream.\n- If EP4 files available: C harness calling EP4-specific path, compare against Rust output.\n- If not available: defer testing until files obtained, or generate synthetic EP4 files from known positions.",
+  "category": "enhancement",
+  "status": "wontfix",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": false,
+      "text": "EP4 file parsing correctly reads all struct fields with proper byte order"
+    },
+    {
+      "done": false,
+      "text": "First/second difference reconstruction produces correct 10-day position arrays"
+    },
+    {
+      "done": false,
+      "text": "Everett 5th-order interpolation matches C inpolq output for test cases"
+    },
+    {
+      "done": false,
+      "text": "Interpolation buffer is stack-allocated or locally-scoped (no static/thread-local state)"
+    },
+    {
+      "done": false,
+      "text": "Integration with file manager allows EP4 as fallback format"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [],
+  "files": [
+    "src/sweph_file.rs"
+  ],
+  "tags": [
+    "wave-3",
+    "ep4",
+    "low-priority"
+  ],
+  "history": [
+    {
+      "ts": 1782565474187,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 40
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796483005999,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "wontfix"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Wontfix per Josh: we're not porting the EP4 (sweephe4.c / sep4_*) reader. It's a legacy format that .se1, JPL and Moshier already supersede, and no sep4_* files exist to golden-test against. Do not reopen it as a fallback backend.",
+      "ts": 1796483005525
+    }
+  ],
+  "created_at": 1782565474187,
+  "updated_at": 1796483005999,
+  "completed_at": 1796483005999,
+  "arc_id": "019efa3b-f28b-7c61-ad8d-9a44bb98cae3",
+  "arc_phase": "implement",
+  "edges": [
+    {
+      "id": "019f092e-ad44-70e1-8b12-ebe2299884c8",
+      "edge_type": "refines",
+      "source": "swisseph-rs/40",
+      "target": "swisseph-rs/7",
+      "note": null,
+      "created_at": 1782565481796
+    },
+    {
+      "id": "019f092e-b57e-7a52-9b8e-e66329ae64bd",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/40",
+      "target": "swisseph-rs/39",
+      "note": null,
+      "created_at": 1782565483902
+    }
+  ]
+}

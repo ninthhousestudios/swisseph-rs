@@ -1,0 +1,87 @@
+{
+  "id": "01a22d1a-e2ef-728a-9817-dd8b0402c027",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/169",
+  "sequence_number": 169,
+  "title": "SE1 segment index overflow at jd == tfend; JPL Moon light-time beyond file range (2.10.04 fixes)",
+  "description": "Two small correctness fixes from 2.10.04 sweph.c.\n\n1. get_new_segment at exactly tfend. The range check accepts jd == tfend, but iseg = (jd - tfstart)/dseg == nndx, which is the index entry after the last segment, so the coefficients are garbage (upstream: an asteroid file at its upper limit gave r = 38 AU instead of 3.5 AU). Fix: if iseg >= nndx && nndx > 0, iseg = nndx - 1. The port has the same code shape: src/sweph_file/segment.rs:25 computes iseg with no clamp, and src/sweph_file/evaluate.rs:36 only rejects jd > tfend. Not yet reproduced in the port — write the reproduction first (evaluate a body at exactly its per-planet tfend).\n\n2. JPL Moon light-time point beyond the JPL file range. app_pos_etc_moon used to compute from unset xx[]/xe[] when the retarded jpl call failed. It now returns the error, and swecalc falls back to Moshier (adding \"using Moshier Eph\" to serr) if tjd is inside MOSHLUEPH range, as main_planet does for planets. Check what the port does at the DE file's lower edge for the Moon (retarded epoch just before the start).",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Reproduction test: body evaluated at exactly per-planet tfend returns a sane position (matches C 2.10.04)"
+    },
+    {
+      "done": true,
+      "text": "segment.rs clamps iseg to nndx-1"
+    },
+    {
+      "done": false,
+      "text": "JPL Moon at the file's start edge (retarded epoch outside range) falls back to Moshier like C 2.10.04, with flags_used reflecting MOSEPH; golden or targeted test"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Part 1 (e6787fd): clamp in segment.rs; continuity test across sepl/semo/seplm/ast files at each body's tfend, plus C golden gen_tfend_edge (numbered asteroids 5/6/7/433 at exact file tfend, TRUEPOS barycentric J2000 XYZ). Planet files can't serve as C oracle: C's file-selection moves to the next file before a planet's per-body tfend, so only single asteroid files exercise the edge through swe_calc. Both tests fail without the clamp.\nPart 2 (368f329): C's Moshier fallback requires tjd in MOSHLUEPH (625000.5..2818000.5); de441 (-3027215.5..7930192.5, only DE file available) has both edges outside it, so C errors at the edge too. Pinned error/value parity with C golden gen_jpl_moon_edge (18 cases straddling the ~1.56e-5 d Moon light-time; apparent/TRUEPOS/SPEED). AC3's Moshier fallback is unreachable with de441 and the port has no JPL->Moshier fallback for any body: filed swisseph-rs/184 (needs a windowed-DE fixture).\nPre-existing, not from this task: 9 houses golden tests fail at 31f72de too (cusp_speed vs regenerated 2.10.04 data) — likely swisseph-rs/163.",
+  "reproduction": null,
+  "root_cause": "1) SE1 evaluation range check is inclusive (jd <= tfend) but the segment index (jd - tfstart)/dseg equals nndx at jd == tfend, one past the last index entry, so unpack_segment read whatever bytes followed the index as a segment offset and decoded garbage coefficients (asteroid 5 at file end: x = -9.19 AU vs C 0.85; Mercury at sepl_18 tfend off by 3e-4 AU). 2) JPL Moon light-time beyond range: not a bug in the port — the port already propagated BeyondEphemerisLimits from the retarded epoch; the C bug (computing from unset xx/xe) never existed here.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "368f329"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "upstream",
+    "2.10.04",
+    "sweph_file",
+    "jpl"
+  ],
+  "history": [
+    {
+      "ts": 1796053066479,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 169
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796136962008,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796137284575,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796053066479,
+  "updated_at": 1796137284575,
+  "completed_at": 1796137284575,
+  "edges": [
+    {
+      "id": "01a22d1b-3676-738f-8b83-d49d8d25b21d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/169",
+      "target": "swisseph-rs/166",
+      "note": null,
+      "created_at": 1796053087862
+    }
+  ]
+}

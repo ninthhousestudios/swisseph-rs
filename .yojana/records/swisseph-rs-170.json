@@ -1,0 +1,76 @@
+{
+  "id": "01a22d25-cb59-778c-b461-2984b1cd0b53",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/170",
+  "sequence_number": 170,
+  "title": "Golden tests: read ephe from swisseph-rs/ephe only, drop ../swisseph/ephe dependency",
+  "description": "C generators (tests/c-gen) read swisseph-rs/ephe via ../../ephe, but ~25 Rust test sites (tests/golden/*.rs ephe_dir()/ephe_path, src/stars.rs tests, src/fictitious.rs:1000, benches/ephemeris.rs, gen_se1_header.c parse paths) read ../swisseph/ephe. During swisseph-rs/166 this split caused spurious failures: upstream's sefstars.txt (1602 lines, alCMa naming) differs from the port's 4248-line alfCMa catalog, and de441.eph/ast*/ live only in swisseph-rs/ephe. The workaround was copying the catalog into ../swisseph/ephe and symlinking de441.eph and ast*. Several tests also return early when a file is missing, so a wrong directory skips them silently instead of failing.\n\nFix: add one shared ephe_dir() helper in tests/golden/main.rs (CARGO_MANIFEST_DIR/ephe) and point every site at it, including the src unit tests. Then consider making the missing-file early returns fail loudly, or at least eprintln a SKIP.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "No Rust test/bench path references ../swisseph/ephe"
+    },
+    {
+      "done": true,
+      "text": "cargo test results unchanged (same pass/fail set) with ../swisseph/ephe symlinks removed"
+    },
+    {
+      "done": true,
+      "text": "golden-testing.md 'Two ephe directories' note removed"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Scope was wider than the description: besides the ../swisseph/ephe sites, ~10 golden files had their own local helper (ephe_path/jpl_path/ephe_dir) already pointing at CARGO_MANIFEST_DIR/ephe; all were folded into the single tests/golden/main.rs ephe_dir(). Also fixed tests/c-gen/gen_se1_header.c and gen_rotback_debug.c (../../../swisseph/ephe -> ../../ephe) and tools/bench_c.c. Rebuilt gen_se1_header; its output is byte-identical to tests/golden-data/se1_header.json. src/fictitious.rs seorbel test no longer early-returns on a missing file; the other silent early returns (jpl_file_exists-style guards) were left as-is. Verification: moved ../swisseph/ephe entirely to /tmp, ran cargo test --workspace --release --no-fail-fast (483 tests), and diffed against the pre-change run: identical pass/fail set. The 35 baseline failures come from the v2.10.04 golden regen and c_smoke linking, tracked in swisseph-rs/163,167,168,169,171. The directory was restored afterwards, symlinks and all. Also updated the ephe pointer in CLAUDE.md and docs/codebase-map.md.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "abcabaa"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "golden",
+    "harness"
+  ],
+  "history": [
+    {
+      "ts": 1796053781337,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 170
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796056041469,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796056435308,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796053781337,
+  "updated_at": 1796056435308,
+  "completed_at": 1796056435308,
+  "edges": []
+}

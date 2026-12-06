@@ -1,0 +1,58 @@
+{
+  "id": "019ff51f-59a8-7fe1-9c37-4af67399ead1",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/161",
+  "sequence_number": 161,
+  "title": "Hand cusp-speed tangency guard patch to upstream Swiss Ephemeris (Alois)",
+  "description": "Follow-up to swisseph-rs/160. The C fix is written and verified but NOT landed upstream. Patch: ../swisseph-latest/cusp-speed-tangency-guard.patch (adds MAX_PLAUSIBLE_HOUSE_SPEED=30000 and a cap in swe_houses_armc_ex2 after the interpol block, covering both cusp_speed[1..ito] and ascmc_speed[0..7] except index 2/ARMCS). Compiled clean, reproduces the Rust fix bit-for-bit on the b1.1.2000/66.5607°N/APC case, leaves normal cases untouched. Note for Alois: our patch also caps the analytic asc_dash angle speeds (Ascendant/MC), which the original van der Ham patch did not — the Ascendant angle speed diverged too (2890205°/day). Point to raise: the 30000°/day threshold rationale (widest legitimate speed we see is ~3165, Koch at 64°N) so he can sanity-check against his own extreme cases; he may prefer a different value.",
+  "category": "enhancement",
+  "status": "wontfix",
+  "slice_type": "HITL",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/160",
+      "label": "Rust fix + bug analysis"
+    }
+  ],
+  "files": [],
+  "tags": [],
+  "history": [
+    {
+      "ts": 1786523900328,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 161
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796053083544,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "wontfix"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "wontfix: superseded upstream. C v2.10.04 shipped the analytic cusp-speed rework (swisseph-rs/163), which removes the ecliptic-horizon tangency divergence at its source. Upstream did not adopt the magnitude guard (MAX_PLAUSIBLE_HOUSE_SPEED is absent from v2.10.04 swehouse.c), and with analytic speeds it would be dead code. Rejected approach recorded: a magnitude cap bounds the pathology but leaves a gray band (swisseph-rs/162); fixing the derivative is strictly better.",
+      "ts": 1796053080090
+    }
+  ],
+  "created_at": 1786523900328,
+  "updated_at": 1796053083544,
+  "completed_at": 1796053083544,
+  "edges": []
+}

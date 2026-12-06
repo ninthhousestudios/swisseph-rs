@@ -1,0 +1,62 @@
+{
+  "id": "01a23320-7d50-7749-9956-410b91c7ea58",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/190",
+  "sequence_number": 190,
+  "title": "swetest special-event output gaps vs C: -solecl -local, -lunecl, -occult, -metr, -ejpl -jplhor",
+  "description": "Found while verifying swisseph-rs/175. All of these were present at HEAD before 175 (175 left each one the same or better). Compare with ../swisseph/swetest (2.10.04) using -edir$PWD/ephe.\n\n1. `-b1.1.2000 -solecl -local -geopos8,47,0 -n3 -head`: the layout is entirely different. C prints `partial 31.05.2003\\t  03:41:16.1\\t...` and then a contacts line that starts `\\t0 min 0.00 sec`. The port prints `partial solar eclipse\\t...` and also loses rows.\n2. `-b1.1.2000 -lunecl -n4 -head`: the contacts line should start with 4 spaces, not a tab. C prints a `\\t lon\\t lat` line for the maximum, which the port omits. The port also drops the eclipses after the first.\n3. `-lunecl -local -geopos8,47,0`: the contact columns are wrong (the port shows all `-`).\n4. `-b1.1.2000 -occult -p1 -xfAldebaran -n2 -head`: type column width, a missing column (`140.033079`), the max-position line (C uses dms ROUND_MIN; the port prints seconds), and the missing `NN min SS.ss sec` duration.\n5. `-p0 -metr -geopos8,47,0`: the port prints 4 trailing spaces on each line; C prints a leading blank line under -head.\n6. `-ejpl -jplhor` with no eop_1962_today.txt: C falls back to JPLHOR_APPROX and warns `file eop_1962_today.txt not found; default to SEFLG_JPLHOR_APPROX`. The port's positions match plain Swiss output, so -ejpl/-jplhor seem to have no effect here. Check whether -ejpl selects de441.eph at all.\n7. A fixstar rise/set (`-pf -xfSirius -rise -geopos8,47,0 -n3`) differs from C by 0.1 s on some events. This is in the library (rise_trans for stars), not swetest.\n\nFor reference: special.rs helpers `hms`, `dms_round_sec` now go through format::dms (C-faithful, incl. LZEROES); use them for new code.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Commits 53ecda5 (swetest printers), 5e2ede4 (plaus_iflag Horizons flags + EOP warning + docs/codebase-map note + unit test), fded783 (riseset star topocentric).\n\nVerified by diffing against ../swisseph/swetest (2.10.04) across 36 command shapes: solecl/lunecl/occult global+local, -short, -hocal, -lmt, -bwd, -g, type filters, -how, metr incl. LMT and a star, Julian-calendar dates. All identical except as noted below. cargo test --workspace: 510 ok.\n\nSurprises / non-faithful residue, not chased:\n- Item 1's \"loses rows\" did not reproduce. C's get_gregjul has no leading space (\"1500jul\"), and dates use the input calendar, not each JD's calendar.\n- The library has no SE_ECL_ONE_TRY. Searching until found lands on the same events, but SEARCH_RANGE_LUNAR_CYCLES now counts found events rather than conjunctions. -clink chart links for eclipses are not ported.\n- -jplhor under -ejpl: C swetest's nodes/apsides (and planets computed after the Moon in the same run) differ from Rust. C's global oec/nut cache is filled by the header's SE_ECL_NUT call and by swetest's own extra calls, all keyed on tjd only. A pure libswe C probe (Moon then Mercury, JPLEPH|JPLHOR_APPROX) matches Rust to 11 decimals, so this is a C-state artifact (documented in codebase-map).\n- -solecl -noncentral alone never matches a type in C or Rust (search runs until the ephemeris ends): same as C.\n- Item 7: transits now match C (metr diff lines 17->0 and 27->0 over 60 days). Rise/set residue moved to swisseph-rs/193.\n- Found, pre-existing, filed: swisseph-rs/191 (175's -jplhor-without-JPL warning rule is wrong), swisseph-rs/192 (-ejpl interpolated apsides error + Earth row in -pa).\n\nNot done here: rebuild/reinstall of the swetest binary, if one is installed outside target/.",
+  "reproduction": null,
+  "root_cause": "Three separate mechanisms. (1) swetest special.rs printed eclipses, occultations and -metr from a loose paraphrase of C, not C's tret[]/attr[] sprintf sequence. It read visibility from attr.flags (the how-at-max flags) instead of the search result's eclipse flags, which zeroed lunar-local contacts and ungated solar-local ones. (2) calc::plaus_iflag stripped DPSIDEPS_1980/JPLHOR_APPROX unconditionally, a leftover from when Moshier was the only backend (swisseph-rs/32), so -ejpl -jplhor[a] never reached the ported Horizons paths. (-ejpl itself did select de441.eph.) (3) riseset computed the fixed-star position with fixstar2_ut on the Ephemeris's own config. Its TOPOCTR flag therefore had no observer, and the star lacked its diurnal aberration (~0.21\" at 47N, 14 ms of event time).",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "fded783"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796154096976,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 190
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796154159929,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796155309469,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796154096976,
+  "updated_at": 1796155309469,
+  "completed_at": 1796155309469,
+  "edges": []
+}

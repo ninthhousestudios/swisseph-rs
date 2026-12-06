@@ -1,0 +1,63 @@
+{
+  "id": "01a22dd2-46e9-74e4-b420-be597fe043ca",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/179",
+  "sequence_number": 179,
+  "title": "swetest: print C's astro-models block (swe_get_astro_models) at end of output when -amod is given",
+  "description": "Found while verifying swisseph-rs/176. When -amod is passed, C swetest prints `smod` from swe_get_astro_models at end_main (swetest.c:2102, swephlib.c ~4600-4690), even with -head. This block is the \"JPL eph. 441; tidal acc...\", \"Delta T (long-term): ...\", Precession/Nutation/Frame bias/Sid. time lines, the \"swetest parameters: D P P N B J J S / -amodN,... -tidacc...\" lines, and the hint \"For list of all available astronomical models, add a '+'...\". A trailing '+' (strchr(samod,'+')) expands it to list every model. The Rust swetest prints nothing here. Positions are identical to C for -amod 6,9,9,4 / 5,9,9,4 / 1,,,1 / 5,9,9,4+.\n\nThe Rust parser now accepts and ignores a trailing '+' (swetest/src/args.rs parse_astro_models). This task has to keep the raw flag (or the '+') so it can drive the expanded listing.\n\nRepro: diff <(../swisseph/swetest -b1.1.1000 -amod5,9,9,4 -edir$PWD/ephe -p0 -head) <(target/release/swetest -b1.1.1000 -amod5,9,9,4 -edir$PWD/ephe -p0 -head)",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "New swetest/src/amod.rs ports the report. -amod is now parsed into AmodArg {text, codes[8]}; the AstroModels are derived from it. The report prints after the compute and -orbel paths only (C's special-event and -astpos paths return before end_main). Verified 84 combinations (12 -amod values × Swiss/Moshier/JPL/-jplhor/-ejpl -jplhor[a]/-orbel): the report matches C byte-for-byte, with two intentional exceptions. (1) An unknown Delta T code: C prints uninitialised stack bytes; we print empty. Other unknown codes do replicate C's stale buffer (e.g. sidt 9 → 'Sid. time: none'). (2) The '+' listing under -ejpl -jplhor[a] runs past C's smod[2000] buffer, so C's output is cut off at about 2017 bytes (UB). We print it in full, and C's output was confirmed to be an exact prefix of ours. Facts found along the way: C builds the report at setup, before -tidacc is applied and before any file is opened. So it always shows SE_TIDAL_DEFAULT and denum 441 (403 for Moshier), whatever the run actually used. The sutra advisory says default_codes resembles swisseph-ffi astro_models_to_i32s, but the FFI uses its own ABI slot order, not SE_MODEL_*, so they were deliberately not merged. Unrelated diffs found: a Moshier long-term-precession numeric diff → swisseph-rs/189; cosmetic swetest gaps → comment on swisseph-rs/175.",
+  "reproduction": null,
+  "root_cause": "The Rust swetest had no port of swe_get_astro_models' report text. Also, the -amod parser reduced the argument to an AstroModels value right away, which dropped the raw text (echoed in C's hint, and its '+' switches on the full listing) and the raw C model codes (shown in '-amod…,' with defaults as 0, and they drive C's stale-buffer naming of unknown codes).",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "a3f28fe"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest",
+    "2.10.04"
+  ],
+  "history": [
+    {
+      "ts": 1796065085161,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 179
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796152050704,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796152369553,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796065085161,
+  "updated_at": 1796152369553,
+  "completed_at": 1796152369553,
+  "edges": []
+}

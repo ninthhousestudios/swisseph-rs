@@ -1,0 +1,62 @@
+{
+  "id": "01a2376d-49f2-7700-9500-bea2d1b92f16",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/197",
+  "sequence_number": 197,
+  "title": "swetest -cob: \"ephemeris not available\" because swetest never declares the 9n99 COB file",
+  "description": "Found in swisseph-rs/194. `swetest -edir$PWD/ephe -b1.1.2000 -p5 -cob -head`: C prints Jupiter's center-of-body position, but Rust prints `Jupiter error: ephemeris not available for Jupiter from Swiss`. CENTER_BODY needs the 9n99 id in EphemerisConfig.planet_moon_numbers (config.rs:69), and SweTestArgs::to_ephemeris_config only declares the -xv moon (added in 194, gated on 'v' in plsel). Fix: when -cob is set, declare 9n99 for each Jupiter..Pluto in the selection whose sepm file exists. Related minor diffs from the same sweep: (a) `-ps -xs50` with no se00050 file: C prints its file-not-found serr plus a zero row named Virginia; Rust prints `50: not found (asteroid) error: ephemeris not available...`. (b) `-pz -xz0` (ipl 39): C prints a zero row with no error; Rust prints `39 error: invalid body specification`.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "The -cob fix declares 9000+ipl*100+99 for each '5'..'9' in the selection whose sepm file exists, skipping ids -xv already declared. `-p0123456789 -cob` now matches C, apart from the pre-existing intp. apogee/perigee rows (unported, swisseph-rs/192) and the last-digit speed rounding on Mars/Chiron, which also happens without -cob. Minor diff (a): the row name (Virginia) is fixed in the library, with golden planet_name cases 10050 and 1009999 added. The remaining (a) and (b) diffs, error-line format plus the zero row, are a global swetest error-rendering divergence and moved to swisseph-rs/198.",
+  "reproduction": null,
+  "root_cause": "The stateless library loads planet-moon files eagerly, so only ids listed in EphemerisConfig.planet_moon_numbers can be read. SEFLG_CENTER_BODY reads Jupiter..Pluto from the 9n99 COB files, but SweTestArgs::to_ephemeris_config only declared the -xv moon and never the COB ids, so the calc found no file. Separately, Ephemeris::asteroid_name returned \"N: not found (asteroid)\" early. C (sweph.c:7403-7420) runs the seasnam.txt override on that string too, because s[1] is a digit, so a missing file still gets its catalog name.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "9e81a1d"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796226238962,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 197
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796228243283,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796228405592,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796226238962,
+  "updated_at": 1796228405592,
+  "completed_at": 1796228405592,
+  "edges": []
+}

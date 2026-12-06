@@ -1,0 +1,54 @@
+{
+  "id": "01a2386f-e215-70cd-854a-addd130d32b8",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/208",
+  "sequence_number": 208,
+  "title": "swetest vs current C binary: -pq/-pb/-po/-px row formats, Mars/Chiron speed last digit",
+  "description": "At HEAD (also before swisseph-rs/202), `-edir$PWD/ephe -head -b1.1.2000` vs ../swisseph/swetest (built Dec 2 12:39):\n-pq: C \"Delta T          63.8284994s   0.0177301h    0.000000000    0° 0' 0.0000\", Rust \"Delta T         63.828499 sec\"\n-pb: C \"Ayanamsha         24°44'11.0800 ... -0.003869736   -0° 0' 5.7600\", Rust \"Ayanamsha       92.5205609\"\n-po: C label \"Ecl. Obl.\" with zero speeds, Rust \"Ecl. Nut.\" with speeds\n-px: C \"Sidereal Time     99°41'51.2471 ...\", Rust \"Sid. Time        6:38:47\"\n-p4: Mars speed 0°46'32.3675 vs 32.3674; -pD Chiron 6'52.6463 vs 52.6462; -ps -xs433 Eros 44'40.8518 vs 40.8519.\nTriage first: check whether the C binary/source changed recently (the row formats look like a newer swetest.c), and whether swetest golden/CLI tests should pin these.",
+  "category": "bug",
+  "status": "wontfix",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796243186197,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 208
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321348631,
+      "kind": "status_changed",
+      "payload": {
+        "from": "needs-triage",
+        "to": "wontfix"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "wontfix: -pq/-pb/-po/-px are swetest row formats (CLI-only). Mars/Chiron/Eros speed last-digit flips are 0.0001\" display-rounding differences, inside the documented 1e-7 deg/day speed tolerance, and library speeds are covered by golden tests. Project policy (CLAUDE.md <swetest_scope>).",
+      "ts": 1796321345390
+    }
+  ],
+  "created_at": 1796243186197,
+  "updated_at": 1796321348631,
+  "completed_at": 1796321348631,
+  "edges": []
+}

@@ -1,0 +1,70 @@
+{
+  "id": "01a22dde-f7b9-73a9-a3a6-23a1eb63e40d",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/180",
+  "sequence_number": 180,
+  "title": "file_data(): report the file the 2.10.04 selection rule picks (first-day rule), not latest-start-covering",
+  "description": "Ephemeris::file_data_sweph (src/context.rs, swe_get_current_file_data analog) still picks the latest-starting file covering jd. Since swisseph-rs/168 the calc pipeline uses sweph_file::find_file_for_jd (C 2.10.04 tsel + first-day rule), so e.g. at jd=2378496.5 calc evaluates from sepl_12 while file_data reports sepl_18. Route file_data_sweph through find_file_for_jd (needs a body id per FileDataKind: 0 for planet, 1 for moon, a main-asteroid id for seas) and update tests/golden/file_data.rs swiss_planet_boundary_selects_correct_file, whose comment asserts sepl_18. Check what C's swe_get_current_file_data returns after a swe_calc at that epoch before choosing.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "file_data_sweph takes FileDataKind and maps to SEI_EMB / SEI_MOON / SEI_CHIRON inside the cfg(swisseph-files) fn, calling find_file_for_jd(files, id, jd, jd)",
+      "rationale": "Verified against C swetest -lim (swe_get_current_file_data after swe_calc): jd 2378495.5 -> sepl_12/semo_12/seas_12; 2378496.5 -> sepl_12/semo_18/seas_12; 2378497.6 -> sepl_18/semo_18/seas_18. find_file_for_jd reproduces all nine. Kind (not raw body id) is passed because sweph_file is feature-gated and SEI_* constants don't exist without it.",
+      "rejected": "Keeping latest-start-covering selection: disagrees with C and calc at every century boundary's first day, and also for the Moon in the days before sepl's boundary (semo_18 starts 2378487.56)."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "The old rule was also wrong for the Moon slightly before the boundary (2378495.5: old gave semo_18, C gives semo_12), not only at the boundary named in the task. Full workspace test run: 9 houses::* golden tests fail on clean HEAD too (e.g. equal_family case 60 cusp_speed expected 0, got 264.9). This is pre-existing and unrelated. It looks like the goldens regenerated against C 2.10.04 (6405175) reflect upstream cusp-speed behavior that the port hasn't adopted yet, which falls under swisseph-rs/163.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "ad2becd"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "upstream",
+    "2.10.04",
+    "sweph_file"
+  ],
+  "history": [
+    {
+      "ts": 1796065916857,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 180
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796135423118,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796135575000,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796065916857,
+  "updated_at": 1796135575000,
+  "completed_at": 1796135575000,
+  "edges": []
+}

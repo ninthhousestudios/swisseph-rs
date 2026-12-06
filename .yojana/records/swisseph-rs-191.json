@@ -1,0 +1,66 @@
+{
+  "id": "01a23332-976d-7639-881a-77b182eac62b",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/191",
+  "sequence_number": 191,
+  "title": "swetest -jplhor without -ejpl: \"only with the JPL file; ignored\" warning printed where C prints none",
+  "description": "Found while verifying swisseph-rs/190. The warning was added in 175 (compute.rs `jplhor_ignored`); it fires for any body list that isn't just labels.\n\nC 2.10.04 (`swetest -edir$PWD/ephe -b1.1.2000 -jplhor -pX -head`, Swiss eph) warns only for some lists. It warns for -pm, -pA, -p01, -p10, -p0m and the default list. It does NOT warn for -p0, -p1, ..., -p9, -pt, -pD, -pC alone. So the warning depends on C's call sequence or serr handling (swecalc_1 clears serr; plaus_iflag sets it inside swecalc; swetest copies the first non-empty serr into serr_warn), not just on the body set.\n\nRust currently warns for `-jplhor -p0 -head`; C prints nothing. Read swetest.c's serr/serr_warn flow around swe_calc (~1786) and sweph.c swe_calc/swecalc_1 serr handling to find the real rule. Do not guess it from the table above.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Fix: new swetest/src/serr.rs. OpenFiles models C's planet (sepl) and moon (semo) file slots across the run, using Ephemeris::file_data (C 2.10.04 file selection). Per body it gives the serr C ends with, and compute.rs keeps the first one as serr_warn. Slots per body: planets, Moon, asteroids, fictitious, planet moons, fixstar and time_equ read sepl and semo. TrueNode/OscuApogee read semo only (verified: -pt0 and -pt1 are both silent). Mean node/apogee, intp apsides, ECL_NUT, deltat, sidtime and ayanamsa read none. The -d reference body's opens are tracked too.\nVerified with a 0/82 then 0/37 diff matrix of C vs Rust warning lines (Swiss/Moshier, -n steps across 600-yr files, -hel/-bary/-topo/-sid/-fPl+/-d/asteroids/fixstars/planet moons) and 7 unit tests in serr.rs.\nSurprises: (1) `-pc` is swetest's planetocentric option, not the intp apogee, so don't use it in letter matrices. (2) A root `cargo build --release` does not rebuild the swetest package, so build with `-p swetest` or you get stale-binary diffs. (3) The position cache (savedat) didn't matter in any tested case because swetest's own extra calcs evict it.\nNot modelled: -orbel's internal calcs, and file-missing Moshier fallbacks, which produce their own serr text. Follow-up for the -xz default divergence found along the way: see the new swetest task.",
+  "reproduction": null,
+  "root_cause": "plaus_iflag writes the JPLHOR notice into serr on every swe_calc, but C later wipes serr in several ways: on any successful SE1 file open (sweph.c:2396, after the file search), always in lunar_osc_elem (sweph.c:5531), through swi_get_observer's swe_deltat_ex for topocentric bodies, and when swe_pheno/swe_fixstar_mag/swe_deltat_ex/swe_time_equ run after the calc. The asteroid path restores the notice as \"sun: ...\" (sweph.c:1115-1143). Whether the notice survives therefore depends on which files C's global fidat slots already hold, i.e. on call history. Rust's swetest instead emitted it per step for any non-label body list.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "157257a"
+    }
+  ],
+  "files": [
+    "swetest/src/serr.rs",
+    "swetest/src/compute.rs",
+    "swetest/src/main.rs"
+  ],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796155283309,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 191
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796224495298,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796224898089,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796155283309,
+  "updated_at": 1796224898089,
+  "completed_at": 1796224898089,
+  "edges": []
+}

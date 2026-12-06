@@ -1,0 +1,57 @@
+{
+  "id": "019ff528-3b20-7802-b4b4-da4b576e2f0a",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/162",
+  "sequence_number": 162,
+  "title": "House speed cap leaves a bounded gray-band of bogus speeds near ecliptic-horizon tangency",
+  "description": "Follow-up to swisseph-rs/160. The MAX_PLAUSIBLE_HOUSE_SPEED=30000 magnitude cap added in e2ce75e bounds but does not eliminate the near-tangency speed pathology. Because the divergence is continuous (~C/offset, per 160's root_cause), no single magnitude threshold cleanly separates artifact from legitimate: at geometries just off the exact tangency (geolat within ~±0.6° of 90°−eps, ARMC near 90°/270°) the shoulder peaks BELOW 30000, so a band of bounded-but-bogus cusp/angle speeds in (~3165, 30000] survives the guard unchanged. Verified empirically: sweeping geolat 66.56±0.6° and ARMC 270±0.75° across APC/Placidus/Koch/Equal leaves tens of millions of surviving cusp speeds, peak ~29999 °/day (~80 revolutions/day) at lat=66.71°, armc≈270.34°. These are physically absurd, i.e. the same singularity artifacts, just under the cap.\n\nDECISION (from 160 review): accept the bounded residue as a known boundary and DOCUMENT it rather than adopt a geometric domain guard. The geometric guard (|tan(geolat)·tan(eps)|≈1 && ARMC≈90/270±δ) would zero the whole shoulder incl. the gray band, but needs two tuned thresholds and can false-positive on legitimate high-latitude speeds — a false-positive silently deletes real data, worse than reporting a bounded artifact in a degenerate near-polar corner. There is also no principled non-tuned structural guard that covers both paths: asc_dash has a d=sin²x+c²→0 denominator that could be tested, but the finite-difference systems (APC/Sunshine/Pullen/Sripati/Carter) compute dx/2dt with no denominator, so only magnitude-or-geometric applies there.\n\nThis task is the record of that decision + the documentation landed under it. Reopen/re-scope only if a real astrological use-case needs trustworthy speeds inside the polar tangency sliver, in which case the geometric guard is the path.\n\nNOTE: this is a numerical-singularity boundary, deliberately NOT filed under CLAUDE.md stateless_tolerance (that section is stateless-vs-C artifacts; here C is actually worse, emitting the full >1e6 garbage). Home for the doc is the MAX_PLAUSIBLE_HOUSE_SPEED doc comment + the tangency test comments.",
+  "category": "bug",
+  "status": "wontfix",
+  "slice_type": "HITL",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": "Speeds were computed by a central finite difference over ARMC, which diverges as ~C/offset near the ecliptic-horizon tangency (geolat+eps≈90, ARMC≈90/270). No magnitude threshold separates artifact from legitimate speed, so a cap leaves a band of bounded but wrong values.",
+  "context_refs": [],
+  "files": [],
+  "tags": [],
+  "history": [
+    {
+      "ts": 1786524482336,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 162
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796053085262,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "wontfix"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "agent",
+      "text": "Doc landed in 01ba22a (follow-up to 160's e2ce75e): gray-band limitation recorded in the MAX_PLAUSIBLE_HOUSE_SPEED doc comment and the tangency test header; also fixed a stale test-file reference in that doc. No logic change — the cap stands as-is; this task holds the decision to accept the bounded residue rather than add a geometric domain guard. Left ready-for-human: reopen only if a real use-case needs trustworthy speeds inside the polar tangency sliver.",
+      "ts": 1786524530260
+    },
+    {
+      "author": "user",
+      "text": "wontfix: the gray band is an artifact of the finite-difference speeds plus the magnitude cap. Both go away when swisseph-rs/163 ports the C v2.10.04 analytic cusp speeds (at armc 270 / 66.56N, speeds drop from up to 15.5M deg/day to < 665 deg/day with no band) and removes the cap to match upstream. The geometric domain guard considered here is not needed.",
+      "ts": 1796053081609
+    }
+  ],
+  "created_at": 1786524482336,
+  "updated_at": 1796053085262,
+  "completed_at": 1796053085262,
+  "edges": []
+}

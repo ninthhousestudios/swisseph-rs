@@ -1,0 +1,66 @@
+{
+  "id": "01a23c82-0262-76ce-a61a-0a10fa896004",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/212",
+  "sequence_number": 212,
+  "title": "BARYCTR on a Swiss/JPL->Moshier fallback: C computes Moshier heliocentric as \"barycentric\", Rust errors",
+  "description": "Split out of swisseph-rs/211. C's \"barycentric Moshier\" gate (sweph.c:660) checks only the REQUESTED SEFLG_MOSEPH bit. With SWIEPH/JPLEPH (or no ephemeris bit) + BARYCTR and no ephemeris files, C 2.10.04 falls back to Moshier and COMPUTES: Moon, Mars, Earth return positions with MOSEPH in retflag and serr \"SwissEph file 'sepl_18.se1' not found ... using Moshier eph.\" — Moshier has no barycenter, so app_pos_etc_* with iephe==MOSEPH treat the heliocentric frame as barycentric (e.g. sweph.c:4186-4270, xsun=0 for Moshier). The Sun errors (rc=-1, serr is the missing-file message).\n\nRust: calc_body_moshier (src/context.rs, `if flags.contains(BARYCTR) return UnsupportedFlags(BARYCTR)`) and the Moshier branch of nodaps_osc_body_j2000 (SE_NODBIT_OSCU_BAR, which C reaches via swe_calc with iflJ2000|BARYCTR — swecl.c:5250-5286) error on the fallback path. Also check calc_pctr: Rust rejects any effective-Moshier source, while C's swe_calc_pctr passes the requested ephemeris bits to swe_calc.\n\nGolden data already captured: tests/golden-data/baryctr_fallback.json (tests/c-gen/gen_baryctr_fallback.c); tests/golden/baryctr_fallback.rs currently pins the Rust divergence for Sun/Moon/Mars/Earth — flip those to value comparisons.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Planets/Moon: calc_planet/calc_moon take the HELCTR branch for BARYCTR (Moon, Mars bitwise vs C). Barycentric Sun on a clamped-to-Moshier config returns EphemerisNotAvailable{Sun, requested} from calc_with_config (C: missing-file error). Earth matches only to ~1e-13 pos / 3e-11 deg/day speed — NOT new: C's MOSEPH|HELCTR Earth == its fallback BARYCTR Earth bit-for-bit, and Rust's existing Moshier HELCTR Earth already carries that residual (calc_helctr.rs tolerates it at 1e-9/1e-7); same tolerance used here.\nnod_aps OSCU_BAR: gate only on requested Moshier; new golden nodaps_bar_fallback.json passes at nodaps::osc_tolerance (MOSEPH-requested rows show the same Moshier OSCU speed residuals, so not fallback-specific).\ncalc_pctr (beyond the brief's \"check\"): C computes on the fallback. Ported: Moshier arm in pctr_bary_state (helio states; sun_bary=0 because C's deflection reads psdp->x, which Moshier never fills), pctr_bary_state now keyed on the effective source instead of self.config. Surprises found via new golden pctr_fallback.json: (1) C's pctr retflag keeps the REQUESTED ephemeris bit (iflag never updated from the inner swe_calc) → flags_used = with_ephe_bit(flags, requested); (2) a constant ~2e-9 deg lon offset at 1600 CE came from ΔT priming: C's swe_deltat_ex(tjd, SWIEPH) with no file uses SE_TIDAL_DEFAULT, not Moshier DE404 → deltat now on the requested source. Remaining: pos ≤6e-14, speed ≤1.6e-14 except Earth-as-center speed 2.7e-11 (same Moshier Earth speed residual) → 1e-10 for Earth center.\nNot touched: fictitious / planet-moon Moshier arms in calc_inner still return UnsupportedFlags(BARYCTR) on a fallback; C behaviour there unprobed.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/211"
+    },
+    {
+      "type": "git:commit",
+      "value": "5437f56"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "review-followup"
+  ],
+  "history": [
+    {
+      "ts": 1796311482978,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 212
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796311708482,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796312236288,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796311482978,
+  "updated_at": 1796312236288,
+  "completed_at": 1796312236288,
+  "edges": []
+}

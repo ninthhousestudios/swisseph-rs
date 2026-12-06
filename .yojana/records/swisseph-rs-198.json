@@ -1,0 +1,67 @@
+{
+  "id": "01a2378e-42f3-7415-8a03-cd264c79787d",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/198",
+  "sequence_number": 198,
+  "title": "swetest: failed calc should print C's \"error: <serr>\" line then a zero row, not \"<name> error: ...\"",
+  "description": "Split from swisseph-rs/197. When swe_calc fails, C swetest (swetest.c:1798-1813) prints `error: <serr>` on its own line, but only if serr differs from the previous one (serr_save) and ipl is in its whitelist. It then keeps going and prints the body row with x[] zeroed. Rust (swetest/src/compute.rs ~785-805) prints `{name:<15} error: {e}` and skips the row.\n\nRepros (`-edir$PWD/ephe -b1.1.2000 -head`):\n(a) `-ps -xs50` (no se00050s.se1): C prints `error: SwissEph file 'se00050s.se1' not found in PATH '<ephepath>/'` and then a zero row named `Virginia`. Rust prints `Virginia        error: ephemeris not available for Asteroid(AsteroidId(50)) from Swiss`. The name has been correct since 197.\n(b) `-pz -xz0` (ipl 39): C prints a zero row named `39` with no error line. Rust prints `39              error: invalid body specification`. resolve_body rejects 39, but C's swe_calc returns OK/zeros for it.\n\nTo fix: emulate C's serr text for each Rust Error kind, at least file-not-found (that needs the expected file name, e.g. via the sweph_file name helpers). Keep serr_save dedup across rows, apply the ipl whitelist, and print the zero row. Also check the -cob/-xv missing-file case (`-p5 -cob` with sepm9599 absent).",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "The serr text is emulated swetest-side (serr::calc_serr) from the Error variant and body: asteroid file missing gives the short-name 'se00050s.se1' plus the ephe path with a trailing '/'. An asteroid date outside its file range uses the LONG generated name (C reports the generated name, not the opened file). Also covered: Chiron/Pholus and interpolated-apsides ranges, Moshier Moon range, seorbel 'elements not found' (line = seorbel.txt line count), \"star X not found\", and \"illegal planet number N.\" for bodies Rust can't resolve (ipl 39, not on the whitelist, so silent). Anything else falls back to the Rust Display.\nSurprise: the zero row needs C's follow-up behaviour. Its later swe_calc calls also return zeros, but swe_azalt/house_pos still run on those zeros (height -6°, house pos 170°), and pheno attr is zeroed. compute_supplementary now takes Option<Body> + `failed` and uses one calc closure in place of four copies. Side effect: fixed stars, which got no supplementary columns before (body was None), now get RA/azalt/house pos, plus the -f= magnitude via fixstar2_mag. Also added glibc -nan/ nan to c_space_f. Extracted sweph_file::asteroid_file_stem so the file name isn't built in two places.\nDefault ephe path (no -edir) differs: C has a compiled-in path, Rust uses '.'. Follow-ups: swisseph-rs/199 (library calcs succeed where C errors), swisseph-rs/200 (h+m, star topo azalt, -d failing ref, -ejpl missing).",
+  "reproduction": null,
+  "root_cause": "compute_body treated any calc Err as terminal: it printed the Rust error Display next to the name and returned. C swetest keeps going after a failed swe_calc. It prints `error: <serr>` only when serr differs from serr_save and ipl is on a whitelist, then prints the row with x[] zeroed. The library Error carries no C serr text, so nothing produced C's wording.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "8b0f21f"
+    }
+  ],
+  "files": [
+    "swetest/src/compute.rs",
+    "swetest/src/serr.rs",
+    "swetest/src/format.rs",
+    "src/sweph_file/mod.rs"
+  ],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796228399859,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 198
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796233461077,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796233886321,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796228399859,
+  "updated_at": 1796233886321,
+  "completed_at": 1796233886321,
+  "edges": []
+}

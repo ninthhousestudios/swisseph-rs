@@ -1,0 +1,79 @@
+{
+  "id": "01a22da5-0ffd-739d-80ed-d3b68df48001",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/176",
+  "sequence_number": 176,
+  "title": "Port 2.10.04 DE441 default ephemeris file (FNAME_DFT -> de441.eph, SE_DE_NUMBER 441); reject SE-preset strings in swetest -amod",
+  "description": "Split out of swisseph-rs/173 (presets closed as wontfix).\n\n1. DE441 default (2.10.04 header change). C 2.10.04 sets SE_DE_NUMBER = 441 and FNAME_DFT = de441.eph. src/constants.rs:371-375 still has FNAME_DFT = FNAME_DE431. Add FNAME_DE441 and the DE-number constant if one exists, and point FNAME_DFT at it. This matters for consistency with swisseph-rs/167, which already made TIDAL_DEFAULT = DE441. Check every FNAME_DFT/DE431-default use site (JPL backend file selection, swetest -ejpl default, FFI, docs/README). Known sites that hardcode the string \"de441.eph\" instead of using FNAME_DFT: src/context.rs:129, src/context.rs:149, swetest/src/args.rs:262. Check ephe/ for which .eph files exist. Tests or golden data that open the default JPL file may need to point at de441.eph or skip when it's absent. Read the 2.10.04 sweph.h/sweph.c diff to confirm nothing else depends on SE_DE_NUMBER (e.g. the default denum used in tid_acc auto-derivation).\n\n2. swetest -amod. parse_astro_models (swetest/src/args.rs:334) uses filter_map(parse().ok()), so non-numeric input like `-amodSE2.06` silently becomes all-defaults. That is a wrong answer with no warning for anyone copying a C command line. Reject non-numeric fields with a clear error (\"SE version presets are not supported; pass numeric model list\"), and exit non-zero like other arg errors. An empty string should remain valid (= defaults, same as C's \"\" -> AMODELS_SE_2_1004).\n\n3. Stale 2.10.04 defaults in docs (folded in from the swisseph-rs/167 review):\n   - docs/c-catalogue-public.md:360 marks SEMOD_DELTAT_STEPHENSON_ETC_2016 as \"(default)\". In 2.10.04 the default is SEMOD_DELTAT_STEPHENSON_ETC_2020 (6). Add the row for model 6.\n   - docs/c-catalogue-public.md:941 lists SE_TIDAL_DE431 as \"(default)\". The default is now SE_TIDAL_DE441 (-25.936). Also add SE_TIDAL_STEPHENSON_2020 (-25.82).\n   - docs/c-catalogue-public.md:952 SE_FNAME_DFT \"de431.eph\" -> \"de441.eph\" (goes with item 1).\n   - docs/swisseph-c-potential-bugs.md:52 \"SE_TIDAL_DEFAULT, i.e. DE431's value\" -> DE441.\n   Grep docs/ (excluding c-ref-*) for any other DE431/2016-as-default wording.\n\nVerify: cargo test (crate + swetest + ffi). Run swetest -ejpl with no -ejplfile against C's swetest. Check that -amodSE2.06 errors and -amod6,9,9,4 still parses. rg docs/ for remaining DE431/2016 \"default\" claims.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "-amod validation happens at arg-parse time. SweTestArgs.astro_models is now Option<AstroModels>, so bad input exits 1 through the normal parse_args Err path.",
+      "rationale": "It reuses the existing error and exit plumbing, and nothing else read the raw string.",
+      "rejected": "Validating in to_ephemeris_config. That would need a Result return through a method that is currently infallible."
+    },
+    {
+      "decision": "Empty fields are treated as 0 (default) and a trailing '+' is accepted. Any other non-integer field is an error, including C-tolerated forms like '6x' (atoi=6).",
+      "rationale": "This matches C for every input C's own docs and hints produce ('', '5,,', '5,9,9,4+', '5,0,...,0,+'). Rejecting the junk that atoi tolerates is the point of the task: it stops silent wrong answers.",
+      "rejected": "Full atoi emulation (leading-digit prefix parse). It would silently accept typos again."
+    },
+    {
+      "decision": "DE_NUMBER is added as a pub constant but not wired into denum_to_tid_acc.",
+      "rationale": "Rust's only SE_DE_NUMBER consumer is the tid_acc switch default, which TIDAL_DEFAULT (=DE441) already covers. swi_get_denum has no Rust port; denum comes from file headers.",
+      "rejected": "Routing the default arm through DE_NUMBER -> TIDAL_DE441. That is an extra indirection with no behavior change."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Commits: 9d289c9 (FNAME_DE441/FNAME_DFT/DE_NUMBER, context.rs uses FNAME_DFT, catalogue and potential-bugs docs), 884873e (swetest -amod validation, swetest default jpl_file from FNAME_DFT).\n\nVerification: swetest -ejpl with no -ejplfile matches C on positions (-head, p0123, 1.1.2000), and the header body is identical apart from the known padding/version diffs in /175. -amodSE2.06 exits 1 with the error. -amod6,9,9,4 / 5,9,9,4 / 1,,,1 / 5,9,9,4+ give positions identical to C.\n\nSurprises:\n(1) C's own -amod hint suggests a trailing '+', so the parser accepts it.\n(2) C prints an astro-models block at the end of output when -amod is set, and Rust never did. Filed as a follow-up.\n(3) Python text-mode editing normalized docs/c-catalogue-public.md from CRLF to LF (2000-line diff). Redone byte-preserving before commit.\n\nTests: cargo test --workspace --release --no-fail-fast leaves 17 failures in the golden harness (houses::*, calc_sweph/helctr/topo, asteroid*, pheno, heliacal_pheno_ut, plmoon). The identical set fails at HEAD c5d8f44 without these changes. This is 2.10.04 re-baseline fallout tracked by open /163, /168, /169, not caused here.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "884873e"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "2.10.04",
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796062121981,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 176
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796064826592,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796065095354,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796062121981,
+  "updated_at": 1796065095354,
+  "completed_at": 1796065095354,
+  "edges": []
+}

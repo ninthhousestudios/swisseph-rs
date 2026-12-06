@@ -1,0 +1,73 @@
+{
+  "id": "01a22d9a-dca6-727c-bdbb-2f9569df4f7a",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/174",
+  "sequence_number": 174,
+  "title": "swetest header prints delta t as (tjd_tt - tjd_ut)*86400 instead of the deltaT value (~1e-5 s display drift vs C)",
+  "description": "swetest/src/compute.rs:229 computes dt_sec = (info.tjd_tt - info.tjd_ut) * 86400.0. That loses ~4e-5 s to the JD ULP at 2.46e6. C swetest.c:1546-1589 prints delt * 86400 directly from swe_deltat_ex (re-evaluated at t - delt for ET input). Observed during swisseph-rs/167: \"delta t: 69.970989\" (C) vs \"69.970974\" (port) at 1 Jan 2030, while positions match to 1e-7 deg. Fix: carry the deltaT value itself through to the header, mirroring C's two-step evaluation for ET input.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Added ut_tt_from(t, is_ut, config) -> (ut, tt, delta_t), which mirrors swetest.c:1546-1549. It replaces the per-TimeMode match in both resolve_start_jd and the step loop, which were duplicates. EpochInfo carries delta_t, and print_header prints delta_t*86400. Verified against ../swisseph/swetest -p0 for 1.1.2030 UT/TT, 1.1.1800 UT/TT, 15.6.2100 12:30 UT, and a 3-step run: delta t matches C to all printed digits (before the fix: 69.970492 vs C 69.970495, 93.682252 vs 93.682242). Unchanged: in LMT mode, C evaluates delt at the LMT jd before subtracting longitude, while the port evaluates it at the converted UT. This is a sub-microsecond difference and was left as is. The port also still prints UT/TT JDs with 7 decimals where C prints 9; that is a separate formatting gap.",
+  "reproduction": null,
+  "root_cause": "The header got delta T back by subtracting two Julian Days near 2.46e6 ((tjd_tt - tjd_ut) * 86400). Both values are rounded to the f64 ULP (~4.7e-10 day ≈ 4e-5 s), so the difference only had ~1e-5 s precision. Separately, TT input evaluated deltaT once at t, while C re-evaluates it at t - delt, so even a perfectly carried value would have differed slightly.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "d069444"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796061453478,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 174
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796061724133,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796061776481,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Follow-up 52a7e17: header JD lines now print \"UT:  %.9f\" / \"TT:  %.9f\" / \"LMT: %.9f\" like C. They match C for UT, TT and multi-step input. CORRECTION to the execution_record: the LMT delta-T difference is NOT sub-microsecond. With -lmt -geopos10,50,0 at 1.1.2030, C prints 69.970495 and the port prints 69.970467, a 2.8e-5 s difference, and the TT JD differs in the last digit. The cause is that C evaluates delt at the LMT jd, not at the converted UT. Other header differences are still open: in -lmt mode the date line shows the UT date instead of the LMT date, -lat is labeled \"LAT\" where C says \"UT\", the version string differs, and the tab vs space alignment, Epsilon/Nutation column widths and geo-line format/order all differ.",
+      "ts": 1796061841918
+    },
+    {
+      "author": "user",
+      "text": "Follow-up c5d8f44 fixes both LMT gaps. Delta T is now evaluated at the LMT JD, as in C, and the LMT→UT shift uses C's expression geopos/15/24. The header date line shows the LMT date. EpochInfo.tjd_in carries the input-scale instant; steps advance in it and the header reads it. Verified against C: the UT/TT/LMT/date lines match for -lmt at +10° 0:00 and at -75° 23:50 (the UT rolls over to the next day), and for UT/TT input. Still differing in the header: the date line pads the time with one extra space, and -lat prints \"LAT\" where C prints \"UT\". Pre-existing step-loop gaps, not addressed here: -s2mo steps by 1 month (C steps 2); the port prints a blank line after each row with -head; the step time shows 0:59:59 where C shows 1:00:00; and the position column is one character narrower. Also, with -head and -lmt, C never applies the LMT→UT shift (it sits inside if(with_header)), so C computes positions at the LMT JD treated as UT. The port uses the true UT. That is a C quirk and was left as is.",
+      "ts": 1796061952569
+    }
+  ],
+  "created_at": 1796061453478,
+  "updated_at": 1796061776481,
+  "completed_at": 1796061776481,
+  "edges": []
+}

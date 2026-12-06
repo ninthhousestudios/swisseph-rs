@@ -1,0 +1,87 @@
+{
+  "id": "01a22de8-9feb-7059-a527-011f63c0e2d5",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/181",
+  "sequence_number": 181,
+  "title": "SE1 selection: find_file_or_nearest masks C NOT_AVAILABLE when the tsel-named file is missing (partial installs); reselect branch untested",
+  "description": "Found in the vidhi-review of swisseph-rs/168. This bug predates 168; it is not a regression from it.\n\nC 2.10.04 sweph() returns NOT_AVAILABLE when the file swi_gen_filename(tsel) names is not installed, without trying again by tjd. swecalc then falls back to Moshier. Rust's find_file_for_jd (src/sweph_file/mod.rs) ports this correctly and returns None. But its production wrapper find_file_or_nearest (src/calc.rs ~1588) then accepts any file whose per-body range covers jd: dist = 0.0 passes `dist <= BOUNDARY_SLOP`. That hides the NOT_AVAILABLE.\n\nRepro, with only sepl_18.se1 + semo_18.se1 in the ephe dir (sepl_18 tfend = 2597651.359, which is past the 2400-01-01 nominal end 2597641.5):\n  jd 2597642.0  C: MOSEPH (\"SwissEph file 'sepl_24.se1' not found ... using Moshier\")  Rust swetest: SWIEPH from sepl_18\n    Mars 249.3221976 (C) vs 249.3221737 (Rust); Moon 330.5550871 vs 330.5550433\n  jd 2597646.5  Moon 24.2048446 vs 24.2045808 (~1\")\nThe whole overlap past each nominal block end is affected (~10 days at 2400) whenever the next block's file is missing. That is the most common deployment: sepl_18/semo_18 only. flags_used differs as well (SWIEPH vs C MOSEPH).\n\nThe 168 decision \"Kept find_file_or_nearest's BOUNDARY_SLOP fallback\" cited the file_boundary golden, which uses a full install and so cannot reach this path.\n\nSecond finding from the same review: the reselect branch of find_file_for_jd (the second choose_file(files, body_id, jd) when tsel != jd and the tsel file lacks jd, C's `goto reselect`) is not exercised by any test. With a full install, files overlap their neighbours, so the tsel file always covers jd within a day at inner boundaries. The branch is reachable only at coverage edges or with partial installs.\n\nScope: interaction with the outer-coverage-edge slop (dist > 0) is swisseph-rs/42. Keep that behaviour unless the partial-install golden shows it diverging too, and if so cross-reference 42.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "When no file is installed for the selection date's nominal block, SE1 lookup returns BeyondEphemerisLimits (no covering-file fallback), so calc_inner's Moshier fallback fires as in C; the BOUNDARY_SLOP fallback no longer accepts a dist=0 covering file in that case"
+    },
+    {
+      "done": true,
+      "text": "New partial-install golden: an ephe subset dir (e.g. sepl_18 + semo_18 only) used by both a C generator and the Rust test; dates across the overlap past 2400-01-01 and the semo_18 pre-1800 overlap; Moon, Sun, a planet, SPEED and SPEED3; asserts flags_used ephemeris bits and positions at standard tolerances"
+    },
+    {
+      "done": true,
+      "text": "The reselect branch of find_file_for_jd (tsel != jd, tsel file lacks jd) is exercised by a test (golden or unit) that fails if the branch is removed"
+    },
+    {
+      "done": true,
+      "text": "Existing goldens (file_boundary, calc_sweph, calc_topo, sweph_eval) still pass"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Fix: the fallback skips files that cover jd (dist > 0 only). The out-of-range slop is kept per scope. Disabling it entirely changes no test anywhere, and C 2.10.04 never extrapolates (sweph.c:2504 returns NOT_AVAILABLE); noted on swisseph-rs/42 as a removal candidate.\n\nSurprises:\n(1) C's Moshier fallback is history-dependent. Without swe_close between cases, Mars differed from a fresh process by 7.7e-9 deg. The partial_install generator therefore uses swe_close per case, unlike file_boundary, whose SWIEPH file choice is history-independent.\n(2) The first ~0.3 d of sepl_18 with sepl_12 absent: the light-time epoch precedes tfstart, sweph returns NOT_AVAILABLE, and C redoes planets with Moshier while reusing state from the aborted SWIEPH pass (Mars 1.03e-8 off C's own pure Moshier); the Moon returns ERR (-1). Rust gives clean Moshier. The golden asserts this explicitly rather than skipping it. Recorded on swisseph-rs/42.\n(3) Pure Moshier Moon SPEED3 at 1800 differs from C by 1.2e-7 with no file involved. The golden allows 2e-7 for MOSEPH SPEED3; filed swisseph-rs/183.\n(4) With real files the reselect branch can never succeed: files start exactly at their nominal block start, so the first-day rule always routes back to the predecessor. The unit test doctors the coverage of real sepl_18/sepl_24 in memory, and fails if the branch is removed (verified by mutation). The golden fails with 888 element failures against the old wrapper (verified).\n\nThe fixstar-ayanamsa jd_calc gap from this task's comment is split out to swisseph-rs/182.\n\nThe 9 houses golden failures (cusp_speed) already fail on the untouched baseline and are unrelated. They look like the 2.10.04 goldens vs the swisseph-rs/163 cusp-speed rework.",
+  "reproduction": null,
+  "root_cause": "find_file_or_nearest's BOUNDARY_SLOP fallback measured the distance from jd to each file's per-body range. A file that covers jd has distance 0, which passes `dist <= BOUNDARY_SLOP`. So when find_file_for_jd returned None because the tsel-named file was not installed (C's NOT_AVAILABLE, which triggers a Moshier fallback), the wrapper silently picked the installed neighbour that overlaps past its nominal block. The slop was meant for out-of-range light-time epochs, but nothing excluded the in-range case.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "81c998f"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "sweph-file",
+    "golden",
+    "c-fidelity"
+  ],
+  "history": [
+    {
+      "ts": 1796066549739,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 181
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796135613977,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796136326697,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "agent",
+      "text": "A related selection gap turned up while correcting the 168 jd_calc docs (commit 950c5a2). It is NOT in this task's acceptance criteria; decide whether to fold it in or split it out. Star-based sidereal ayanamsas (True Citra/Revati/Pushya/Mula/Sheoran, galactic-centre/equator modes) call swe_fixstar from inside swe_calc (sweph.c:3292 get_aya_correction path). There have_tjd_calc is TRUE, so fixstar's main_planet_bary(tjd - FIXSTAR_DT) and any ayanamsa-speed or SPEED3-stencil evaluations pick their file by the outer calc date. Rust's calc_fixstar_sweph (context.rs ~2763) passes jd_calc = its own date. The file choice differs only when an evaluation date and the calc date straddle a sepl/seas tfstart+1, a window of about 1e-4 day per 600 years. In that window both files cover the date, so the difference should be at fit-residual level. The magnitude has NOT been measured. A golden check would be: True Citra, SIDEREAL|SPEED and SPEED3, calc dates at jd0+1 ± 1e-5/1e-4 for each sepl boundary.",
+      "ts": 1796066668622
+    }
+  ],
+  "created_at": 1796066549739,
+  "updated_at": 1796136326697,
+  "completed_at": 1796136326697,
+  "edges": []
+}

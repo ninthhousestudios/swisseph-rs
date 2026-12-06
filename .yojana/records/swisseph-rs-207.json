@@ -1,0 +1,74 @@
+{
+  "id": "01a2386f-cfea-714f-a52f-f54a3aae66b0",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/207",
+  "sequence_number": 207,
+  "title": "nod_aps OSCU under JPLHOR_APPROX: Moon perihelion 72.2323102 vs C 72.2323100 (-ejplde441 -jplhor -fPlF)",
+  "description": "`swetest -edir$PWD/ephe -head -b1.1.2000 -ejplde441.eph -p1 -fPlF -jplhor`: C prints Moon 217.2843301 72.2323100 252.2323100 252.2323100, Rust 72.2323102 (2e-7 deg). Same pattern under the de999 Swiss fallback (C 72.2323129 vs Rust 131) and for Venus (234.4591099 vs 103). Without -jplhor the values match. Longitudes (l) match, so the gap is in nod_aps' handling of JPLHOR_APPROX (probably which internal calcs keep/strip the flag, or the precession/nutation model under it). Found during swisseph-rs/202.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Model the cache leak with an explicit public entry point (nod_aps_after_calc) rather than recording it as a stateless tolerance.",
+      "rationale": "The C state is fully determined by the caller's preceding swe_calc at the same date, which is exactly swetest's sequence. That makes it reproducible without mutable state, same as the fixstar jd_calc precedent. The effect is ~1e-4° on node longitudes, too big to waive as a tolerance.",
+      "rejected_alternative": "Document as a stateless tolerance (like deflection speed): rejected because the error is large and deterministic, and swetest's output parity is the project's bar."
+    },
+    {
+      "decision": "Emulate only the obliquity cache, not nutation.",
+      "rationale": "Instrumented C shows swecl.c:5248's SPEED swe_calc refreshes swed.nut for every body before any sample.",
+      "rejected_alternative": "Moon-specific stale nutation in the plan sample: tried, and it broke the 1950 Moon golden row by 1.8e-5°."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Scope was wider than the title: it affects every non-Sun body for osculating F and N without speed. The N columns were off by up to ~1.2e-4° (the tilt is amplified by 1/tan(i)), not just 2e-7°. The mean branch and SPEED cases were never affected.\nFix: a new public Ephemeris::nod_aps_after_calc models \"swe_nod_aps directly after swe_calc(te,_,flags)\" and passes plaus_iflag(flags) as prior_calc_flags. nodaps::oec_flags picks the obliquity flags (prior when there's no SPEED). The new calc::plan_for_osc_elem_with takes oe/nut from the caller. swetest's F/f/N/n columns now use it. Ephemeris::nod_aps (cold cache) is unchanged.\nWrong turn: from reading the C I first modelled the Moon's plan sample as also keeping the cached nutation, because the Moon's J2000 sample calc carries NONUT. A 1950 Moon golden row failed by 1.8e-5°. Instrumenting swi_plan_for_osc_elem in a copied C tree showed clean nutation, and the cause is the distance swe_calc at swecl.c:5248, which runs for the Moon too (Rust's port skips it for the Moon because the distance is unused). Lesson: for C cache-state questions, instrument the C (5 minutes) instead of reading it.\nVerification: a golden test (tests/golden/nodaps.rs::oscu_after_calc_keeps_jplhor_obliquity, 12 C rows at 2000/1950 for Moon/Venus/Pluto, with and without hor) passes at 1e-9. Full golden 206/206, workspace 536/536, clippy baseline unchanged. Swetest sweep over 10 bodies × 6 formats × 3 ephemerides × 3 Horizons modes × 3 dates: 0 regressions, and every changed output now matches C exactly. The remaining diffs predate this change and are filed as swisseph-rs/209 (SPEED path pre-1962 under JPLHOR) and the swetest gating task.",
+  "reproduction": null,
+  "root_cause": "C keys its obliquity cache swed.oec by date only. swetest calls swe_calc(te, ipl, iflag) (JPLHOR→JPLHOR_APPROX) right before swe_nod_aps(te). Without SPEED, nod_aps never evaluates off te, so swi_plan_for_osc_elem and the output tail read the caller's JPLHOR_APPROX obliquity (Vondrak + dcor_eps_jpl offset, or IAU1976 before 1962), even though nod_aps strips the flag from its own iflag. Stateless Rust recomputed a clean obliquity. Nutation doesn't leak: the swe_calc(te, ipli, iflg0) at swecl.c:5248 carries SPEED and runs for every body including the Moon, which refreshes swed.nut.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "73d7283"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest",
+    "nodaps"
+  ],
+  "history": [
+    {
+      "ts": 1796243181546,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 207
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796243867102,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796244761362,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796243181546,
+  "updated_at": 1796244761362,
+  "completed_at": 1796244761362,
+  "edges": []
+}

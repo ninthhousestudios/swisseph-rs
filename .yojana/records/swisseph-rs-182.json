@@ -1,0 +1,70 @@
+{
+  "id": "01a23210-dbff-7278-8fb9-7f7b03f14e6c",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/182",
+  "sequence_number": 182,
+  "title": "Star-based sidereal ayanamsa: fixstar evaluations inside swe_calc should choose SE1 file by the outer calc date (jd_calc)",
+  "description": "Split out of swisseph-rs/181 (it was a comment there, not in its acceptance criteria).\n\nStar-based sidereal ayanamsas (True Citra/Revati/Pushya/Mula/Sheoran, galactic-centre/equator modes) call swe_fixstar from inside swe_calc (sweph.c:3292, get_aya_correction path). There have_tjd_calc is TRUE, so fixstar's main_planet_bary(tjd - FIXSTAR_DT) and any ayanamsa-speed or SPEED3-stencil evaluations choose their file by the outer calc date. Rust's calc_fixstar_sweph (context.rs ~2763) passes jd_calc = its own date, so the file choice can differ.\n\nThe difference appears only when an evaluation date and the calc date straddle a sepl/seas tfstart+1, a window of about 1e-4 day per 600 years. In that window both files cover the date, so the effect should be at fit-residual level. The magnitude has NOT been measured.\n\nGolden check: True Citra, SIDEREAL|SPEED and SPEED3, calc dates at jd0+1 ± 1e-5/1e-4 for each sepl boundary. Measure first; if it's at the 1e-12 level, wontfix with the measurement. docs/codebase-map.md references this gap.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "jd_calc: Option<f64> on the fixstar/ayanamsa path; None = per-evaluation own date",
+      "rationale": "Matches C's have_tjd_calc=FALSE outside swe_calc, where the ayanamsa's two samples and fixstar's FIXSTAR_DT sample each select by their own date. The direct get_ayanamsa_ex golden is bit-exact under this rule.",
+      "rejected": "Pass f64 jd_calc = jd for direct calls (the existing convention elsewhere): wrong for inner samples at jd-0.001 / jd-FIXSTAR_DT, which would then select by jd instead of their own date."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Measured first as the task asked. The expectation that this is a 1e-12 effect was wrong: with True Citra, Moon SPEED3 sidereal lon speed differed from C by up to 1.39e-7 deg/day at jd0+1-1e-5. That gave 4 failures at the standard 1e-7 speed tolerance across 38 boundaries. I isolated the cause by running the same dates tropical: they pass, with a max speed residual of 1.97e-8. After the fix, the sidereal residuals are identical to the tropical ones. Only SPEED3 was affected: plain SPEED's ayanamsa samples sit within 0.001 d of the calc date, and they matched C at these offsets anyway.\n\nFix: thread jd_calc as Option<f64> rather than f64, because outside swe_calc (direct swe_fixstar, swe_get_ayanamsa_ex, the pctr and nod_aps sidereal tails) C has no tjd_calc and each evaluation selects by its own date. One date passed down cannot express that. The new golden tests/golden/fixstar_aya_boundary.rs has 1596 calc cases (Sun/Moon/Mars × SPEED/SPEED3 × 7 offsets around tfstart+1) and 266 direct get_ayanamsa_ex cases, which are bit-exact.\n\nUnrelated: 9 houses golden tests (cusp_speed) also fail on clean HEAD 81c998f, so they were already failing before this change. Not addressed here. They probably come from the 2.10.04 re-baseline vs the cusp-speed rework, see swisseph-rs/163.",
+  "reproduction": null,
+  "root_cause": "C's tjd_calc is thread-local and set only for the duration of swe_calc, so a star-based ayanamsa's nested swe_fixstar (and its main_planet_bary at tjd-FIXSTAR_DT, and the ayanamsa-speed sample at tjd-0.001) selects the .se1 file by the OUTER calc date. Rust's calc_fixstar_sweph always selected by each evaluation's own date, so in SPEED3 the stencil points (jd±dt) near a file's first-day window (tfstart+1) used a different file than C.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "9b09753"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "sweph-file",
+    "c-fidelity",
+    "ayanamsa"
+  ],
+  "history": [
+    {
+      "ts": 1796136295423,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 182
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796136427477,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796136720779,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796136295423,
+  "updated_at": 1796136720779,
+  "completed_at": 1796136720779,
+  "edges": []
+}

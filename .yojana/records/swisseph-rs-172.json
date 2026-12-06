@@ -1,0 +1,64 @@
+{
+  "id": "01a22d9a-b774-7238-9c89-f501b85e0fe0",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/172",
+  "sequence_number": 172,
+  "title": "mooncross_ut_de441_newton_cycle no longer reproduces the Newton 2-cycle; replace with a synthetic discontinuity test",
+  "description": "tests/golden/crossings.rs::mooncross_ut_de441_newton_cycle (swisseph-rs/156) fails after the 2.10.04 re-baseline. Measured during swisseph-rs/167: with the new ephe files (swisseph-rs/166), the refine_lon_cross bisection fallback NO LONGER FIRES for this input, even with the delta-T model pinned back to StephensonEtc2016. Newton converges normally (residual -2.8e-9 deg), so the DE441 semo Chebyshev-segment jump the test was built around is gone. The hardcoded UT jd (2283528.0742232) is also delta-T-model dependent: the 2020 model moves the UT crossing about 12 s, to 2283528.074078234 (TT 2283528.076590618).\n\nFix: replace the real-data test with a unit test in src/crossings.rs that drives refine_lon_cross/bisect_cross with a synthetic eval closure containing a longitude jump (so the 2-cycle + bracket-collapse path is covered deterministically). Then either delete the real-data test or turn it into a plain convergence check that asserts in TT, not UT. Do not just re-pin the new UT constant: that would make a test that no longer covers its regression pass.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Added src/crossings.rs tests module: a synthetic linear body with a 2*HALF_JUMP step exactly at JD_CROSS makes Newton 2-cycle at JD_CROSS ± HALF_JUMP/SPEED. Tests assert eval count > MAX_NEWTON_ITERATIONS (proves the fallback path ran) and that the result lands within 2e-9 of the jump instant (bracket collapse). This covers both refine_lon_cross and refine_node_cross, plus a continuous-input bisect_cross tolerance-exit test. The golden test became mooncross_de441_semo_convergence: TT mooncross, expected 2283528.076590618 ±1e-6, residual < CROSS_PRECISION. NOTE: 17 other golden tests (asteroid, calc_sweph/topo/helctr, houses x9, pheno, plmoon, heliacal) fail both before and after this change. They are unrelated pre-existing failures from the 2.10.04 re-baseline and are not addressed here.",
+  "reproduction": null,
+  "root_cause": "The regression test depended on a specific data artifact: a ~0.43\" longitude jump between Chebyshev segments in the old DE441 semo .se1 file. The swisseph-rs/166 ephe refresh removed that jump, so Newton converges normally and the bisection fallback the test existed to cover is never reached. The hardcoded UT expectation also drifted ~12 s because UT crossing times depend on the delta-T model (2020 model in 2.10.04).",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "9a388c4"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "2.10.04",
+    "tests",
+    "crossings"
+  ],
+  "history": [
+    {
+      "ts": 1796061443956,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 172
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796061576474,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796061671932,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796061443956,
+  "updated_at": 1796061671932,
+  "completed_at": 1796061671932,
+  "edges": []
+}

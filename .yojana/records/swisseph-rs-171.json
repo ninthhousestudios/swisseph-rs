@@ -1,0 +1,68 @@
+{
+  "id": "01a22d25-cb82-717b-93fd-760313dde207",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/171",
+  "sequence_number": 171,
+  "title": "swisseph-ffi c_smoke_test fails to link: -L target/debug no longer holds libswisseph_ffi",
+  "description": "`cargo test --workspace` fails c_smoke_test with \"/usr/bin/ld: cannot find -lswisseph_ffi\". Test binaries now land under target/debug/build/<pkg>/<hash>/out/ (new cargo build-dir layout), so the target_dir the test derives and passes as -L doesn't contain the built cdylib/staticlib. This is independent of golden data and was observed during swisseph-rs/166.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "c_smoke_test locates the built library under the current cargo layout and passes"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Fix: the test runs `$CARGO build -p swisseph-ffi --lib [--release] --message-format=json-render-diagnostics` and takes the lib directory from the compiler-artifact filenames (serde_json added as a dev-dep; it was already in the lockfile). Before verifying, I moved every uplifted libswisseph_ffi.* out of target/debug and target/release, so the pass can't come from stale artifacts. The test passed in both debug and release, and the nested cargo build inside `cargo test --workspace --release` didn't deadlock on the lock. Across the full workspace (483 tests), the only change versus the post-/170 run is c_smoke_test going FAILED→ok. The Cargo.lock commit also carries the 0.2.0→0.2.1 swisseph-rs version sync left over from f2f2045.",
+  "reproduction": "cargo test -p swisseph-ffi --test c_smoke",
+  "root_cause": "With cargo's new build-dir layout, `cargo test` builds the swisseph-ffi cdylib/staticlib into target/<profile>/build/swisseph-ffi/<hash>/out/ and never copies (uplifts) them into target/<profile>/; only `cargo build` does. The test hard-coded -L target/<profile>. The link failed whenever no earlier `cargo build` had left a copy there, and when one had, it silently linked that possibly stale library. The test binary sits in a different hash directory from the lib, so its own path can't be used to find the lib either.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "606104b"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "ffi",
+    "test-infra"
+  ],
+  "history": [
+    {
+      "ts": 1796053781378,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 171
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796056466021,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796056550195,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796053781378,
+  "updated_at": 1796056550195,
+  "completed_at": 1796056550195,
+  "edges": []
+}

@@ -1,0 +1,62 @@
+{
+  "id": "01a237e1-d068-773b-bb80-a9bb4dde7899",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/200",
+  "sequence_number": 200,
+  "title": "swetest: smaller C mismatches seen in 198 (h+m format, star topo azalt, -d failing ref body, missing -ejpl file)",
+  "description": "Found during swisseph-rs/198, all `-edir$PWD/ephe -head -b1.1.2000` vs ../swisseph/swetest:\n(a) `-p0 -fPhm`: Rust prints `--alt--` for h when m is also in the format (C -61.5612682). Predates 198.\n(b) `-pf -xfsirius -fPIiHh`: azimuth/height off by ~0.2\" (C 358°21'27.0975, Rust 27.3123) — fixstar2 with TOPOCTR. Stars only got these columns as of 198 (previously --alt--).\n(c) `-p0 -ds -xs50` (reference body file missing): C prints `Sun-Sun` and a zero row; Rust prints `Sun-Vir` with undiffed Sun.\n(d) `-ejplde999.eph -p0`: C silently computes (falls back); Rust aborts \"failed to construct Ephemeris: file not found\".",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Fixes: swetest always sets the observer. fixstar2 now errors on TOPOCTR without an observer, like calc does and like C's swi_get_observer. -d letters without a planet number normalize to '0' at parse time. swetest opens JPL->Swiss->Moshier at construction, and the existing effective_config clamp handles each calc. Verified by diffing against ../swisseph/swetest.\nSurprises from (c): C's diff-mode 'P' is unpadded \"%.3s-%.3s\" with no \"Hel\" suffix (Rust padded to 15 and added Hel). 'p' prints \"ipl-ipldiff\". A fixed star's ipl is -10. A failing reference body prints \"error: <serr>\" and diffs against zeros. Rust skipped the diff instead. The -dh azalt reference calc also dropped HELCTR (the iflag mask stripped it). All fixed, via FormatContext.diff: Option<DiffLabels>.\nNot done, filed: fallback warnings and -jplhor under a missing JPL file (swisseph-rs/202); C's -d house-position/cartesian-midpoint x2 reuse (swisseph-rs/203). Last-digit speed diffs (Mars/Pluto/Chiron -fS) predate this change, show up on plain -eswe too, and are the documented stateless deflection-speed tolerance.",
+  "reproduction": null,
+  "root_cause": "(a,b) swetest set config.topographic only under -topo, but C calls swe_set_topo unconditionally with a Greenwich (0, 51.5, 0) default, and its azalt columns always calc with TOPOCTR. Rust's planet calc then failed, giving --alt--, and fixstar2 had no observer guard, so it silently came back geocentric (the 0.2\" error). The 'm' in the format had nothing to do with it. (c) C maps any -d letter with letter_to_ipl < 0 (s, v, z, f, n, o, ...) to the Sun. Rust resolved 's' through -xs, so the missing asteroid file was a red herring. (d) Rust backends open files eagerly in Ephemeris::new, while C opens them lazily and falls back per calc.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "e1a7f0e"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796233875560,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 200
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796238114264,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796238548235,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796233875560,
+  "updated_at": 1796238548235,
+  "completed_at": 1796238548235,
+  "edges": []
+}

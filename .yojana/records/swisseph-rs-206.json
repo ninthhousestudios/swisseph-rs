@@ -1,0 +1,84 @@
+{
+  "id": "01a2386f-c014-733d-9ddd-a50a966c577d",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/206",
+  "sequence_number": 206,
+  "title": "Ephemeris: load a partial SE1 file set and fall back to Moshier per file, not wholesale (incl. BARYCTR on the fallback)",
+  "description": "Library gap (reframed from a swetest diff). Ephemeris::new(Swiss) fails unless the full file set is present, so callers fall to Moshier for everything. C falls back per file: with only sepl_18.se1, C computes Sun/planets from Swiss and the Moon from Moshier (\"using Moshier eph. for moon\", sweph.c:2019); with only semo_18.se1, true node/osc apogee come from the Moon file. Consequence today: a user shipping sepl without semo gets Moshier planets (Sun 279°51'30.4652 vs C 30.4604 at 1.1.2000, ~5 mas) silently.\n\nBARYCTR facet: with an empty ephe dir, `-p1 -bary` errors in Rust (\"barycentric Moshier positions are not supported\") while C computes with a warning. swisseph-rs/212 fixed BARYCTR for a Swiss->Moshier fallback when Swiss was *requested*; the remaining failure is because the wholesale fallback means Moshier is what gets requested. Fixing per-file fallback should make this fall out; verify.\n\nAcceptance is library-level, not swetest: golden tests against C for (a) dir with only sepl_18, (b) only semo_18, (c) empty dir + BARYCTR, comparing positions and flags_used at standard tolerances. Repro for C data: copy ephe/sepl_18.se1 into an empty dir, run ../swisseph/swetest -edir<dir> -head -b1.1.2000 -p0123t.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Ephemeris::new(Swiss) accepts empty/partial sepl/semo sets but still errors if ephe_path does not exist",
+      "rationale": "Matches C's per-file fallback while keeping a mistyped path a construction error rather than silent Moshier",
+      "rejected": "Full C parity (no directory check): silently degrades a misconfigured path; flags_used alone is easy to miss"
+    },
+    {
+      "decision": "Moshier-Moon substitution in sweplan_moon, used by SwephProvider::moon_geo, every sweph_positions call and fixstar; not by raw_osc_moon_sweph",
+      "rationale": "Mirrors C call structure: sweplan substitutes, swemoon/sweph does not",
+      "rejected": "Substitute in raw_osc_moon_sweph too: would report SWIEPH node with Moshier data where C reports MOSEPH"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "The first per-file version (Moshier Moon substitution only) still differed from C on the Moon: positions by 1.6e-9 deg, speeds by 1e-5. A C probe showed the raw TRUEPOS Moon matched exactly, so the gap was light-time. C switches on pdp->iephe, which swi_moshmoon sets to MOSEPH. Ported as retarded_moon_earth plus PositionProvider::moon_from_moshier. raw_osc_moon_sweph deliberately skips the substitution (C swemoon -> sweph), so the osc node/apogee fall back wholesale; those speeds carry the documented §3 Moshier artifact (5e-6 tolerance). The golden also exposed two pre-existing flag divergences, both fixed: (1) bodies that read no file (mean node/apogee, intp apsides, ECL_NUT, geocentric Earth, heliocentric Sun) reported the clamped source instead of the requested bit; now echoed through a calc_with_config -> calc_resolved wrapper. (2) A requested SPEED3 was dropped from flags_used (C keeps it unless SPEED is also set; the TOPOCTR-forced SPEED3 stays internal, as the intp_apsides golden confirmed). Left as is: with no ephemeris bit requested, C echoes no bit while Rust reports the config source (existing policy; the test normalises it). The ephe dir must still exist, so a mistyped path keeps erroring (C would fall back silently). Rust swetest output for the task's sepl-only repro now matches C except the Moshier true-node speed.",
+  "reproduction": null,
+  "root_cause": "Ephemeris::new(Swiss) required both sepl and semo files and clamp_source keyed Swiss on planet files only, so any partial set fell back to Moshier wholesale. C falls back per file at calc time. sweplan() substitutes swi_moshmoon for a missing Moon file (flags stay SWIEPH), and swi_moshmoon(DO_SAVE) leaves the Moon's iephe at MOSEPH, so app_pos_etc_moon then takes its linear-extrapolation light-time branch. The Swiss pipeline also hard-required a moon file for Earth = EMB - Moon.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "dbf95ff"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "sweph-file",
+    "library"
+  ],
+  "history": [
+    {
+      "ts": 1796243177492,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 206
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321357325,
+      "kind": "updated",
+      "payload": {
+        "field": "title",
+        "from": "Partial SE1 install: C mixes Swiss and Moshier per file (sepl without semo, semo without sepl); Rust falls back to Moshier wholesale. Also Moshier-fallback BARYCTR Moon",
+        "to": "Ephemeris: load a partial SE1 file set and fall back to Moshier per file, not wholesale (incl. BARYCTR on the fallback)"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321958880,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796322553873,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796243177492,
+  "updated_at": 1796322553873,
+  "completed_at": 1796322553873,
+  "edges": []
+}

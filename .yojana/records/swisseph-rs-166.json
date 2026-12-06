@@ -1,0 +1,138 @@
+{
+  "id": "01a22d1a-37b5-7610-848a-3dc005e1a15a",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/166",
+  "sequence_number": 166,
+  "title": "Re-baseline golden oracle to C v2.10.04: new ephe files + regenerate goldens",
+  "description": "Upstream released v2.10.04 (tag in ../swisseph-latest, 2026-11-26). The current oracle ../swisseph is byte-identical to v2.10.3bfinal for all 11 core C library files (sweph.c, swephlib.c, swehouse.c, swecl.c, swehel.c, swedate.c, swemmoon.c, swemplan.c, swejpl.c, sweph.h, swephexp.h). This task moves the reference to 2.10.04 so the follow-up port tasks have failing goldens to drive them.\n\nChanges in the reference:\n- All sepl*/semo* SE1 files regenerated (~1.8x size). seas_90..168 and seasm90..132 removed (seas_12 restored). seasnam.txt/astlistn.md refreshed. seorbel.txt changes comments only.\n- Spot check 2026-11-30: the port's parser reads the new sepl files and matches C 2.10.04 to 1e-7 deg for Sun..Pluto at 1.1.1950 TT.\n- SE_VERSION is now \"2.10.04\". README states \"Bit-compatible with upstream C version 2.10.03\" — update it once parity is reached, not in this task.\n\nExpected outcome: many goldens fail after regeneration (delta-T affects every UT path before ~1955; house speeds; heliocentric light-time; file-boundary epochs). That is the point — capture the failure inventory per module in execution_record so the follow-up tasks can be scoped against it.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Golden generators build against v2.10.04 sources; SE_VERSION reported is 2.10.04"
+    },
+    {
+      "done": true,
+      "text": "swisseph-rs/ephe holds the 2.10.04 SE1 files; obsolete files moved out"
+    },
+    {
+      "done": true,
+      "text": "All golden data regenerated and committed"
+    },
+    {
+      "done": true,
+      "text": "Failure inventory by module recorded in execution_record"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Oracle = ../swisseph at HEAD 6cf69dd (v2.10.04 + 8 commits), not the bare tag",
+      "rationale": "The user moved swisseph-latest to ../swisseph as the oracle. The post-tag commits carry two sweph.c fixes (cef2a3d fixstar2 duplicate-name first-record, 446744b file-range after near-date evaluation) plus docs and sat rebuilds. Parity work should target current upstream.",
+      "rejected": "git checkout v2.10.04: this would reintroduce the two upstream bugs the port would then have to replicate."
+    },
+    {
+      "decision": "Keep the port's 4248-line alfCMa sefstars.txt; do not adopt upstream's 1602-line file",
+      "rationale": "sefstars.txt is a catalog choice, not part of the 2.10.04 SE1 set, and upstream git has never shipped the larger catalog. Swapping it broke star lookups (alCMa vs alfCMa) without testing any 2.10.04 change.",
+      "rejected": "Adopt upstream's sefstars.txt and rewrite the star tests to match."
+    },
+    {
+      "decision": "Adopt the 2.10.04 sat/*.se1 (planetary moons)",
+      "rationale": "These are SE1 files shipped with 2.10.04 (rebuilt on DE441, af9823f and 3bd355b), and plmoon goldens come from them. The sweph_file unit-test header constants were updated and checked against C range errors.",
+      "rejected": "Keep the old sat files: that would leave plmoon goldens on stale data."
+    }
+  ],
+  "implementation_plan": "1. Decide how to vendor: replace ../swisseph sources with v2.10.04 (keep claude/ catalogues and docs/c-ref-* valid) or point the golden generators at ../swisseph-latest checked out at v2.10.04. See docs/golden-testing.md for how the data is generated.\n2. Copy the new ephe/ (sepl, semo, seas, seasnam.txt, seorbel.txt) into swisseph-rs/ephe. Move the obsolete files to /tmp; don't delete them.\n3. Rebuild the C swetest/golden generators against 2.10.04 and regenerate all golden data.\n4. Run cargo test and record the failure inventory, grouped by module, in execution_record. Do NOT fix ports here.\n5. Commit the regenerated data separately from any harness changes.",
+  "execution_record": "Oracle: ../swisseph @ 6cf69dd (v2.10.04+8; SE_VERSION \"2.10.04\"). Rebuilt libswe.a with `make -B` using the upstream Makefile (-g, O0). ../swisseph/claude catalogues copied from ../swisseph-old/claude because they were missing after the rename.\n\nSurprises / workarounds:\n- The test-only C hook swi_test_eclipse_where_dcore (needed by gen_eclipse) existed in neither C tree. It is re-added to ../swisseph/swecl.c and checked in as tests/c-gen/swecl-test-hook.patch. tools/regen-golden.sh refuses to run without it.\n- The per-generator build comments disagreed on cwd and paths. They are replaced by tools/regen-golden.sh, which runs every gen from tests/c-gen and compiles with `-g -I../swisseph libswe.a -lm -ldl`. It skips gen_rotback_debug, and gen_cross writes crossings.json.\n- Mistake: I first copied ALL of upstream ephe/, including sefstars.txt and sat/. sefstars.txt was restored from a /tmp backup. sat/ was not backed up; the old versions are recoverable from ../swisseph git history (pre-af9823f).\n- Two ephe dirs: generators read swisseph-rs/ephe, but most Rust tests read ../swisseph/ephe. To restore the prior state, I copied the 4248-line sefstars.txt into ../swisseph/ephe (a local mod to a tracked upstream file) and symlinked de441.eph and ast0..ast225 into ../swisseph/ephe. Follow-up: swisseph-rs/170.\n- Obsolete ephe moved to /tmp/swisseph-rs-ephe-obsolete-166 (seas_90..168, seasm90..132; 22 files). The pre-task top-level ephe backup is in /tmp/swisseph-rs-ephe-pre166.\n\nFAILURE INVENTORY (cargo test --workspace: golden 157 pass / 35 fail; lib unit all pass; ffi c_smoke fails on a link-path issue unrelated to the oracle, swisseph-rs/171). Worst diff given per test:\n- deltat: golden_deltat. Bitwise mismatch, e.g. StephensonMorrison1984 tjd=2312814.5 0.0013751077 vs 0.0013752953. Delta-T model change; root of most UT-path drift below.\n- sidereal_time: golden_sidtime (IAU1976 tjd=625000.5, ~5e-9 h). Likely delta-T via UT.\n- ayanamsa: no_nut, with_nut (5.4e-8 deg at tjd=1356175.5). ayanamsa_calc: sidereal (3.4e-9 Sun 1900).\n- azalt: azalt, azalt_rev (0.08 deg at tjd_ut=-1e6; far-past delta-T).\n- utilities: time_equ, lat_to_lmt, lmt_to_lat (~4e-9 d at 2024).\n- calc_sweph: Sun jd=2378496.5 (sepl_18 file-boundary epoch) ~4.8e-9 deg. calc_topo: moshier Sun at 2378496.5 / 2469807.5 (pos 1e-7, speed 7e-7).\n- calc_helctr: sweph Mercury J2000 heliocentric polar lon 7.5e-5 deg, lat 8e-6. Heliocentric light-time change.\n- pheno: Mercury SWIEPH phase_angle 1.4e-4, mag 6e-6. heliacal: pheno_ut venus illum 2.3e-5. Likely the same helio light-time.\n- asteroid: golden_asteroid (Vesta HELCTR SPEED 1e-6), golden_asteroid_numbered (10433 HELCTR 2.8e-5). plmoon: 9401 HELCTR SPEED pos 2.5e-5, speed 3.7e-5. Helio light-time again; plmoon also uses new sat files.\n- crossings: crossings (solcross UT 1.6e-6 d), mooncross_ut_de441_newton_cycle (jd 2283528.07; UT/delta-T).\n- eclipse: sol_where (central lon 6.7e-7), sol_how (core diam 2.5e-7 km), sol_when_loc (azimuth 1.9e-5), lun_how (azimuth 5.4e-7).\n- houses (11 tests): equal_family (cusp_speed now nonzero 264.94 where C gave 0 for 'N'), closed_form_misc (5.7e-14 exact), gauquelin36 (cusp_speed 1.0 deg/d), iterative P (1.85), quad_arith O (128), sunshine (1.2e-7), sidereal_trad / sidereal_geom (4e-5), ut_wrapper (5.4), gauquelin_sector / riseset (1.1e-6 dgsect). Upstream reworked house cusp speeds.\nPassing after rebaseline: date, math, calc (moshier), calc_jpl, moshier_*, nutation, precession, obliquity_bias, fixstar*, fictitious*, nodaps, orbit, pctr, riseset, truenode, se1_header, sweph_eval, jpl_*, corrections, mean_elements, heliacal_internals.\n\nNot done here (by design): no port fixes; README \"2.10.03\" line unchanged.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "doc:path",
+      "value": "docs/golden-testing.md"
+    },
+    {
+      "type": "doc:path",
+      "value": "../swisseph-latest"
+    },
+    {
+      "type": "git:commit",
+      "value": "6405175"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "upstream",
+    "2.10.04",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1796053022659,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 166
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796053409237,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796053804569,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796053022659,
+  "updated_at": 1796053804569,
+  "completed_at": 1796053804569,
+  "edges": [
+    {
+      "id": "01a22d1b-2f62-73ec-b2fa-1f41cc29f25d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/167",
+      "target": "swisseph-rs/166",
+      "note": null,
+      "created_at": 1796053086050
+    },
+    {
+      "id": "01a22d1b-3352-73af-b8d1-c3c93f45fa45",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/168",
+      "target": "swisseph-rs/166",
+      "note": null,
+      "created_at": 1796053087058
+    },
+    {
+      "id": "01a22d1b-3676-738f-8b83-d49d8d25b21d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/169",
+      "target": "swisseph-rs/166",
+      "note": null,
+      "created_at": 1796053087862
+    },
+    {
+      "id": "01a22d1b-39bc-7481-aadc-2ce1f5e6eb9d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/163",
+      "target": "swisseph-rs/166",
+      "note": null,
+      "created_at": 1796053088700
+    }
+  ]
+}

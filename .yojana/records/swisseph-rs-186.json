@@ -1,0 +1,72 @@
+{
+  "id": "01a23232-5a7b-75ce-8f03-1ea0acea45ba",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/186",
+  "sequence_number": 186,
+  "title": "fixstar2 with SEFLG_BARYCTR diverges from C (distance off ~0.76 AU, lat ~7e-5 deg)",
+  "description": "Found during swisseph-rs/185. `eph.fixstar2(star, jd, JPLEPH|SPEED|BARYCTR)` differs from C `swe_fixstar2` for Sirius/Aldebaran/Spica at jd 2415020.5/2451545/2488000.25: lon ~7e-6, lat ~7e-5 deg, distance ~0.76 AU, speeds up to ~9e-4. Reproduces with de441 as well as de200, so not denum-related. The 0.76 AU distance gap suggests the Rust fixstar pipeline ignores BARYCTR for the observer (uses geocentric Earth instead of the barycenter) — C fixstar_calc_from_struct (sweph.c:6700+) handles BARYCTR/HELCTR observer selection. Existing fixstar golden data has no BARYCTR cases.\n\nRepro data: tests/c-gen/gen_jpl_denum.c already emits BARYCTR fixstar cases (de200); tests/golden/jpl_denum.rs skips them pending this task. Fix, then drop the skip. Also check HELCTR.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "fixstar2 BARYCTR (and HELCTR) match C at 1e-9 pos / 1e-7 speed"
+    },
+    {
+      "done": true,
+      "text": "tests/golden/jpl_denum.rs no longer skips BARYCTR fixstar cases"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "HELCTR was broken the same way on every backend (Moshier included), not only JPL BARYCTR. Golden coverage added: gen_fixstar.c gains SPEED|HELCTR and SPEED|BARYCTR for Moshier/SWIEPH/JPL (168 new cases; the existing 364 are byte-identical after regenerating). Without the fix, all 3 fixstar position tests and jpl_denum fail; with it, all pass. The full golden suite has 9 houses::* failures (cusp_speed ~1.2e-7 > 1e-7) that also fail on clean HEAD 8e4998e. They are unrelated to this change and possibly connected to swisseph-rs/163.",
+  "reproduction": null,
+  "root_cause": "Ephemeris::calc_fixstar_inner (step 7, parallax) always subtracted the Earth (xobs) from the star vector. C's fixstar_calc_from_struct picks the parallax observer xpo by center flag (sweph.c:6825-6838): none for BARYCTR or Moshier HELCTR, the barycentric Sun for file-backed HELCTR, and the Earth only for geo/topo. So BARYCTR/HELCTR results came out geocentric: about 0.76 AU off in distance (Earth's distance from the barycenter, the ~1 AU Earth-Sun offset projected onto the star direction), with matching lat/lon/speed errors. plaus_iflag already forces NOABERR|NOGDEFL for these flags, so deflection and aberration weren't involved.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "ef05717"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "jpl",
+    "fixstar"
+  ],
+  "history": [
+    {
+      "ts": 1796138490491,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 186
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796138702546,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796138823132,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796138490491,
+  "updated_at": 1796138823132,
+  "completed_at": 1796138823132,
+  "edges": []
+}

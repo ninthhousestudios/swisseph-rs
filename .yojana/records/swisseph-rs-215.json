@@ -1,0 +1,114 @@
+{
+  "id": "01a246c0-292c-761f-81b4-c472067c0fdf",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/215",
+  "sequence_number": 215,
+  "title": "Port C init_dt: read swe_deltat.txt / sedeltat.txt from ephe_path to override/extend the built-in delta-T table",
+  "description": "Found by the 2.10.04 port audit (before swisseph-rs/177).\n\nC `init_dt` (swephlib.c, called from calc_deltat) opens `swe_deltat.txt`, or else `sedeltat.txt`, from the ephe path. It reads lines of the form \"year value\", skipping lines that start with '#' or are blank, and writes `dt[year - 1620] = value`. That overrides the built-in table and can extend it past TABEND, up to TABSIZ_SPACE = TABSIZ + 100. A missing file is silent. The Rust port has no equivalent: `src/deltat` uses only the static DT table.\n\nThis matters now. Upstream 06678c7 (post-tag, in the 255717a oracle) ships an ACTIVE `ephe/swe_deltat.txt` with values for 2001-2033 that differ from the 2.10.04 built-in table. Examples: 2023 69.2039 vs 69.2093; 2027 69.3067 vs 69.14; 2028 69.5340 vs 69.34; 2029 69.7635 vs 69.63. With the upstream ephe directory, C ΔT from 2023 on therefore differs from Rust by up to ~0.19 s, which moves the Moon by ~0.1\" in *_ut calls. Our `ephe/` holds only `swe_deltat.inactive.txt`, so the goldens never see the file. That is why this gap is invisible in the test suite.\n\nStateless fit: read the file once in `Ephemeris::new` into read-only config (e.g. an owned table override). There is no global state and no lazy cache. See the docs/ffi-design.md contract.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Ephemeris::new loads swe_deltat.txt (else sedeltat.txt) from ephe_path into immutable config; missing file is silent"
+    },
+    {
+      "done": true,
+      "text": "calc_deltat uses the overridden/extended table exactly as C (incl. extension past 2033 and tabsiz effect on the extrapolation branch)"
+    },
+    {
+      "done": true,
+      "text": "Golden test: generator run with a test ephe dir containing the upstream swe_deltat.txt; Rust matches C deltat 2001-2040"
+    },
+    {
+      "done": true,
+      "text": "Ephemeris stays Send+Sync with no interior mutability (tests/send_sync.rs)"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Table lives in EphemerisConfig.delta_t_table: Option<DeltaTTable> (Arc<[f64]> truncated to C's tabsiz), filled by Ephemeris::new only when None; serde-skipped.",
+      "rationale": "calc_deltat takes only &EphemerisConfig (same pattern as tidal_acceleration resolved in new); Arc keeps the existing config.clone() sites cheap; a caller-supplied table is respected.",
+      "rejected": "Field on Ephemeris — would require threading a second argument through every calc_deltat call site."
+    },
+    {
+      "decision": "The 1600-1620 blends (1997/2004 models) read the loaded table's dt[0].",
+      "rationale": "In C those branches read dt[0] without calling init_dt, so they see a 1620 override only after an earlier table lookup (history-dependent). The port matches C's steady state.",
+      "rejected": "Always using the built-in DT[0] — matches only a cold C process."
+    },
+    {
+      "decision": "Lines with negative table index (non-numeric, CRLF-only, year < 1620) are ignored.",
+      "rationale": "In C they are an out-of-bounds write (no lower bound check), so there is no defined behaviour to match.",
+      "rejected": "none"
+    },
+    {
+      "decision": "Extracted C atoi/atof into a public swisseph::cparse module shared with swetest.",
+      "rationale": "swetest/src/args.rs already had equivalent helpers; one implementation avoids drift.",
+      "rejected": "Keep a private copy in deltat/table.rs."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "C reads the file once per process (swed.init_dt_done is never reset, not even by swe_close/swe_set_ephe_path), so gen_deltat_file.c forks one child per fixture dir (upstream swe_deltat.txt + decoy sedeltat.txt; sedeltat.txt-only fallback extending to 2040 with 1620/1700 overrides and format edge cases; gapped table missing 2037). 1818 cases bit-exact on the first run; a non-vacuity check asserts each fixture changes >100 results vs the built-in table. Existing deltat.json regenerates byte-identical. C init_dt was read directly (≈45 lines) rather than through a ref-doc agent; the findings are now in docs/c-ref-deltat.md § \"External delta-T file (init_dt)\". Follow-up commits f92f982 (cparse extraction), f7a867d (map).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "639140f"
+    }
+  ],
+  "files": [
+    "src/deltat/table.rs",
+    "src/deltat/mod.rs",
+    "src/cparse.rs",
+    "src/config.rs",
+    "src/context.rs",
+    "swetest/src/args.rs",
+    "tests/c-gen/gen_deltat_file.c",
+    "tests/golden/deltat.rs",
+    "tests/golden-data/deltat_file.json",
+    "tests/golden-data/deltat-file/",
+    "docs/c-ref-deltat.md",
+    "docs/codebase-map.md"
+  ],
+  "tags": [
+    "2.10.04",
+    "deltat"
+  ],
+  "history": [
+    {
+      "ts": 1796483328300,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 215
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796483923056,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796484366152,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796483328300,
+  "updated_at": 1796484366152,
+  "completed_at": 1796484366152,
+  "edges": []
+}

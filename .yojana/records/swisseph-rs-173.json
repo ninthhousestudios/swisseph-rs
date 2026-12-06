@@ -1,0 +1,55 @@
+{
+  "id": "01a22d9a-cd72-7371-a289-65cb15babbba",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/173",
+  "sequence_number": 173,
+  "title": "Port swe_set_astro_models \"SE<version>\" presets (AMODELS_SE_1_00..2_1004 + tid_acc side effects)",
+  "description": "The port has no version-preset parsing. swetest -amod and the FFI accept only numeric model lists, while C's swe_set_astro_models accepts \"SE2.06\", \"SE1.80\", \"\" etc. (see docs/c-ref-deltat.md § v2.10.04 changes item 8 for the full v2.10.04 body). swisseph-rs/167 covered only the 2.10.04 slice: AstroModels::default() == AMODELS_SE_2_1004 \"6,9,9,4,3,0,0,4\", which is what C's empty string now resolves to, locked by a unit test in src/types.rs.\n\nDesign questions for Josh: is this worth porting at all (it's a backwards-compat knob for reproducing old SE versions)? If yes, where should it live? Options: a library fn AstroModels::for_se_version(&str) -> (AstroModels, Option<f64> tid_acc), or swetest/FFI-only. Note that the older presets also force tid_acc (DE406 / -25.7376), and SE2.00 does so only if the open file's denum == 431.\n\nAlso not ported from the same 2.10.04 header diff (not delta-T): SE_DE_NUMBER 441, FNAME_DFT -> de441.eph (src/constants.rs still has FNAME_DFT = FNAME_DE431).",
+  "category": "enhancement",
+  "status": "wontfix",
+  "slice_type": "HITL",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [],
+  "files": [],
+  "tags": [
+    "2.10.04",
+    "astro-models"
+  ],
+  "history": [
+    {
+      "ts": 1796061449586,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 173
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796062114351,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "wontfix"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Wontfix (Josh's decision): swisseph-rs does not track the full C version history. It was ported from 2.10.03 and takes only the significant 2.10.04 changes. The SE<version> presets add no capability. Each preset is a named model tuple plus a forced tid_acc, and both can already be expressed through EphemerisConfig.astro_models (any per-slot combination) and EphemerisConfig.tidal_acceleration (replaces swe_set_tid_acc). The FFI is not a C-API drop-in: it takes a typed SweConfig with per-model ints, not C's string interface, so there's no compatibility obligation. Strongest rejected alternative: a library fn AstroModels::for_se_version(&str) -> (AstroModels, Option<f64>). Rejected because it's a convenience with real test burden (SE2.00's tid_acc override is conditional on the open file's denum == 431) and serves only users reproducing pre-2.10 output, who can set the fields directly. Split out from this task: the DE441 default file (FNAME_DFT/SE_DE_NUMBER) and rejecting SE-preset strings in swetest -amod, filed as a separate task.",
+      "ts": 1796062113670
+    }
+  ],
+  "created_at": 1796061449586,
+  "updated_at": 1796062114351,
+  "completed_at": 1796062114351,
+  "edges": []
+}

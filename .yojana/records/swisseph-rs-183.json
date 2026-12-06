@@ -1,0 +1,70 @@
+{
+  "id": "01a23210-eef1-70c7-9424-0ee005be06d1",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/183",
+  "sequence_number": 183,
+  "title": "Moshier Moon SPEED3 differs from C by 1.2e-7 deg/day at 1800 (no file involved)",
+  "description": "Found in swisseph-rs/181. With EphemerisSource::Moshier, Body::Moon, CalcFlags::SPEED3 at jd 2378496.3, Rust gives speed[0] = 12.6286921852170. C (fresh process, SEFLG_MOSEPH|SEFLG_SPEED3) gives 12.6286920664143, a 1.19e-7 difference. At jd 2378495.0 the gap is 1.8e-8. Positions agree to 1e-10. This is just above the calc golden's 1e-7 SPEED3 bound, which is only exercised near J2000.\n\ntests/golden/partial_install.rs allows MOSEPH_SPEED3_EPS = 2e-7 for this case; tighten that bound if this gets fixed.\n\nLikely FP noise amplified by the Moon's 5e-5-day stencil (1/(2dt) = 1e4, so ~1e-11 deg of position noise is enough). Triage question: measure the per-sample position diffs at jd±dt before chasing it. If they are ~1e-11, accept the noise and widen the documented tolerance instead.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": null,
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Accept the 1.2e-7 Moshier Moon SPEED3 gap as noise and keep MOSEPH_SPEED3_EPS = 2e-7",
+      "rationale": "The per-sample position diffs are ~1.5e-12 deg, below the task's own ~1e-11 accept threshold, and they fully explain the speed gap through the 8e4 stencil gain",
+      "rejected": "Auditing FP evaluation order through the Moshier Moon pipeline to get the samples bit-exact. That costs a lot for a 0.4 mas/day gain and goes against the project's do-not-chase-sub-mas guidance"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "I measured C and Rust standalone Moon positions at t-dt, t+dt and t. The C probe was built against libswe.a, both fresh per sample and sequential, and C's global state made no difference. The Rust probe was a scratch example, since removed. The formula is identical in both (calc_speed vs calc_speed_3point). The gap comes entirely from ~1e-12 per-sample position noise in the Moshier Moon pipeline. I did not try for bit-exact Moshier Moon positions because the speed impact is ~0.4 mas/day. MOSEPH_SPEED3_EPS stays at 2e-7. The mechanism is documented in the constant's comment and in docs/golden-testing.md § FP fidelity item 5, with a rule to measure the three samples before chasing a SPEED3 gap.",
+  "reproduction": null,
+  "root_cause": "This is FP noise amplified by the stencil, not an algorithm bug. C's calc_speed returns the derivative at t+dt of the parabola through the three samples, (x0+x2-2x1+(x2-x0)/2)/dt. That gives a gain of about 4/dt = 8e4 on per-sample position error for the Moon (dt=5e-5). At jd 2378496.3 the Rust Moshier Moon longitudes differ from C's by +1.58e-12 (t-dt), +1.42e-12 (t+dt) and -1.53e-12 (t), about 26 ulp at 346 deg and far inside the 1e-10 position bound. Those differences predict a 1.196e-7 speed gap, and the observed gap is 1.188e-7.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "31f72de"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "moshier",
+    "c-fidelity",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1796136300273,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 183
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796136783827,
+      "kind": "status_changed",
+      "payload": {
+        "from": "needs-triage",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796136876318,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796136300273,
+  "updated_at": 1796136876318,
+  "completed_at": 1796136876318,
+  "edges": []
+}

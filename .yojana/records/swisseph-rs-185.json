@@ -1,0 +1,71 @@
+{
+  "id": "01a2322a-7982-7518-8832-3a76403702f1",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/185",
+  "sequence_number": 185,
+  "title": "JPL denum < 403 (DE200, DE102): skip ICRS frame bias like C",
+  "description": "The port applies the ICRS→J2000 frame bias unconditionally on the assumption that every backend has denum >= 403 (src/calc.rs ~1113 comment, src/context.rs ~3047/3109). C gates it on swi_get_denum(...) >= 403 (and related denum checks in swi_bias / app_pos_rest). DE200 (denum 200) is a real user file (found in the ephemeris_dashboard ephe dir), and with it every pure-JPL result differs from C by ~2-6e-6 deg (≈ the 23 mas frame bias), amplified to ~3e-5 deg for the osculating node.\n\nEvidence: tests/golden/jpl_moshier_fallback.rs (swisseph-rs/184) — its C-JPL cases carry a loose 1e-5 / node 5e-5 tolerance citing this task. Max residues: Sun 5.8e-6, Moon 6.1e-6, Mars 6.1e-6, Ceres 5.7e-6, TrueNode 3.0e-5.\n\nDo: grep C for every denum gate (swi_bias, swi_get_denum users, app_pos_rest, plan_for_osc_elem, fixstar, ICRS handling) and thread the loaded file's denum through; then tighten jpl_moshier_fallback's JPL tolerance to 1e-9/1e-7. DE406 (406) is unaffected.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Frame bias (and any other denum<403 branch in C) skipped for JPL files with denum < 403"
+    },
+    {
+      "done": true,
+      "text": "tests/golden/jpl_moshier_fallback.rs C-JPL cases pass at 1e-9 pos / 1e-7 speed"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Gate implemented as bias::models_for_denum (BiasModel::None for denum<403) applied through Ephemeris::models_for_source at JPL-backed entries only, so Moshier fallbacks (C denum 403) keep the bias. C denum sites audited: app_pos_etc_plan/sun/moon/sbar, swi_plan_for_osc_elem, swe_calc_pctr, fixstar FK5 path (no BARYCTR exception) and fixstar step 10 (bias kept under BARYCTR). Other denum branches: tid_acc already handled via deltat::denum_to_tid_acc; load_dpsi_deps (denum>=403, JPLHOR only) not ported here; SE1 per-file denum not gated (all SE1 files are DE406+).\n\nVerification: jpl_moshier_fallback tightened to 1e-9/1e-7 (170 failures before fix, 0 after). Added gen_jpl_denum.c + tests/golden/jpl_denum.rs on de200: fixstar (FK5 + step 10) at 1e-9/1e-7 and pctr at its documented 3e-8 class (73 failures before fix, 0 after). Surprise: fixstar BARYCTR and JPL OSCU nod_aps both diverge from C with de441 too (pre-existing, not denum related), filed swisseph-rs/186 and /187; those cases are generated but skipped, so the nod_aps gate in src/nodaps.rs remains unverified until 187. Separately, 9 tests/golden houses cases fail identically with and without this change (cusp_speed mismatch, pre-existing).",
+  "reproduction": null,
+  "root_cause": "The port assumed every backend has denum >= 403 and applied the ICRS->J2000 frame bias unconditionally, while C gates every swi_bias site on swi_get_denum(..) >= 403 because pre-DE403 JPL files (DE200, DE102) are already referred to FK5/J2000. With de200 every pure-JPL result therefore carried an extra ~23 mas rotation.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "8e4998e"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "jpl"
+  ],
+  "history": [
+    {
+      "ts": 1796137974146,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 185
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796138219708,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796138591317,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796137974146,
+  "updated_at": 1796138591317,
+  "completed_at": 1796138591317,
+  "edges": []
+}

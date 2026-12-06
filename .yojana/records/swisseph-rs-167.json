@@ -1,0 +1,115 @@
+{
+  "id": "01a22d1a-81ae-70d1-9b27-50a25281d980",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/167",
+  "sequence_number": 167,
+  "title": "Port 2.10.04 delta-T: Stephenson 2020 model (new default), tidacc formula, dt[] to 2033, TIDAL_DEFAULT=DE441",
+  "description": "This is the 2.10.04 change with the most user-visible effect. It touches every *_ut path. Measured on 2026-11-30, port vs C 2.10.04 bin/swetest, Moon, -ut: -500: 99\" off; 1000: 96\" off; 1900: 0.005\"; 1950: identical; 2030: 0.4\" (table extrapolation).\n\nSource: `git diff v2.10.3bfinal v2.10.04 -- swephlib.c swephexp.h` in ../swisseph-latest (commits e9b4c48, f9bb558, 27c94de).\n\nChanges:\n1. New model SEMOD_DELTAT_STEPHENSON_ETC_2020 = 6 (SEMOD_NDELTAT 6). It becomes SEMOD_DELTAT_DEFAULT. New function deltat_stephenson_etc_2020: a 58-row spline table dtcf20 indexed by JD (not year); t = (tjd-tjd0)/(tjd1-tjd0); dt = c0+c1 t+c2 t^2+c3 t^3. Before the table (iyear < -720): Horizons parabola T=(tjd-2387627.5)/36525, dt = 65.62 + 31.351922682 T^2. Then adjust_for_tidacc(dt, dyear, tid_acc, SE_TIDAL_STEPHENSON_2020=-25.82, adjust_after_1955=TRUE), with dyear = 2000+(tjd-J2000)/365.25; /86400. swe_revjul is called (Julian calendar before 2299160.5) only to get iyear for the -720 branch.\n2. calc_deltat: if model==2020 && tjd < 2437665.5 (1 Jan 1962), use the 2020 function, plus a blend over [2436665.5, 2437665.5): += (1 - (2437665.5 - tjd)/1000) * 0.379071 / 86400. The order matters: this check comes BEFORE the 2016 branch.\n3. deltat_aa: the future/extrapolation branch for STEPHENSON_ETC_2016 now also applies to _2020.\n4. adjust_for_tidacc formula changed for ALL callers: cutoff Y < 1955.5 (was 1955.0), B = Y - 1955.5, coefficient -0.000091072 (was -0.000091).\n5. dt[] table: TABEND 2028 -> 2033. 2020-2025 measured: 69.3612, 69.3594, 69.2945, 69.2093, 69.1752, 69.1377. Extrapolated 2026-2033: 69.05, 69.14, 69.34, 69.63, 69.97, 70.32, 70.62, 70.98. (2021 changed 69.3593->69.3594; 2023 changed 69.1833->69.2093.) Check the port's DT entry count/TABEND in deltat/data.rs.\n6. swephexp.h: SE_TIDAL_DEFAULT = SE_TIDAL_DE441 (-25.936), was DE431. New SE_TIDAL_STEPHENSON_2020 = -25.82. SE_DE_NUMBER 441. The port forces TIDAL_DEFAULT at several sites (context.rs ~537/634/3233, sidereal_time.rs:174), so all of them shift.\n7. swe_set_astro_models: new preset AMODELS_SE_2_1004 \"6,9,9,4,3,0,0,4\" for dversion >= 2.1004. An empty string now means \"SE\"+SE_VERSION (the old dversion==0 -> atof(SE_VERSION) fallback is gone). get_deltat_model name: \"Morrison/Stephenson/Hohenkerk/Zawilski 2020 (before 1962)\".\n\nPort touch points: src/types.rs DeltaTModel (+ TryFrom, Default at ~1118), src/deltat/mod.rs, src/deltat/data.rs, src/constants.rs, astro-models preset parsing, FFI model enum mapping.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "DeltaTModel::StephensonEtc2020 exists and is the default; TryFrom(6) maps to it"
+    },
+    {
+      "done": true,
+      "text": "deltat goldens for all 6 models bit-exact against C 2.10.04, including 1955.5/1962 blend and -720 junction epochs"
+    },
+    {
+      "done": true,
+      "text": "TIDAL_DEFAULT == TIDAL_DE441; forced-default call sites re-verified by goldens"
+    },
+    {
+      "done": true,
+      "text": "dt[] table extends to 2033 with the 2.10.04 values"
+    },
+    {
+      "done": true,
+      "text": "Astro-models preset for SE2.10.04 ported"
+    },
+    {
+      "done": true,
+      "text": "Moon -ut spot checks at -500/1000/2030 match C 2.10.04 bin/swetest"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Add Error::InvalidDeltaTModel(i32) for TryFrom<i32> for DeltaTModel, mapped to SweErrorCode::InvalidArg in FFI",
+      "rationale": "Matches the existing per-enum TryFrom pattern (InvalidSiderealMode, InvalidCalendarType); the FFI only needs an Option, so no new FFI code is needed",
+      "rejected": "Reusing an existing variant: no existing variant fits, and a fake one would mislead callers"
+    },
+    {
+      "decision": "Do not re-pin mooncross_ut_de441_newton_cycle's UT constant",
+      "rationale": "The input no longer triggers the bisection fallback, so a green test would claim coverage it doesn't have",
+      "rejected": "Update to the new UT value 2283528.074078234: passes, but covers nothing"
+    }
+  ],
+  "implementation_plan": "1. Write docs/c-ref-deltat.md delta (or update the existing ref doc) via a sonnet agent per CLAUDE.md, from the v2.10.04 swephlib.c diff only.\n2. Add DeltaTModel::StephensonEtc2020 and make it the Default; add the dtcf20 table to deltat/data.rs.\n3. Port deltat_stephenson_etc_2020, the 1962 blend in calc_deltat, the deltat_aa branch, and the new adjust_for_tidacc.\n4. Extend the DT table to 2033.\n5. TIDAL_DEFAULT = TIDAL_DE441; add TIDAL_STEPHENSON_2020; audit every forced-TIDAL_DEFAULT site.\n6. Add the astro-models preset for 2.10.04.\n7. Goldens: deltat across -3000..3000 for all 6 models (2016 too, since adjust_for_tidacc changed), plus the 1955.5 and 1962 blend edges and the -720 junction. Bit-exact.",
+  "execution_record": "Commits eaf8b9a (sidtime fix) + f253919 (delta-T port). Golden suite 157/35 -> 174/18. None of the remaining failures is delta-T: houses cusp_speed only (/163; with speed asserts muted, all house positions pass, including the TIDAL_DEFAULT-forced ut_wrapper, sidereal and gauquelin paths), sweph/helctr/topo/pheno/asteroid/plmoon (/168, /169), and mooncross_ut_de441_newton_cycle (filed as /172).\n\nSurprises:\n(1) A 1-ULP Longterm sidtime mismatch at 1000 AD surfaced even though delta-T was bit-exact. The cause was latent in sidtime_long_term: C round-trips the obliquity through degrees (xobl[1] = epsiln*RADTODEG, then *DEGTORAD into swi_coortrf), while the port used the radians directly. The new delta-T value just exposed it. Fixed in eaf8b9a.\n(2) The deltat goldens only exercised the MOSEPH tid_acc. Added a second pass using swe_deltat_ex(tjd, -1) (SE_TIDAL_DEFAULT) to cover the forced-default sites: 684 cases, all bit-exact.\n(3) The mooncross /156 regression input no longer triggers the Newton 2-cycle with the /166 ephe files, even with the 2016 model pinned. Left it failing rather than re-pinning a meaningless UT constant; see /172.\n(4) The \"astro-models preset\" criterion assumed a preset system that doesn't exist in the port. Covered the 2.10.04 slice only: AstroModels::default() == AMODELS_SE_2_1004 is locked by a unit test. The full SE-version preset parser is filed as /173 (HITL: is it worth it).\n\nMoon -ut via swetest vs C bin/swetest at -500, 1000, 1900, 2030 agrees to all 7 printed decimals (previously 99\"/96\" off). The printed delta-t header differs by ~1e-5 s. That's a swetest display artifact (/174), not delta-T.\n\nBreaking API changes (new DeltaTModel and Error variants, both exhaustive enums) need a minor version bump before release.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "f253919"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "upstream",
+    "2.10.04",
+    "deltat"
+  ],
+  "history": [
+    {
+      "ts": 1796053041582,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 167
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796060772068,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796061466501,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "agent",
+      "text": "Review: approve with notes. Port matches C 2.10.04 (calc_deltat ordering, 1962 blend, 2020 spline and Horizons parabola, adjust_for_tidacc, deltat_aa future branch, sidtime deg round-trip); DTCF20 (58x6) and DT (414) verified identical to swephlib.c by script, and DTCF16 is unchanged. Notes: (1) the minor version bump required by the new DeltaTModel/Error variants on exhaustive pub enums is only mentioned in execution_record, with no task or changelog; (2) docs/c-catalogue-public.md:360,941 and docs/swisseph-c-potential-bugs.md:52 still name 2016/DE431 as the defaults; (3) the 2020 model calls revjul on every pre-1962 call, but only the spline-miss arm needs iyear.",
+      "ts": 1796062303213
+    }
+  ],
+  "created_at": 1796053041582,
+  "updated_at": 1796061466501,
+  "completed_at": 1796061466501,
+  "edges": [
+    {
+      "id": "01a22d1b-2f62-73ec-b2fa-1f41cc29f25d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/167",
+      "target": "swisseph-rs/166",
+      "note": null,
+      "created_at": 1796053086050
+    }
+  ]
+}

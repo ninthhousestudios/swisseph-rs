@@ -1,0 +1,87 @@
+{
+  "id": "01a232f8-c06a-7655-b477-3a558419f365",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/188",
+  "sequence_number": 188,
+  "title": "Skip the ayanamsa-rate evaluations when house speeds aren't wanted (houses / houses_ex)",
+  "description": "Found in the swisseph-rs/163 review. Since 163, Ephemeris::houses_ex2's traditional-sidereal branch (src/context.rs) always computes the ayanamsa rate with two extra get_ayanamsa_ex calls at tjde±0.1. C 2.10.04 sidereal_houses_trad does this only when cusp_speed or ascmc_speed is non-NULL. Rust's houses() and houses_ex() route through houses_ex2, so every sidereal houses call pays for the rate even though it throws the speeds away. Formula ayanamsas make this cheap. Star-based modes (True Citra, True Revati, Galactic Center, etc.) run a fixed-star and planet computation per evaluation, which roughly triples the cost of a sidereal houses call. Positions are unaffected.\n\nRust has no NULL speed arrays, and houses_armc/calc_h always compute speeds (an existing design choice). The gap is only the ayanamsa-rate sampling, not calc_h's speed work.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "houses() and houses_ex() with SEFLG_SIDEREAL (traditional mode) evaluate get_ayanamsa_ex once, not three times"
+    },
+    {
+      "done": true,
+      "text": "houses_ex2 still returns speeds bit-for-bit with C 2.10.04 (speed_edges_ut and the sidereal house goldens pass unchanged)"
+    },
+    {
+      "done": true,
+      "text": "Positions from houses/houses_ex unchanged (existing goldens pass)"
+    },
+    {
+      "done": true,
+      "text": "Either an internal speed-less path (e.g. a do_speed flag threaded from houses_ex into the sidereal branch) or a documented decision that the cost is accepted, with the measured cost for a star-based ayanamsa"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "houses/houses_ex route through a private houses_impl(with_speed=false), which skips the ayanamsa-rate samples AND zeroes cusp_speeds/ascmc_speeds. This mirrors C's swe_houses/swe_houses_ex with NULL speed arrays. It is a public-contract change, recorded in docs/changelog.md.",
+      "rationale": "The plan assumed callers discard the speeds. That holds for the FFI, but houses_ex's public Rust doc promised 'Speeds are always included', so passing rate=0 without zeroing would have handed out sidereal speeds that look valid but are wrong. Zeroed speeds are an honest signal, and houses_ex now has a distinct purpose (before this, it was identical to houses_ex2).",
+      "rejected": "Keep the houses_ex contract and give only the FFI swisseph_houses_ex a speedless path. That needs a new pub API on the core crate (the FFI is a separate crate, so pub(crate) is not visible) and leaves Rust users no cheap sidereal path."
+    }
+  ],
+  "implementation_plan": "Simplest route: give houses_ex2 a private sibling `houses_impl(.., want_speed: bool)`. houses()/houses_ex() call it with false, which passes ayanamsa_rate = 0.0 and skips the two evaluations. houses_ex2 calls it with true. The speeds returned with false are tropical-rate (not meaningful), but the callers discard them, so that's fine. Check the FFI swisseph_houses_ex path uses houses_ex.",
+  "execution_record": "houses() always passes empty flags, so it never reached the sidereal branch. The cost only ever affected houses_ex. Measured in release, Placidus, SIDEREAL, 2000 calls: True Citra 64.7 -> 26.0 us/call, Lahiri 15.3 -> 9.5 us/call. New golden test houses_ex_speedless_matches_ex2_positions checks positions bit-for-bit against houses_ex2 and zero speeds, for sid modes 0/1/27 × {tropical, SIDEREAL, SIDEREAL|RADIANS} × {P, K, G}. Full workspace tests pass.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "854353d"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "houses",
+    "performance",
+    "2.10.04"
+  ],
+  "history": [
+    {
+      "ts": 1796151492714,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 188
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796151773722,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796151952996,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796151492714,
+  "updated_at": 1796151952996,
+  "completed_at": 1796151952996,
+  "edges": []
+}

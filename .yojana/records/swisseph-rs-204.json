@@ -1,0 +1,54 @@
+{
+  "id": "01a23863-ada0-71fe-88b0-28cbad8b2d81",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/204",
+  "sequence_number": 204,
+  "title": "swetest: -p list with 'd' prints no '-1' row; -house cusp rows differ from C",
+  "description": "Found during swisseph-rs/201 verification. Both reproduce without -pc. Compare against ../swisseph/swetest with `-edir$PWD/ephe -head -b1.1.2000`:\n(1) `-p0d3 -fPlbXx`: C prints an extra row `-1               23.4376796  23.4392796 0...` for 'd' (letter_to_ipl -> SE_ECL_NUT=-1, so the name is the number); Rust prints nothing.\n(2) `-p0123 -fPgj -house12,50,p`: every house cusp row (lines 5-24) differs, e.g. C `house  1          0.2463102`. Check what the format columns g/j print for house rows in C.",
+  "category": "bug",
+  "status": "wontfix",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796242386336,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 204
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321347434,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "wontfix"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "wontfix: CLI-only. The '-1' row for 'd' is swetest list handling; the g/j columns on -house cusp rows are swetest formatting. Neither touches library correctness (house_pos itself is golden-tested). Project policy (CLAUDE.md <swetest_scope>): swetest byte-equality with C is not a goal.",
+      "ts": 1796321342201
+    }
+  ],
+  "created_at": 1796242386336,
+  "updated_at": 1796321347434,
+  "completed_at": 1796321347434,
+  "edges": []
+}

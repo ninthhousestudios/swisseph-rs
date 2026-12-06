@@ -1,0 +1,73 @@
+{
+  "id": "01a23d1d-039b-7625-a68a-ca4e8eb39a9c",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/213",
+  "sequence_number": 213,
+  "title": "nod_aps on IntpApogee/IntpPerigee returns 'ephemeris not available' on every backend; C returns NaN — make it InvalidBody",
+  "description": "Surfaced by swetest stderr reporting (8e0746c). nod_aps' reject list (src/nodaps.rs:226-233, port of swecl.c:5138-5141) covers MeanNode/TrueNode/MeanApogee/OscuApogee and [NPLANETS, AST_OFFSET], so IntpApogee (21)/IntpPerigee (22) pass the guard and fail later with `ephemeris not available for IntpApogee from Swiss|Moshier|Jpl`. C passes the same guard and outputs NaN (`../swisseph/swetest -edir$PWD/ephe -head -b1.1.2000 -p1cg -fPlF` -> `-nan nan nan`), i.e. C has no meaningful answer either.\n\nFix: add IntpApogee/IntpPerigee to the nod_aps rejection (Error::InvalidBody), consistent with get_orbital_elements (src/orbit.rs:276-286) which already rejects them. Record the deliberate divergence (C: NaN, Rust: InvalidBody) in docs/swisseph-c-potential-bugs.md. Add a unit test. Small.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Reject with Error::InvalidBody (deliberate divergence from C's NaN), matching orbit::get_orbital_elements",
+      "rationale": "The nodes/apsides of an apsis point are meaningless and C has no usable answer either. Rejecting at the guard gives an honest error type.",
+      "rejected_alternative": "Return NaN like C: it propagates silent garbage, and the library prefers typed errors"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": "nod_aps ported C's body guard (swecl.c:5138-5141) literally. That guard was written before SE_INTP_APOG/SE_INTP_PERG (21/22) existed, so it doesn't list them. These bodies are below SE_NPLANETS, so they passed the guard and reached the backend dispatch, which has no position source for them. That surfaced as EphemerisNotAvailable on every backend; C produces NaN in the same place.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "fbd2f44"
+    }
+  ],
+  "files": [
+    "src/nodaps.rs",
+    "tests/golden/nodaps.rs",
+    "docs/swisseph-c-potential-bugs.md"
+  ],
+  "tags": [
+    "nodaps",
+    "library"
+  ],
+  "history": [
+    {
+      "ts": 1796321641371,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 213
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796322839074,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796322899492,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796321641371,
+  "updated_at": 1796322899492,
+  "completed_at": 1796322899492,
+  "edges": []
+}

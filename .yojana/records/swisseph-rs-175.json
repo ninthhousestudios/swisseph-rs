@@ -1,0 +1,68 @@
+{
+  "id": "01a22da3-18b0-7553-a51c-2ddfb4837763",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/175",
+  "sequence_number": 175,
+  "title": "swetest output fidelity gaps vs C: -s2mo month stepping, -head blank lines, step-time rounding, column widths, header padding, -lat label",
+  "description": "Found while comparing against ../swisseph/swetest (2.10.04) during swisseph-rs/174. All of these were present before 174's commits (verified by stashing them). Fix the correctness bug first; the rest are cosmetic.\n\n1. CORRECTNESS: `-s2mo` steps by 1 month instead of 2. `-b1.1.2030 -ut -n3 -s2mo -p0 -fTPl -head`: C gives 01.01, 01.03, 01.05.2030; the port gives 01.01, 01.02, 01.03.2030. Wrong dates and positions. Suspect the step-size parse for the \"mo\" suffix (args.rs) or step_jd's Months branch (swetest/src/compute.rs).\n2. With -head, the port prints a blank line after every output row; C prints none.\n3. Step time rounding: `-s30m` shows `0:59:59 UT` where C shows `1:00:00`. Likely float accumulation in step_jd's Minutes branch (base_jd + offset/1440) combined with format_time truncation. Compare with C, which computes t = tjd + (istep-1)*tstep/1440 and revjul.\n4. The position column in the -fTPl output is one character narrower than C's (`Sun              280.60` in C vs `Sun             280.57` in the port).\n5. The header date line pads the time with one extra space (`greg.    0:00:00` vs C `greg.   0:00:00`). C also separates the version with `\\t\\t`; the port uses spaces.\n6. With `-lat`, the header label prints `LAT`; C prints `UT` (C only special-cases LMT, swetest.c:1569).\n\nNot a bug, documented on purpose: with `-head -lmt`, C never applies the LMT→UT shift because it sits inside `if (with_header)` (swetest.c:1580). C therefore computes positions at the LMT JD treated as UT. The port uses the true UT. Do NOT replicate this.\n\nVerification: diff full output against C for each case above, using -edir./ephe.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Two commits: 37afc93 (items 1-6 plus the related format gaps) and 50480a6 (items 7-10). Verified by diffing full output against ../swisseph/swetest 2.10.04 with -edir$PWD/ephe. Every listed repro is now byte-identical apart from the argv[0] path and the version string. I compared numeric values with a HEAD build (/tmp/swetest-head): they are unchanged. The remaining C diffs are the documented stateless speed tolerances (~1e-4\" deflection speed, Moshier true-node speed).\n\nFixed beyond the list because they share the same causes: the header argv echo (C prints argv before any dispatch); -astpos now prints the header; 'Epsilon (m)' under -sid/-nonut prints the mean obliquity, because C's NONUT skips swi_check_nutation and its cached nutlo stays 0; in the ss/cartesian speed block C prints a gap for every format char and never scales U/u speeds (it tests *sp, the outer 's', not *sp2); -ep precisions now follow C (11.9 speeds, 11.17 for 's', '% .17f' for x/u positions only); the rise/set '-' line format; and format::dms now honours LZEROES. That last one was silently ignored before, so every special-event hms() with leading zeros was wrong.\n\nSurprises: day steps in C accumulate t += tstep, and year/month steps reuse the previous step's revjul hour (jut). I ported both, and the output did not change on the tested cases. A c_atof helper lives in swetest/args.rs. The library has a private atof_prefix in sweph_file/parse.rs, but exporting it from the public crate API just for the CLI seemed worse than a small local copy.\n\nNot fixed: pre-existing special-event layout gaps (-solecl -local, -lunecl, -occult, -metr) and -ejpl -jplhor, filed as swisseph-rs/190.",
+  "reproduction": null,
+  "root_cause": "swetest was written as an approximation of C's output rather than a line-by-line port. Specific causes: (1) the -s step parse removed one suffix char, so \"2mo\" became \"2m\", which failed to parse and silently defaulted to 1. C uses atof on the whole argument and takes the unit from the last char. (2) The port added its own blank line after each step and after the header. (3) The T column rounded with args.round_sec, where C always uses ROUND_SEC, and it skipped the time when jut==0 even for minute steps. (4) Numeric columns used Rust {:>11.7}, which lacks C's '% ' space flag, so values >=100 lost a char. (5,6) The header was rebuilt by hand instead of following swetest.c:1554-1645. (7) -orbel had its own dispatch, skipping the main loop's position line. (9,10) solecl/rise_set were simplified rewrites: C's rise loop has an nstep==1 break and tnext=event+dayfrac stepping, and solecl appends a tab and the central duration.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "50480a6"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796061993136,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 175
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796153437721,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796154107726,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "More swetest output gaps vs C 2.10.04, found while verifying swisseph-rs/179. All present without -amod (args -b1.1.2000 -edir$PWD/ephe -head):\n7. `-p4 -orbel`: C prints the normal position line (`Mars 327°34'29.6278 …`) before the orbital elements; the port omits it. With -p0, C prints the Sun line and then `error in swe_get_orbital_elements(): object 0 not valid`; the port prints `Sun: error: invalid body ID: 0`.\n8. `-emos -jplhora` (or -jplhor without -ejpl): C ends with `\\nwarning: JPL Horizons mode (SEFLG_JPLHOR, SEFLG_JPLHOR_APPROX) only with the JPL file; ignored`; the port prints nothing.\n9. `-p0 -solecl`: one C line ends with a trailing tab (`\\t 134°27' 9\"\\t -70°12'48\"\\t`); the port drops it.\n10. `-p0 -rise -geopos8,47,0`: C prints a leading blank line; the port prints an extra rise/set line (2.01.2000) that C does not.",
+      "ts": 1796152360973
+    }
+  ],
+  "created_at": 1796061993136,
+  "updated_at": 1796154107726,
+  "completed_at": 1796154107726,
+  "edges": []
+}

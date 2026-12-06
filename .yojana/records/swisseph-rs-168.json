@@ -1,0 +1,122 @@
+{
+  "id": "01a22d1a-c780-730e-a459-481965a3e406",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/168",
+  "sequence_number": 168,
+  "title": "Port 2.10.04 calc pipeline: SE1 file selection by calc date (tsel/first-day rule) + heliocentric light-time from helio distance",
+  "description": "Two sweph.c changes in 2.10.04 that remove behaviour the port currently copies on purpose. Source: `git diff v2.10.3bfinal v2.10.04 -- sweph.c sweph.h` in ../swisseph-latest.\n\nA. File selection no longer depends on call history (commits 79d3553, 85eb3a5, based on Krymlov segfix.patch).\n- swe_calc stores tjd_calc. In sweph(), tsel = tjd_calc if |tjd - tjd_calc| <= 1 (light-time-corrected points and SPEED3 stencil of the same call), else tjd. The file is named by swi_gen_filename(tsel).\n- First-day rule: if tsel < file.tfstart + 1 AND the previous file (gen_filename(tsel-1000)) exists AND differs, use the previous file instead.\n- New gen_filename_range() gives the nominal 600-year range [tnom0, tnom1) (julday y0/y1, Gregorian from 1600). The first-day rule adjusts it: tnom1 = tfstart+1 of the next file when opened by the rule; tnom0 = tfstart+1 when a predecessor exists. A file is closed if tsel falls outside [tnom0, tnom1).\n- If the file chosen by tsel doesn't contain tjd, reselect by tjd itself (goto reselect).\n- read_const frees segp of every body in the file (the old code freed only ellipse bodies, which matters for a stateful port only, but note it).\n- Port impact: find_file_for_jd (src/sweph_file/mod.rs:237) documents and copies the OLD switch to sepl_12 for the light-time-corrected epoch at jd=2378496.5. That now has to choose by the calc date plus the first-day rule. Callers need the calc date threaded through (stateless: pass it explicitly; no global).\n- Payoff: C is now history-independent at file boundaries, so CLAUDE.md <stateless_tolerance> §2 (SPEED3 at SE1 file boundaries, relaxed golden tolerance) should become obsolete. Tighten that tolerance and delete the section once the goldens pass. Note it does NOT resolve the outer-coverage-edge Moshier fallback (swisseph-rs/42): there tsel's file lacks tjd, C reselects by tjd, finds none, and falls back per sample.\n\nB. Heliocentric light-time from the heliocentric distance (commit 8178d0a).\n- app_pos_etc_plan: inside the light-time loop, with HELCTR and JPL/SWIEPH, xx[i] -= SUNBARY after the xx0 extrapolation, so the next dt uses the helio distance.\n- src/calc.rs:~1773 emulates the old \"C quirk\" (dt from the barycentric distance). Port the new loop and remove the quirk comment.\n- Sibling fix in app_pos_etc_plan_osc (fictitious/osculating bodies): the condition changed from `!HELCTR && !BARYCTR` to `!BARYCTR`, i.e. with HELCTR it now subtracts xobs (= Sun). Check whether src/fictitious.rs mirrors the old gate.\n- Moshier helio Moon/planets: check whether the Moshier paths are affected (the C change is gated on iephe JPL/SWIEPH).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "SE1 file selection uses the calc date for points within 1 day, the first-day rule, and reselect-by-tjd fallback; pure function, no state"
+    },
+    {
+      "done": true,
+      "text": "Goldens at all SE1 file boundaries bit-exact/within standard tolerance for apparent and SPEED3; the relaxed boundary SPEED3 tolerance removed"
+    },
+    {
+      "done": true,
+      "text": "CLAUDE.md stateless_tolerance section 2 updated/removed"
+    },
+    {
+      "done": true,
+      "text": "HELCTR light-time uses heliocentric distance; calc.rs quirk emulation removed; goldens pass for Swiss and JPL"
+    },
+    {
+      "done": true,
+      "text": "Fictitious-body HELCTR light-time gate matches 2.10.04, with golden coverage"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Identify a file's nominal 600-yr block from the midpoint of its header time_range, computed once at open (SwissEphFile.nominal_block), rather than parsing the filename",
+      "rationale": "Robust to renamed files; midpoint is always deep inside the block since overlaps are days and blocks are 6 centuries. Rejected: compute gen_filename_range per lookup per file (a revjul per file per evaluation)."
+    },
+    {
+      "decision": "Thread jd_calc as an explicit parameter (calc_inner -> calc_body_* -> calc_*_sweph -> SwephProvider.jd_calc). Evaluations that are each their own C swe_calc (every swe_calc_pctr sample, sweph.c:8455; every swe_nod_aps sample and observer eval, swecl.c:5286/5406/5511) pass their own date, because C sets tjd_calc to that date. A direct fixstar passes its own date because C's fixstar_calc_from_struct calls main_planet_bary outside any swe_calc (have_tjd_calc FALSE).",
+      "rationale": "Mirrors C's tjd_calc/have_tjd_calc semantics statelessly. Rejected: stuffing the date into EphemerisConfig (per-call data in config). Corrected in review (commit 950c5a2): the original rationale said pctr/nod_aps run 'outside swe_calc', which is false; the code was right. Known unthreaded gap: star-based sidereal ayanamsas call swe_fixstar INSIDE swe_calc, where C's tsel is the calc date (swisseph-rs/181)."
+    },
+    {
+      "decision": "Kept find_file_or_nearest's BOUNDARY_SLOP fallback on top of the new selection",
+      "rationale": "Outer-coverage-edge behaviour is swisseph-rs/42's scope. Review caveat: the file_boundary golden that justified this uses a full install. With a partial install the fallback accepts a dist=0 covering file where C returns NOT_AVAILABLE, and C/Rust diverge (swisseph-rs/181)."
+    }
+  ],
+  "implementation_plan": "1. Read the C (sweph.c sweph() ~2279-2470 and gen_filename_range in v2.10.04) directly: this is state/ordering logic that ref docs abstract away.\n2. Thread the calc date into SE1 file selection. Replace find_file_for_jd's rule with tsel + first-day rule + nominal range + reselect fallback. Keep it a pure function of (files, body, jd, jd_calc).\n3. Goldens at every sepl/semo boundary (all 600-yr boundaries in coverage), apparent + SPEED3, Moon especially (C fix was up to 13 mas). Then tighten the boundary SPEED3 tolerance and update CLAUDE.md §2.\n4. Port the HELCTR light-time change in calc.rs and the osc HELCTR gate in fictitious.rs. Goldens: HELCTR planets (Swiss + JPL), HELCTR fictitious bodies, non-TRUEPOS.",
+  "execution_record": "Commits 4b4bf79 (file selection + file_boundary golden + tolerance removal + CLAUDE.md section 2) and 8206126 (HELCTR light-time + fictitious gate + gen_fictitious SWIEPH HELCTR cases). The goldens had already been regenerated against 2.10.04 (swisseph-rs/166), so 17 golden tests were failing at start; this task fixes 8 of them (calc_sweph, calc_topo, calc_helctr, pheno, heliacal pheno_ut, asteroid, asteroid_numbered, plmoon). The remaining 9 houses::* cusp_speed failures are upstream's analytic cusp-speed rework, tracked in swisseph-rs/163. The oracle is C HEAD 6cf69dd, not the v2.10.04 tag. Post-tag commit 446744b only changes how C caches tnom0/tnom1, not which file a fresh search picks, so the stateless port is unaffected. sweph_eval's sepl_18 boundary case is now bitwise-exact: C serves 2378496.5 from sepl_12 under the first-day rule. New tests/golden/file_boundary.rs has 3852 cases: every 600-yr boundary from -5400 to 16800, offsets ±1e-5/0.1/0.9999/1.0001 d, Sun/Moon/Mercury/Jupiter/Pluto/Ceres, speed/SPEED3/HELCTR, generated with no swe_close between cases. All pass at 1e-10/1e-7. The pre-change code fails 8197 elements on it, and reverting the fictitious gate alone fails 126 fictitious elements. Follow-up: swisseph-rs/180 (file_data reporting still uses the old rule).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "8206126"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "upstream",
+    "2.10.04",
+    "sweph_file",
+    "calc"
+  ],
+  "history": [
+    {
+      "ts": 1796053059456,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 168
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796065287544,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796065929571,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "agent",
+      "text": "Review (vidhi-review, 4b4bf79^..8206126): approve with notes. The selection port matches C sweph() 2321-2471 and swi_gen_filename. SPEED3 threading is correct (C use_speed3 calls swecalc, not swe_calc). The HELCTR loop and osc gate match. C history-independence was re-checked: the generator was rerun with stale ±2d warm-ups before every case, and all 3852/3852 cases came out bitwise identical. Main note (pre-existing, not a regression): find_file_or_nearest's fallback accepts a dist=0 covering file when the tsel-named file is missing. With only sepl_18/semo_18 installed, C 2.10.04 returns MOSEPH for 2400-01-01..01-10, but Rust returns sepl_18 SWIEPH (Moon differs by up to ~1\"). The full-install file_boundary golden cannot reach that path. Smaller notes: the decision/codebase-map say pctr/nod_aps samples are 'outside a C swe_calc', but each is its own swe_calc (swecl.c:5286, sweph.c:8455); the outcome is the same, only the stated reason is wrong. The reselect branch is untested. The find_file_or_nearest(..).ok_or(BeyondEphemerisLimits{0,0}) block appears 12 times.",
+      "ts": 1796066348171
+    }
+  ],
+  "created_at": 1796053059456,
+  "updated_at": 1796066664097,
+  "completed_at": 1796065929571,
+  "edges": [
+    {
+      "id": "01a22d1b-3352-73af-b8d1-c3c93f45fa45",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/168",
+      "target": "swisseph-rs/166",
+      "note": null,
+      "created_at": 1796053087058
+    },
+    {
+      "id": "01a22d1b-3f61-7456-81a7-90c6ecf543cb",
+      "edge_type": "relates_to",
+      "source": "swisseph-rs/168",
+      "target": "swisseph-rs/42",
+      "note": "168 changes file selection at internal SE1 boundaries; it does not resolve 42's outer-coverage-edge per-sample Moshier fallback",
+      "created_at": 1796053090145
+    }
+  ]
+}

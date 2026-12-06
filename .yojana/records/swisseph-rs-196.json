@@ -1,0 +1,62 @@
+{
+  "id": "01a23768-2509-7508-947d-b334f15f25de",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/196",
+  "sequence_number": 196,
+  "title": "swetest -utc: UTC input not converted to UT1 (C swe_utc_to_jd), 0.355 s off in 2000",
+  "description": "Found during swisseph-rs/193. With -utc, C swetest (swetest.c:1493-1503) parses the -t time and calls swe_utc_to_jd(), then sets tjd = tret[1] (UT1). Rust swetest (compute.rs resolve_start_jd / ut_tt_from) treats TimeMode::UTC exactly like UT: tjd = julday + thour/24, with no leap-second/UT1 conversion.\n\nRepro: `swetest -b1.1.2000 -utc12:00:00 -p0 -fPTl`\nC:    `12:00:00.355 UT`, `UT: 2451545.000004110`, `TT: 2451545.000742870`\nRust: `12:00:00 UT`,     `UT: 2451545.000000000`, `TT: 2451545.000738760`\n\nAlso check the date-header line, which C prints from the converted UT. Special events also get the converted tjd in C (tjd_in in Rust; see special.rs run()).",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "resolve_start_jd now takes &Ephemeris instead of &EphemerisConfig, because it needs leap_seconds() and the DeltaT impl. For -utc with a calendar date it parses the -t time like C's sscanf(\"%d:%d:%lf\") and calls date::utc_to_jd. tjd becomes ut1, jut becomes 0, and on an invalid date or time it prints C's exact serr text and exits. astpos now uses eph.config() rather than a fresh args.to_ephemeris_config(), matching the main path. Also fixed, since it is in the same function: a JD date now ignores the input time, and jut = revjul hour. This was found while checking -bj with -utc; it affected -ut and -t too. Checked by diffing against C 2.10.04 swetest (version line stripped): -utc at 2000, at the 2016 leap second (23:59:60.5), at 1960 (pre-1972), bare -utc, -utc with -s1y and -s1mo, invalid time and invalid date errors, -solecl, -rise, and -bj with -ut, -t and -utc. All identical. Added 3 unit tests in compute.rs.",
+  "reproduction": null,
+  "root_cause": "swetest's resolve_start_jd grouped TimeMode::UTC with UT and built the start epoch as julday + thour/24, never calling utc_to_jd. So leap seconds and the UT1-UTC offset were skipped (0.355 s in 2000). It also kept C's `jut` at the input hour instead of 0. A second bug in the same function: C's `-bj<JD>` branch (swetest.c:1447-1465) ignores the -t/-ut/-utc time, but Rust added thour/24 to the JD anyway.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "065c868"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796225901833,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 196
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796226301977,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796226420283,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796225901833,
+  "updated_at": 1796226420283,
+  "completed_at": 1796226420283,
+  "edges": []
+}

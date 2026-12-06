@@ -1,0 +1,85 @@
+{
+  "id": "01a23887-9f30-74d4-94c5-2193876fca06",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/209",
+  "sequence_number": 209,
+  "title": "nod_aps osculating + SPEED under JPLHOR_APPROX pre-1962 diverges ~6e-6° from C: bug or C cache leak? (time-boxed, 1 session)",
+  "description": "Library question, time-boxed to ONE session. Found via swetest sweep in swisseph-rs/207; part 2 of the original task (speed-column last-digit flips) dropped as display rounding inside the 1e-7 deg/day speed tolerance.\n\nOsculating nod_aps with SPEED under JPLHOR_APPROX before 1962 (where APPROX switches to IAU1976 precession + IAU1980 nutation), every body Sun..Pluto, JPL and de999 fallback. E.g. `swetest -edir$PWD/ephe -head -b1.1.1950 -ejplde441.eph -p3 -fFS -jplhor`: C 234.9134800 293.1085598, Rust 234.9134857 293.1085525 (~6e-6°); Sun aphelion 102.0919315 vs 102.0919143 (~1.7e-5°). Note nod_aps strips DPSIDEPS_1980|JPLHOR_APPROX from flags at entry (swecl.c:5121), yet the result still depends on them — suspicious: the dependency likely enters through C's global swed.oec/nut cache filled by the preceding swe_calc (see oec_flags in src/nodaps.rs for the non-SPEED variant).\n\nMethod: instrument swi_plan_for_osc_elem in a copied C tree (/207's method) and see which obliquity/nutation the SPEED samples (te-dt, te, te+dt) actually use.\nOutcome either: (a) Rust bug -> fix + library golden test; or (b) C global-cache leak -> add entry to CLAUDE.md <stateless_tolerance> with measured bound and a golden test at that tolerance. Do NOT chase further if (b) — see swisseph-rs/41.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Do not extend nod_aps_after_calc to emulate the SPEED nutation leak",
+      "rationale": "It is a C global-state artifact; the task says not to chase (b) per swisseph-rs/41. Cold library behaviour is matched and tested.",
+      "rejected_alternative": "Thread a separate nutation-flags source through osculating_branch so after_calc reproduces swetest. Rejected: it adds stateful-emulation surface for a swetest-only match, which the swetest_scope policy calls a non-goal."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Ran minimal libswe probes (/tmp/probe209). Cold C equals Rust. Adding a prior swe_calc with JPLHOR|SPEED reproduces the swetest values. If the prior calc drops SPEED or adds NONUT, the leak goes away (≤4e-10 residual), which pins it to the nutation cache rather than obliquity. Measured C leak 1600-2000: ≤2.2e-5 deg on the points, 7.4e-4 deg on the Uranus J2000 node (a frame tilt amplified by 1/sin i, i=0.77°), ≤2.6e-4 deg/day in speed; ~1e-8 in 2023. Surprise: the existing oec_flags doc claimed SPEED refreshes the cache. True for obliquity, false for nutation; corrected. Added golden test oscu_speed_jplhor_approx_pre1962_cold (20 cold C cases, Sun..Pluto at 1600/1950). It also pins nod_aps == nod_aps_after_calc under SPEED, i.e. the leak is not emulated. Added CLAUDE.md stateless_tolerance §4.",
+  "reproduction": null,
+  "root_cause": "Not a Rust bug (outcome b). libswe caches nutation (swed.nut) by date only and recomputes it only when the cached entry lacks speed. When swetest calls swe_calc(te, ipl, JPLHOR|SPEED) and then swe_nod_aps(te, ..|SPEED), nod_aps reuses the JPLHOR_APPROX nutation (IAU1980 before 1962), even though it strips that flag at swecl.c:5121. A cold-cache C probe matches Rust nod_aps exactly (Mars 234.9134857/293.1085525, Sun aphelion 102.0919143).",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "fbe2865"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "nodaps",
+    "library"
+  ],
+  "history": [
+    {
+      "ts": 1796244741936,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 209
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321362133,
+      "kind": "updated",
+      "payload": {
+        "field": "title",
+        "from": "swetest -fFS/-fNS (osculating nod_aps with SPEED) diverges from C pre-1962 under -jplhor/-jplhora, plus speed-column last digit",
+        "to": "nod_aps osculating + SPEED under JPLHOR_APPROX pre-1962 diverges ~6e-6° from C: bug or C cache leak? (time-boxed, 1 session)"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796325669206,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796325842392,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Prior art, read first: sutra lesson 01a23333-1b9d-71da-b404-058ab7f970a3 — under -jplhor[a], C swetest's nodes/apsides differ from a standalone swe_calc by up to ~1e-5 deg because libswe's oec/nut cache is keyed on tjd only. That magnitude matches this task's 6e-6..1.7e-5. Start with a minimal libswe C probe (swe_set_ephe_path + swe_nod_aps, no preceding calls) vs the Rust call; if the probe matches Rust, this is outcome (b) and the task is a doc/tolerance entry, not a fix.",
+      "ts": 1796321636315
+    }
+  ],
+  "created_at": 1796244741936,
+  "updated_at": 1796325842392,
+  "completed_at": 1796325842392,
+  "edges": []
+}

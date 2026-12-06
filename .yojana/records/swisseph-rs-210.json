@@ -1,0 +1,83 @@
+{
+  "id": "01a23887-ba63-7319-bcda-184f2831b496",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/210",
+  "sequence_number": 210,
+  "title": "nod_aps fails for asteroids (Chiron, Eros, ...) under the JPL and Moshier sources; calc routes them to SE1, nod_aps doesn't",
+  "description": "Library bug (reframed; the original part 1 — swetest's lowercase f/n gate for ipl > Neptune — dropped as CLI-only).\n\nError (surfaced by swetest's new stderr reporting, 8e0746c): `nod_aps_after_calc(Chiron, OSCU|MEAN): ephemeris not available for Chiron from Jpl` and `... from Moshier`; same for Asteroid(433) Eros. Swiss source works. Meanwhile `calc(Chiron)` succeeds under both JPL and Moshier configs (asteroids are routed to the seas/se*.se1 file regardless of the planetary source, as in C), so nod_aps's osculating branch is taking a different route for its internal body calcs.\n\nC evidence: `../swisseph/swetest -edir$PWD/ephe -head -b1.1.2000 -pD -ejplde441.eph -fF` prints `195.3374084 5.6761880 3.2393196`; `-ps -xs433 -ejplde441.eph -fPlF` prints `235.9033868 182.4259081 294.8664407 289.0640975`. Rust: blank. (C under -emos can't be used as an oracle: its swetest skips swe_set_ephe_path, swisseph-rs/205; a minimal libswe C probe with swe_set_ephe_path + SEFLG_MOSEPH will give the Moshier-config reference.)\n\nAcceptance: library-level golden tests of nod_aps / nod_aps_after_calc for Chiron and an -xs asteroid with JPL- and Moshier-configured Ephemeris, MEAN/OSCU, with/without SPEED, vs C at standard tolerances.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Fix: added `is_se1_asteroid` and `Ephemeris::nodaps_osc_asteroid` (context.rs). The helper wraps `MoshierEarthProvider` or `JplProvider` in `AsteroidProvider` (new `pub(crate) fn new`, calc.rs) and selects the helio/bary frame via `nodaps_osc_frame`. The Moshier BARYCTR rejection still runs before it. Golden: new `asteroid` and `asteroid_after_calc` batteries in gen_nodaps.c, covering Chiron, Ceres and 433 Eros × MOSEPH/JPLEPH (±SPEED) and SWIEPH_SPEED × MEAN/OSCU × 2 epochs (60 cases each). Each source runs on an Ephemeris configured for that source. All match C at the existing osc tolerances (1e-10 position). Before the fix there were 96 failures: every Moshier/JPL case. Existing nodaps.json batteries are byte-identical apart from a new `method` field. Surprise: a Moshier test Ephemeris with no ephe_path, or a config without `asteroid_numbers: [433]`, gives EphemerisNotAvailable even on Swiss. That is correct API behaviour, not part of this bug. swetest `-pD -ejplde441.eph -fF` and `-ps -xs433 -fPlF` now print C's exact values.",
+  "reproduction": null,
+  "root_cause": "`Ephemeris::nodaps_osc_body_j2000` (the osculating branch's per-sample body position) dispatched on the planetary source only: Moshier went to `compute_pipeline(ipli)` and JPL to `JplProvider::positions(ipli)`, and neither backend has asteroids. Only the Swiss path's `SwephProvider` carries the asteroid files. `calc` already wraps the Moshier/JPL providers in `AsteroidProvider`, so asteroids come from the seas/se* file with the Sun from the planetary source, as C's `sweph()` does for ipl >= SEI_ANYBODY. nod_aps didn't. MEAN also failed because it falls through to the osculating branch for asteroids.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "81c5cf6"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "nodaps",
+    "library"
+  ],
+  "history": [
+    {
+      "ts": 1796244748899,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 210
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321366642,
+      "kind": "updated",
+      "payload": {
+        "field": "title",
+        "from": "swetest f/n/F/N output gating: lowercase f/n for ipl > Neptune prints values (C blank); -pD -ejplde441 -fF/-fN prints nothing (C prints)",
+        "to": "nod_aps errors for Chiron (and likely other asteroids) under the JPL source; C computes"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321633773,
+      "kind": "updated",
+      "payload": {
+        "field": "title",
+        "from": "nod_aps errors for Chiron (and likely other asteroids) under the JPL source; C computes",
+        "to": "nod_aps fails for asteroids (Chiron, Eros, ...) under the JPL and Moshier sources; calc routes them to SE1, nod_aps doesn't"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321683664,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321916796,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796244748899,
+  "updated_at": 1796321916796,
+  "completed_at": 1796321916796,
+  "edges": []
+}

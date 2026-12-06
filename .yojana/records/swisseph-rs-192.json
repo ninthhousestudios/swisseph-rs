@@ -1,0 +1,71 @@
+{
+  "id": "01a23332-a99b-7715-8e35-80fc81448bf6",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/192",
+  "sequence_number": 192,
+  "title": "-ejpl: intp. Apogee/Perigee fail (\"ephemeris not available ... from Jpl\") and swetest -pa prints an Earth row",
+  "description": "Found while verifying swisseph-rs/190. This predates 190 (same result with -ejpl alone, no -jplhor).\n\n`swetest -edir$PWD/ephe -b1.1.2000 -ejpl -pa -head`:\n- C prints `intp. Apogee 259°10'22.9900 ...` and `intp. Perigee 91°36'49.2116 ...`.\n- Rust prints `error: ephemeris not available for IntpApogee from Jpl` (same for IntpPerigee). It also inserts an extra `Earth 0°0'0.0000 ...` row before them that C does not print.\n\nTwo separate issues: (1) library: interpolated apsides on the JPL source (C computes them; check how swe_calc routes SE_INTP_APOG under JPLEPH, probably a Moshier-only internal computation); (2) swetest: the -pa body list includes Earth where C skips it.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Diagnosis showed the library half was a missing feature, not a bug, so I split it to swisseph-rs/195 with a new ref doc, docs/c-ref-intp-apsides.md (commit 37bea6f). This task landed only the swetest fixes in 5fd65ed. skipped_for_center() runs before the JPLHOR-ignored serr bookkeeping, and is_first now tracks the first printed line rather than bi==0, matching C. -pa now matches C for geo/hel/bary except the intp rows (195) and pre-existing last-digit speed jitter of about 3e-8 deg/day on Mars/Chiron/Zeus/Nibiru, which is within the documented deflection-speed tolerance. While checking I confirmed that swisseph.rs.dart (a thin FFI over swisseph-ffi at rev f2f2045) and swe_dashboard (which exposes these bodies in its UI) have no computation of their own either.",
+  "reproduction": null,
+  "root_cause": "(1) The task title had the wrong cause. The intp apsides failure is not JPL routing: the computation was never ported on any backend. The dispatchers fall through to EphemerisNotAvailable for Moshier/Swiss/JPL alike, and it was deferred in c-ref-moshier.md:764 and never picked up. Split to swisseph-rs/195. (2) swetest's body loop never ported C's per-center skip block (swetest.c:1696-1708), so geocentric -pa printed Earth, and -hel/-bary printed the Sun or nodes/apsides that C skips. (3) The 'w' letter mapped to fictitious id 57 (Proserpina) instead of 58 (SE_WALDEMATH), an off-by-one.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "37bea6f"
+    },
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/195"
+    },
+    {
+      "type": "git:commit",
+      "value": "5fd65ed"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest",
+    "jpl"
+  ],
+  "history": [
+    {
+      "ts": 1796155287963,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 192
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796224978756,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796225350174,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796155287963,
+  "updated_at": 1796225350174,
+  "completed_at": 1796225350174,
+  "edges": []
+}

@@ -1,0 +1,74 @@
+{
+  "id": "01a04a80-9f7e-7683-ae49-8d74550f7f6b",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/165",
+  "sequence_number": 165,
+  "title": "fixstar2 returns raw input iflag as flags_used instead of the engine retflag (drops SWIEPH always, NONUT for sidereal)",
+  "description": "Context.fixstar2_with_config sets CalcResult.flags_used to the RAW input iflag, not the engine's post-computation retflag. So the fixed-star flags_used is a lie: it never reports the ephemeris actually used, and never reports NONUT for sidereal. The calc/calc_ut path does this correctly, so fixstar2 is internally inconsistent with calc for the SAME input.\n\nLOCATION: swisseph-rs/src/context.rs, fn fixstar2_with_config (~line 2582). The offending lines:\n\n    // C's swe_fixstar2 returns the original input iflag unchanged (it passes\n    // iflag by value to fixstar_calc_from_struct and ignores the return).\n    let orig_flags = flags;\n    ...\n    Ok((name, CalcResult { data, flags_used: orig_flags }))\n\nThe comment's premise is FALSE. C swe_fixstar2 returns a modified retflag (ephemeris-used bit + NONUT for sidereal), which pyswisseph exposes as the 3rd tuple element. Verified vs pyswisseph 2.10.03 (swe.fixstar2_ut(',alfCMa', 2451545.0, iflag)[2]):\n\n  input iflag           rs.fixstar2 flags_used   pyswisseph retflag   rs.calc_ut flags_used\n  SPEED (256)                 256  (BUG)                258                 258\n  EQUATORIAL (2048)          2048  (BUG)               2050                2050\n  0                             0  (BUG)                  2                   2\n  SID|SPEED (65792)         65792  (BUG)              65858               65858   (SID SVP eph)\n\nThe 0->0 row is the tell: every correct path reports SWIEPH(2) as the ephemeris actually used; fixstar2 reports nothing. For sidereal it also misses NONUT(64). pyswisseph AND swisseph-rs's own calc_ut both give the effective retflag; only fixstar2 echoes the input.\n\nFIX: return the effective flags the computation actually used, matching calc's construction (SWIEPH/MOSEPH/JPL ephemeris bit ORed in per config.ephemeris_source; NONUT set when the sidereal bit is active), instead of orig_flags. calc_fixstar / the plaus_iflag path already knows the real flags; thread the retflag out of calc_fixstar (or reconstruct it the way the calc path does) and put THAT in flags_used. Remove the incorrect comment. Likely also affects fixstar2 (TT) since fixstar2_ut delegates to it; fixstar2_mag returns no flags so is unaffected.\n\nSEVERITY: low for consumers reading positions (data tuple is correct/bit-identical to pyswisseph), but the flags_used diagnostic is wrong — anyone relying on retflags to detect an ephemeris fallback (SWIEPH->MOSEPH when .se1 files are missing) or to confirm NONUT for sidereal gets the wrong answer.\n\nDOWNSTREAM: libaditya's seam currently shims this (libaditya/18: seam.fixstar does `flags_used | SWIEPH | (NONUT if sidereal)` to stay faithful to the pyswisseph-frozen golden). The shim is idempotent, so fixing this crate + bumping the dep lets that shim be removed; until then it is harmless.\n\nVERIFY: add a golden/parity test asserting fixstar2* flags_used == calc_ut flags_used for the same input across tropical / equatorial / sidereal, and == the C swe_fixstar2 retflag (tropical 258, equatorial 2050, sidereal-SVP 65858). swisseph-rs/tests/golden/fixstar.rs is the natural home.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Task premise was partly incorrect and reading the C corrected it. The task asserted \"C swe_fixstar2 returns a modified retflag\" citing pyswisseph; in fact ../swisseph/sweph.c:6818 swe_fixstar2 (TT) returns the raw input iflag unchanged, and the golden battery pins this (TRUEPOS retflag=20 not 20|NOGDEFL|NOABERR; J2000 retflag=36 not 36|NONUT). pyswisseph's evidence came from fixstar2_UT, and swe_fixstar2_ut (sweph.c:6878) DOES plausibilize+force-SWIEPH. So the fix is narrower than the task described: leave fixstar2/fixstar2_with_config (TT) echoing orig_flags, and fix ONLY fixstar2_ut to set flags_used = plaus_iflag(flags, config.ephemeris_source).\n\nMy first attempt (plausibilizing the TT fixstar2 path) broke 56 golden cases (TRUEPOS/J2000 retflag mismatches) which is exactly what revealed the TT-vs-UT asymmetry; reverted it. The existing golden run_fixstar_cases exercises fixstar2 (TT) only, and its stored iflag pre-includes the ephemeris bit, which masked the UT bug entirely.\n\nAdded parity test tests/golden/fixstar.rs::fixstar_flags_used_matches_calc_and_c_retflag (cfg swisseph-files) asserting fixstar2_ut flags_used == calc_ut flags_used == C swe_fixstar2_ut retflag (base 2, SPEED 258, EQUATORIAL 2050, SIDEREAL|SPEED 65858) under SWISS config with inputs that omit the ephemeris bit. Full suite green (192 golden + integration + doctest). Clarified the TT-vs-UT divergence in code comments on both fixstar2_with_config and fixstar2_ut.\n\nDOWNSTREAM (not filed here, libaditya's call): libaditya/18 seam.fixstar shims `flags_used | SWIEPH | (NONUT if sidereal)`. With this fix + a swisseph-rs dep bump that shim becomes a redundant no-op for the UT path and can be removed; it is idempotent so harmless until then.",
+  "reproduction": "Python (pyswisseph_rs 0.1.1 vs pyswisseph 2.10.03), jd=2451545.0, star=',alfCMa':\n  from swisseph_rs import Ephemeris, EphemerisConfig, EphemerisSource, CalcFlags\n  e = Ephemeris(EphemerisConfig(ephemeris_source=EphemerisSource.SWISS, ephe_path=EPHE))\n  _, r = e.fixstar2_ut(',alfCMa', 2451545.0, CalcFlags(256)); r.flags_used   # -> 256 (BUG; pyswisseph=258)\n  e.calc_ut(2451545.0, Body.SUN, CalcFlags(256)).flags_used                  # -> 258 (correct)\nSame divergence for CalcFlags(2048)->2048 (vs 2050), CalcFlags(0)->0 (vs 2), and a USER-SVP sidereal eph with CalcFlags(65792)->65792 (vs 65858).",
+  "root_cause": "fixstar2_ut delegated flags_used to the TT-domain fixstar2, which correctly echoes the raw input iflag (faithful to C swe_fixstar2, which does `return iflag;` with no plausibilization). But C's swe_fixstar2_UT is a DIFFERENT function: it runs plaus_iflag(iflag,-1,...) and forces SWIEPH-if-none BEFORE calling swe_fixstar2, so its retflag carries the resolved ephemeris bit and NONUT-for-sidereal. The Rust UT path inherited the TT path's raw echo, dropping those bits.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "9a8f0dd"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "fixstar",
+    "flags",
+    "parity",
+    "pyswisseph"
+  ],
+  "history": [
+    {
+      "ts": 1787956338558,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 165
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1788013107735,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1788013526820,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1787956338558,
+  "updated_at": 1788013526820,
+  "completed_at": 1788013526820,
+  "edges": [
+    {
+      "id": "01a04a82-187d-7a90-9df2-b3b18596e478",
+      "edge_type": "depends_on",
+      "source": "libaditya/24",
+      "target": "swisseph-rs/165",
+      "note": "Can't remove the seam retflags shim until swisseph-rs fixstar2 flags_used is fixed upstream and a new pyswisseph-rs is available.",
+      "created_at": 1787956435069
+    }
+  ]
+}

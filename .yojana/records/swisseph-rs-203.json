@@ -1,0 +1,54 @@
+{
+  "id": "01a23828-fa90-74aa-bb6d-231235bd5666",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/203",
+  "sequence_number": 203,
+  "title": "swetest: -d/-D house position (G/g/j) and cartesian midpoint follow C's x2 reuse",
+  "description": "Found in swisseph-rs/200 while reading swetest.c:1846-2005, but not verified against the binary. In diff mode, Rust sets hpos/hposj to 0. C computes hpos from xsv = the already-diffed x, then hpos2 = swe_house_pos(x2), where x2 is whichever follow-up diff calc last wrote it (ecart if 'xu' in the format, else cart 'XU', else equ 'aADdQmzx', else the main reference calc). It then takes difdeg2n/deg_midp. Also, C's cartesian -D midpoint writes only `xcart[i]` with a stale loop index (swetest.c:1931, 1950), so C leaves the midpoint undone, and Rust's apply_diff for cartesian uses diff_degrees on x[0] where C does a plain subtraction. Diff `-p1 -d0 -fPGj`, `-p1 -D0 -fPXx` against C first, then decide what is reachable.",
+  "category": "bug",
+  "status": "wontfix",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796238539408,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 203
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796321346822,
+      "kind": "status_changed",
+      "payload": {
+        "from": "needs-triage",
+        "to": "wontfix"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "wontfix: CLI-only. Diff-mode house position and cartesian midpoint live entirely in swetest; C's midpoint is itself buggy (stale loop index, swetest.c:1931/1950), so matching it means porting a bug into the CLI. Project policy (CLAUDE.md <swetest_scope>): swetest byte-equality with C is not a goal; only divergences reproduced as library-level golden failures become tasks.",
+      "ts": 1796321340504
+    }
+  ],
+  "created_at": 1796238539408,
+  "updated_at": 1796321346822,
+  "completed_at": 1796321346822,
+  "edges": []
+}

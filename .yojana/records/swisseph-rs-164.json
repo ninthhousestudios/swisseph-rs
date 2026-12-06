@@ -1,0 +1,111 @@
+{
+  "id": "01a01c3d-2885-7c03-97f8-8e3b8b7da8fb",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/164",
+  "sequence_number": 164,
+  "title": "Moon two-body-drift demo: falsify \"live Keplerian dynamics\" ephemeris claims",
+  "description": "Build a small, self-contained demonstration that falsifies the load-bearing physics claim behind the \"Milnesian Ephemeris\" (astrologeeks.com/milnesian-ephemeris) marketing: that an engine can deliver DE440-grade accuracy — especially for the Moon, which they call \"the ultimate test\" — via \"Live Keplerian Dynamics\" that propagate osculating orbital elements (\"save states\") in real time.\n\nThe claim is self-contradictory. Two-body Keplerian propagation between save states discards all inter-epoch perturbations; the Moon is the textbook worst case (solar perturbations — evection, variation, annual equation — make its osculating ellipse visibly wrong within days). The only way to get an accurate Moon is dense sampling + interpolation of a real integrated ephemeris — i.e. exactly what Swiss Ephemeris already does. This experiment turns that argument into a single falsifying graph.\n\nContext: two source documents assessed in conversation — ~/Downloads/megalogmanic-astrologer.md (the \"Lorris Turpin\" rant) and the astrologeeks.com/milnesian-ephemeris page (founder \"Joseph Milnes\"). Both claim Horizons parity while claiming Swiss Ephemeris is badly wrong — a contradiction, since swe also matches Horizons.\n\nSecondary payoff: a reusable JPL Horizons pull for this repo's golden-data toolkit (none currently exists under ~/dev/astrology per grep).",
+  "category": "experiment",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Horizons HTTP pull returns geocentric Moon lon/lat/dist for an arbitrary TT epoch span"
+    },
+    {
+      "done": true,
+      "text": "Two-body Kepler propagator seeded from a single-epoch osculating state produces a Moon longitude curve"
+    },
+    {
+      "done": true,
+      "text": "Error-vs-Horizons comparison plotted/tabulated for: two-body-from-t0, Swiss Ephemeris, over 1-30 days"
+    },
+    {
+      "done": true,
+      "text": "Two-body Moon shown drifting past arcminutes within days (quantified, not asserted)"
+    },
+    {
+      "done": true,
+      "text": "Swiss Ephemeris Moon shown staying sub-arcsecond vs Horizons over the same span"
+    },
+    {
+      "done": true,
+      "text": "Deep-past (~2000 BCE) illustration showing delta-T uncertainty dwarfs ephemeris-precision claims"
+    },
+    {
+      "done": true,
+      "text": "One-paragraph written finding + graph saved to a file path handed to Josh"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Compare geometric J2000-ecliptic longitude in TT, not apparent of-date",
+      "rationale": "Geometric-vs-geometric in TT eliminates light-time, aberration, nutation and delta-T in one stroke, isolating ephemeris geometry (the claim under test) and letting swe match Horizons to ~0.01 arcsec cleanly.",
+      "rejected_alternative": "Apparent of-date OBSERVER tables (Horizons quantity 31): would reintroduce a delta-T time-scale mapping (Moon moves ~35 arcsec per 69s of delta-T at modern epoch) and aberration/light-time offsets, muddying the sub-arcsecond result."
+    },
+    {
+      "decision": "Seed the two-body propagator from the Horizons ground-truth state at t0",
+      "rationale": "Maximally fair to the Milnesian claim — starts from a perfect save state, so all subsequent error is purely the two-body physics, not seed error.",
+      "rejected_alternative": "Seed from swe or from swe-derived osculating elements — introduces a (tiny) seed discrepancy and weakens the 'even from a perfect state it fails' argument."
+    }
+  ],
+  "implementation_plan": "Scratch script (Python is fine; pyswisseph lives at ~/dev/astrology/pyswisseph). Keep it out of the crate — this is a demonstration artifact, not library code.\n\n1. Reference source: add a ~20-line JPL Horizons HTTP client (api.jpl.nasa.gov/horizons.api) pulling geocentric apparent Moon ecliptic longitude/latitude/distance over a chosen span. Query in TT to sidestep delta-T confounding the comparison.\n2. Two-body propagator (the \"Milnesian\" method under test): at epoch t0, take the Moon's instantaneous osculating elements (derive from state vector r,v — get the state from swe/Horizons at t0), then propagate PURE two-body Kepler forward over 1..30 days. This is literally \"live Keplerian dynamics from a save state.\"\n3. Baselines: (a) Swiss Ephemeris Moon (pyswisseph, swe_calc) over the same span; (b) Horizons Moon as ground truth.\n4. Plot / table three curves of ecliptic-longitude error vs Horizons: two-body-from-t0, swe, and (sanity) Horizons-minus-itself. Expect two-body to blow past arcminutes within days and degrees within ~2 weeks; swe to stay sub-arcsecond.\n5. Repeat the divergence check at a deep-past epoch (e.g. ~2000 BCE) purely to illustrate that (a) two-body is even worse there and (b) delta-T uncertainty (many minutes) dominates any ephemeris-precision claim — the regime where \"supremacy\" claims are unfalsifiable anyway.\n6. Write findings to docs/ or a scratch note: the graph + one paragraph. Josh verifies the plot visually (do not screenshot; hand him the file path).\n\nOptional stretch: also confirm swe planet positions match Horizons to sub-arcsecond in the modern epoch, nailing down that \"cross-verifiable with Horizons\" is a floor swe already meets, not a differentiator.",
+  "execution_record": "Built self-contained uv project at astrology/milnesian-demo/ (horizons.py, twobody.py, demo.py, findings.md, moon_two_body_drift.png). Per Josh: used pyswisseph-rs from PyPI via uv (NOT local, NOT C pyswisseph) — FIRST real PyPI-install test of that package: pyswisseph-rs==0.1.1 installed and worked correctly (SWISS source + local ephe path at swisseph-latest/ephe covering BCE via semom* files).\n\nKey methodology choice (diverged from plan's apparent/of-date comparison): compared GEOMETRIC ecliptic-J2000 longitude in TT/TDB. Horizons VECTORS with VEC_CORR=NONE, REF_PLANE=ECLIPTIC, TIME_TYPE=TT; swe with J2000|TRUEPOS|NOABERR|NOGDEFL|NONUT. This removes light-time, aberration, nutation AND delta-T as confounders in one move, leaving pure ephemeris geometry — the actual claim under test. Seeded the two-body propagator from the Horizons state at t0 (ground-truth save state, maximally fair to the Milnesian claim). Two-body propagator = universal-variable Kepler (Vallado/Stumpff), mu = GM_sun/328900.5596.\n\nResults: two-body Moon 45arcsec@1d, >1arcmin@2d, ~6arcmin@5d, ~7deg@15d, peak ~8deg. swe stays ~0.01arcsec vs Horizons at BOTH J2000 and 2000 BCE. Planet sanity (Sun/Venus/Mars/Jupiter) all <=0.03arcsec. Delta-T at 2000 BCE ~13h; +/-300..1800s uncertainty -> 3-19 arcmin Moon shift, 4-5 orders above the ephemeris floor -> deep-past 'supremacy' claims unfalsifiable.\n\nGotchas for next time: (1) RTK proxy hook compresses python-script stdout to 'ok' — must prefix 'rtk proxy' to see real output. (2) cwd drift: cd-ing into pyswisseph-rs/python/swisseph_rs to read stubs put stdlib-shadowing types.py on path and dumped heredoc scratch files there; always write scratch via absolute paths and run uv from the project dir. Figure verified by inspecting the PNG (not screenshot); Josh to verify visually.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "doc:path",
+      "value": "/home/josh/Downloads/megalogmanic-astrologer.md",
+      "label": "Turpin rant (assessed)"
+    },
+    {
+      "type": "doc:path",
+      "value": "/home/josh/nhs/soft/astrology/swisseph-rs/docs/golden-testing.md",
+      "label": "golden-data harness patterns"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "benchmark",
+    "horizons",
+    "moon",
+    "validation"
+  ],
+  "history": [
+    {
+      "ts": 1787180165253,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 164
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1787198895723,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1787199491547,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1787180165253,
+  "updated_at": 1787199491547,
+  "completed_at": 1787199491547,
+  "edges": []
+}

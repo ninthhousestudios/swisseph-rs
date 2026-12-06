@@ -1,0 +1,85 @@
+{
+  "id": "01a22daa-74e7-7793-b06c-c7f759c472e9",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/178",
+  "sequence_number": 178,
+  "title": "deltat_stephenson_etc_2020: call revjul only when the spline lookup misses",
+  "description": "Follow-up from the swisseph-rs/167 review.\n\nsrc/deltat/mod.rs:212-218 (`deltat_stephenson_etc_2020`) calls `crate::date::revjul(tjd, cal)` on every call, copying C's structure (swephlib.c:3049-3051). The resulting year is only used in the `None if iyear < -720` arm, i.e. when `eval_dt_spline(tjd, &DTCF20)` finds no row (tjd before 1458077.5 or past the table end). The 2020 model is the default, so every *_ut call before 1962 pays for a calendar conversion it doesn't need.\n\nFix: move the calendar choice and the revjul call into the `None` arm(s) of the match. revjul has no side effects (stateless design), so results stay bit-exact. Keep a comment pointing at the C line so a future reader comparing against C sees why the structure differs.\n\nDon't change `dyear`: it is needed for adjust_for_tidacc on every path.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "revjul is called only on the spline-miss path in deltat_stephenson_etc_2020"
+    },
+    {
+      "done": true,
+      "text": "tests/golden/deltat.rs passes bit-exact (684 cases, including the -720 junction epochs 1458070.5/1458077.5/1458078.5)"
+    },
+    {
+      "done": true,
+      "text": "Comment cites swephlib.c deltat_stephenson_etc_2020 and notes the deliberate reordering"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/167"
+    },
+    {
+      "type": "git:commit",
+      "value": "f253919"
+    },
+    {
+      "type": "git:commit",
+      "value": "6282905"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "2.10.04",
+    "deltat",
+    "performance"
+  ],
+  "history": [
+    {
+      "ts": 1796062475495,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 178
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796065213730,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796065236758,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796062475495,
+  "updated_at": 1796065236758,
+  "completed_at": 1796065236758,
+  "edges": []
+}

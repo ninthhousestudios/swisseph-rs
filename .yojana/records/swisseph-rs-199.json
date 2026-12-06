@@ -1,0 +1,62 @@
+{
+  "id": "01a237e1-c346-711e-a458-f1c01163085c",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/199",
+  "sequence_number": 199,
+  "title": "calc succeeds where C swe_calc errors: Moshier range, SE1 beyond file range, -pc",
+  "description": "Found during swisseph-rs/198. Library calc returns positions where C returns ERR (swetest then prints `error: <serr>` + zero row; 198 already emulates the serr text once Rust returns the error):\n(a) `-emos -b1.1.-20000 -p01`: C \"jd -5583942.500000 outside Moshier planet range 625000.50 .. 2818000.50 \" / \"outside Moshier's Moon range\"; Rust computes Sun and Moon. (True node already errors.)\n(b) `-b1.1.-20000 -p0` (SWIEPH, no seplm204.se1): C \"SwissEph file 'seplm204.se1' not found in PATH ...\"; Rust falls back and computes. Same for `-b1.1.20000 -p01` (sepl_198.se1).\n(c) `-b1.1.-5000 -pc -emos`: C \"ipl and iplctr (= 0) must not be identical\" for Sun, \"barycentric Moshier positions are not supported.\" for the rest; Rust computes all.\nAll with `-edir$PWD/ephe -head`. Compare against ../swisseph/swetest.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Fix: compute_pipeline applies swi_moshmoon (Moon, ±0.2 d) then swi_moshplan (Earth, ±0.3 d) gates. The Swiss fallback is now gated by in_moshier_window for main planets/Moon, with no fallback at all for the barycentric Sun (sweph.c:815), and by the planet window for the osc node/apogee. sweph_file::century_file_name ports swi_gen_filename; swetest serr turns the Swiss sentinel BeyondEphemerisLimits{0,0} into C's \"SwissEph file '<name>' not found in PATH\" or \"planets/moon eph. file (<name>): ... lower/upper limit\" text. The node/apogee name the Moon file by the failing sample's date (tjd-1e-4), which differs from the calc date at a 600-year boundary (1.1.-13200 → semom138). swetest compute::calc_body routes the position/equator/cartesian columns through calc_pctr under -pc, and calc_pctr's error texts now match C exactly.\nSurprise: enabling -pc exposed further calc_pctr/C divergences (node/apogee, stale row on self-center, last-digit latitudes), filed as a follow-up task. Also seen and NOT caused here: `-b1.1.2000 -p4` Mars speed differs from C in the last printed digit (0°46'32.3675 vs .3674); confirmed identical on base commit 8b0f21f. Regression tests are in swetest/src/serr.rs (moshier_outside_its_range_fails, swiss_without_a_file_outside_the_moshier_window_names_the_file, planetocentric_errors). Golden 204/204 and the workspace tests pass. Refactor commit: b73ebb1.",
+  "reproduction": null,
+  "root_cause": "(a) The Moshier range checks lived only in moshier::compute(); the calc pipeline goes through compute_pipeline(), which had none, so Sun/planets/Moon computed series values far outside the Moshier range. (b) The Swiss→Moshier fallback in calc_inner and osc_moon_samples had no window gate. C falls back on NOT_AVAILABLE only when tjd is strictly inside MOSHPLEPH/MOSHLUEPH (sweph.c:729, 1752, 5603) and otherwise returns the file error. (c) swetest parsed -pc into args.planetocentric but never read it, so every body was computed geocentrically.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "16e8fd0"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest"
+  ],
+  "history": [
+    {
+      "ts": 1796233872198,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 199
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796233963427,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796234466622,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796233872198,
+  "updated_at": 1796234466622,
+  "completed_at": 1796234466622,
+  "edges": []
+}

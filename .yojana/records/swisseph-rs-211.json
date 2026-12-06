@@ -1,0 +1,92 @@
+{
+  "id": "01a23c7f-d2a6-73a9-9598-1f93eafbe1b4",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/211",
+  "sequence_number": 211,
+  "title": "Moshier+BARYCTR gate checks the clamped source, not the requested bit (regression from swisseph-rs/195)",
+  "description": "Found in the vidhi-review of swisseph-rs/195 (commit 3397bcd).\n\nThe global gate in `Ephemeris::calc_with_config` (src/context.rs:427) rejects BARYCTR when `config.ephemeris_source == Moshier`, but `config` has already been rebound to `effective_config(flags, config)`. So when SWIEPH is requested and `clamp_source` falls back to Moshier (no .se1 files), the gate fires anyway. C checks the REQUESTED bit, `iflag & SEFLG_MOSEPH` (sweph.c:660), before any fallback.\n\nVerified with probes (jd 2451545, flags SWIEPH|BARYCTR|SPEED, no ephemeris files; Rust Ephemeris configured for Moshier):\n- Rust: MeanNode, IntpApogee and Mars all return Err \"barycentric Moshier positions are not supported.\"\n- C 2.10.04 (swe_set_ephe_path on an empty dir): MeanNode and IntpApogee return zeros, rc=18178 (SWIEPH bit kept), empty serr. Mars falls back to Moshier and computes (rc has MOSEPH; serr \"SwissEph file 'sepl_18.se1' not found ... using Moshier eph.; \").\nFor MeanNode/MeanApogee/TrueNode/OscuApogee this is a regression: they returned zeros before 3397bcd. Mars already diverged before that commit (UnsupportedFlags); getting it to match C's Moshier fallback may be a separate question. Check what calc_body_moshier's own BARYCTR rejection (context.rs:2468) does on the fallback path, and decide whether that is in scope here.\n\nLow findings from the same review, folded in:\n1. Error-variant split: calc gives CError for Moshier+BARYCTR, but `nodaps_osc_body_j2000` (context.rs:1580) still returns UnsupportedFlags(BARYCTR) for SE_NODBIT_OSCU_BAR. C goes through swe_calc with BARYCTR, so it gives the CError text. The doc comments at context.rs:1558 and tests/golden/nodaps.rs:253 (\"the same way calc_inner rejects a bare BARYCTR … UnsupportedFlags\") are stale. pyswisseph-rs maps the two variants to different exception classes.\n2. swetest/src/serr.rs:470: the `(BeyondEphemerisLimits, IntpApogee|IntpPerigee)` arm of calc_serr can no longer be reached, because calc_inner returns CError for an out-of-range intp date at context.rs:2019 first. Delete it.\n3. The literal \"barycentric Moshier positions are not supported.\" appears three times in context.rs (:430, :1305, :1388). Use one constant or helper.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "calc_with_config gates BARYCTR on the requested source (`requested_source(flags).unwrap_or(<pre-clamp config>.ephemeris_source)`), not the clamped effective source"
+    },
+    {
+      "done": true,
+      "text": "Golden case(s) against C 2.10.04 with SWIEPH|BARYCTR and no ephemeris files: MeanNode and IntpApogee/IntpPerigee return zeros with the SWIEPH bit kept; Mars behaviour recorded (matched to C or a documented divergence)"
+    },
+    {
+      "done": true,
+      "text": "nod_aps SE_NODBIT_OSCU_BAR on Moshier returns the same CError text as calc; stale doc comments at context.rs:1558 and tests/golden/nodaps.rs:253 fixed"
+    },
+    {
+      "done": true,
+      "text": "Dead swetest calc_serr arm (serr.rs:470) removed"
+    },
+    {
+      "done": true,
+      "text": "Barycentric-Moshier error text defined once"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Golden run (new gen_baryctr_fallback.c, empty ephe dir, SWIEPH/JPLEPH/no-bit/MOSEPH × 10 bodies × 2 epochs) exposed a second mismatch not in the task: after the gate fix, nodes/apsides returned zeros but flags_used had MOSEPH (0x4604) vs C's requested SWIEPH/JPLEPH (0x4602/0x4701). Fixed by an early zero return in calc_with_config using new calc::with_ephe_bit(flags, requested) (factored out of plaus_iflag).\nC on the fallback: Moon/Mars/Earth COMPUTE (Moshier heliocentric treated as barycentric), Sun returns ERR. Rust errors (UnsupportedFlags) — pinned as a known divergence in tests/golden/baryctr_fallback.rs, filed swisseph-rs/212 (also covers nod_aps OSCU_BAR and calc_pctr on the fallback path).\nNo-ephemeris-bit cases are skipped in the C comparison: a Swiss-configured Ephemeris without files fails construction, and Rust's implicit default is the config source (Moshier), not C's SWIEPH; covered by a separate config-default gate test.\nnod_aps probe: Jupiter OSCU_BAR on Moshier succeeds in both C and Rust (geocentric distance < 6 AU, ellipse stays heliocentric); the test uses Pluto, where C returns rc=-1 with the gate serr.",
+  "reproduction": null,
+  "root_cause": "calc_with_config rebinds `config` to effective_config(flags, config) — which clamps a SWIEPH/JPLEPH request to Moshier when no files are loaded — before the BARYCTR gate, so the gate saw the post-fallback source. C's swecalc tests the REQUESTED SEFLG_MOSEPH bit before any fallback. Same mechanism made the nodes'/apsides' HELCTR|BARYCTR zero return stamp MOSEPH into flags_used where C keeps the requested bit (plaus_iflag stamps the clamped source).",
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/195"
+    },
+    {
+      "type": "git:commit",
+      "value": "3397bcd"
+    },
+    {
+      "type": "git:commit",
+      "value": "a644a64"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "review-followup",
+    "nodaps"
+  ],
+  "history": [
+    {
+      "ts": 1796311339686,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 211
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796311382245,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796311646370,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796311339686,
+  "updated_at": 1796311646370,
+  "completed_at": 1796311646370,
+  "edges": []
+}

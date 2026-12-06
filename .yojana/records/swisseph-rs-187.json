@@ -1,0 +1,83 @@
+{
+  "id": "01a23232-71ff-7277-8972-969394f4b82c",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/187",
+  "sequence_number": 187,
+  "title": "nod_aps OSCU with the JPL backend diverges from C (up to ~1e-4 deg); no JPL golden coverage",
+  "description": "Found during swisseph-rs/185. `eph.nod_aps(jd, body, JPLEPH|SPEED, NodApsMethod::OSCU)` vs C `swe_nod_aps(..., SE_NODBIT_OSCU)` for Moon/Mars/Jupiter at jd 2415020.5/2451545/2488000.25: every point differs, worst ~1.2e-4 deg (Jupiter descending node lon), speeds ~2e-5. Reproduces with de441 (worse there), so not denum-related. tests/golden/nodaps.rs has no JPL cases at all (`unreachable!(\"nodaps golden data has no JPL cases\")`), so the JPL arm of nodaps_osc_body_j2000 / osculating_branch has never been verified. Suspects: per-sample jd_calc / light-time handling in the JPL arm, speed interval, or the Earth-Moon barycenter correction in nodaps_osc_body_j2000.\n\nRepro data: tests/c-gen/gen_jpl_denum.c emits nodaps cases (de200); tests/golden/jpl_denum.rs skips them pending this task. Once fixed, those cases also verify the swi_plan_for_osc_elem denum<403 bias gate added in swisseph-rs/185 (src/nodaps.rs osc_models), which is currently unverified.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "JPL OSCU nod_aps matches C (de441) within nodaps.rs osc_tolerance"
+    },
+    {
+      "done": true,
+      "text": "tests/golden/jpl_denum.rs nodaps cases enabled and passing (verifies the denum gate)"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Port C's double bias and stale save-area faithfully rather than the 'correct' physics",
+      "rationale": "Project rule: numerical fidelity to C is non-negotiable; both are deterministic functions of inputs, so stateless emulation is exact",
+      "rejected_alternative": "Keep loose tolerances and document as C quirks — rejected: hides ~1e-4 deg errors and would have kept the falsified FP-noise explanation"
+    },
+    {
+      "decision": "New deflect_light_sun_retarded variant instead of changing deflect_light",
+      "rationale": "Keeps the other 5 deflect_light callers bit-identical",
+      "rejected_alternative": "Derive q offset as planet_helio - xx inside deflect_light — rejected: changes rounding for every caller"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Measured first with scratch C generators (de441 + SWIEPH variants of gen_jpl_denum): the Swiss backend showed the same divergence, which ruled out a JPL cause. Dumping per-sample C xpos showed a ~1e-7 relative offset in the raw sample (the bias size) → double bias. Of the remaining errors, the Moon matched on all points but planets only on asc. That pointed to the HELCTR restore no-op. Jupiter desc (lon 280°, behind the Sun in January) exposed the stale state and the Sun retardation inside deflection. Added corrections::deflect_light_sun_retarded so that deflect_light stays bit-identical for its other callers ((xx+e)-xx != e bitwise). Residual: Jupiter desc 1950 (SWIEPH) is inside the solar disk. Deflection and aberration together leave 6.6e-6 deg/day of speed, and it matches exactly with either one off. Per CLAUDE.md it is not chased; the desc-speed tolerance is 1e-5. Final tolerances: osc pos 1e-10, speed 5e-7; mean everywhere 1e-9/1e-8 (was 1e-3 for desc); helctr_bary 5e-6 special case removed. Negative check: bypassing the denum gate gives 85 jpl_denum failures. Corrected the falsified docs: potential-bugs §7/§8, new §12, and c-ref-nodaps line 892 (\"restore is irrelevant in a stateless port\" — that premise caused the bug). Unrelated: 9 houses golden tests fail on HEAD before this change (cusp_speed expected 0.0) — probably tied to swisseph-rs/163.",
+  "reproduction": null,
+  "root_cause": "Not JPL-specific: the shared OSCU/A.5 path diverged on every backend, and the loose golden tolerances (2e-3 deg / 3e-2 deg/day), justified by a \"verified\" FP-noise story, hid it. There were three mechanisms. (1) C's samples come from swe_calc(J2000), which is already ICRS->J2000 biased, and swi_plan_for_osc_elem biases them again; Rust biased once. (2) The \"to mean equator\" swi_nutate with SPEED adds a nutation-rate term from swed.nutv; Rust passed nutv=None. (3) C's \"restore save area\" swe_calc(tjd_et, SE_SUN, iflg0) is a no-op for planets, because iflg0 has HELCTR and the heliocentric Sun returns early (sweph.c:866). So the points after the first use the Sun/Earth at the previous point's tjd_et-dt, in the barycenter shift and in deflection. C's deflection also retards the Sun by dt.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "e741657"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "jpl",
+    "nodaps"
+  ],
+  "history": [
+    {
+      "ts": 1796138496511,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 187
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796145352313,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796146097630,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796138496511,
+  "updated_at": 1796146097630,
+  "completed_at": 1796146097630,
+  "edges": []
+}

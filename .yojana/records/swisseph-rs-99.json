@@ -43,7 +43,13 @@
       "actor": "agent"
     }
   ],
-  "messages": [],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Correction (swisseph-rs/201): the 1.44e-8 pos / 1.99e-8 speed pctr residual was NOT a stateless limit. There were two fidelity bugs: §9 obliquity must be at the retarded t (internal swe_calc calls re-run swi_check_ecliptic), and deflection must retard the Sun by dt (deflect_light_sun_retarded). The residual is now 5.7e-14/1.6e-14 and the tolerance is 1e-12.",
+      "ts": 1796242388511
+    }
+  ],
   "created_at": 1783026398048,
   "updated_at": 1783027052028,
   "completed_at": 1783027052028,

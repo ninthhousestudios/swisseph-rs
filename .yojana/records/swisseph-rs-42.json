@@ -1,0 +1,127 @@
+{
+  "id": "019f0fac-8b90-70e0-9fc9-157f79e5a149",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/42",
+  "sequence_number": 42,
+  "title": "SPEED3 mixed-backend fallback at SE1 coverage edges",
+  "description": "calc_speed3 evaluates jd-dt, jd+dt, jd independently via calc_inner. At the outer edge of SE1 file coverage, one stencil point can hit BeyondEphemerisLimits and fall back to Moshier while the other two stay on SwissEph. The resulting velocity is a central difference across different backends, and flags_used reports only the center call's backend (SwissEph), not reflecting the mixed use.\n\nThe C library has the same per-sample fallback behavior, so velocity values likely match C. The issue is that flags_used doesn't communicate the mixed state (AC8 gap from swisseph-rs/39 review).\n\nOptions:\n1. Force consistent backend for the whole stencil (if any sample falls back, use Moshier for all three)\n2. Propagate mixed-use state in flags_used\n3. Accept as-is if it matches C behavior\n\nDefer until full port is complete — this is an edge condition at the outer limits of SE1 file coverage and may not matter in practice.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": false,
+      "text": "Library-level golden test vs C for SPEED3 (and SPEED) at the outer SE1 coverage edges, where a stencil sample falls past file coverage: positions, speeds and flags_used"
+    },
+    {
+      "done": false,
+      "text": "Rust per-sample fallback behaviour matches C (or any divergence is documented with mechanism)"
+    },
+    {
+      "done": false,
+      "text": "BOUNDARY_SLOP fallback in find_file_or_nearest removed if no golden depends on it"
+    },
+    {
+      "done": false,
+      "text": "partial_install.rs window-case speeds checked if now possible"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Option 3: keep per-sample fallback and centre-call flags_used, pinned by a golden test against C",
+      "rationale": "Byte-for-byte C behaviour; the golden shows Rust reproduces C's mixed speeds (e.g. Pluto +15.5 deg/day) within C's own 1e-8 position contamination / 2dt",
+      "rejected": "Option 1 (force Moshier for the whole stencil if any sample falls back): more physically sensible speed, but diverges from C exactly where a user would compare against it; option 2 (mixed-state flag) has no C equivalent in the retflag"
+    },
+    {
+      "decision": "Remove find_file_or_nearest's 0.3-day BOUNDARY_SLOP; call find_file_for_jd directly",
+      "rationale": "C sweph() never extrapolates past tfstart/tfend; no golden depended on it (full suite green after removal)",
+      "rejected": "Keep as a harmless safety net: it silently read a file outside its coverage, a non-C result no test pinned"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Instrumenting calc_speed3 showed that only one existing golden case mixed backends: the Moon at partial-install tfstart, where C returns ERR. Planet stencils at the nominal block edges never mix, because the shared tsel makes all three samples fall back together. A new generator (gen_speed3_edge.c) bisects each body's light-time flip date after sepl_18 tfstart and samples SPEED3/SPEED at k*dt around it: 34 mixed stencils, flags exact, max speed diff 1.5e-4 deg/day. partial_install.rs window-case speeds are now checked too (max 5.2e-5 Mars SPEED3). The Moon still diverges in the window: C ERR vs Rust Moshier, documented in swisseph-rs/181.",
+  "reproduction": null,
+  "root_cause": "Not a divergence. C's swe_calc builds SPEED3 from three independent swecalc calls (tjd-dt, tjd+dt, tjd; sweph.c:520-525), each falling back to Moshier on its own, and returns the flags of the last (centre) call. Rust's calc_speed3 has the same structure and the same tsel (outer jd) for file selection. A stencil mixes backends only where a sample's light-time epoch crosses the start of a file with no installed predecessor; at every other edge all three samples share the tsel-named file and fall back together. Outside the Moshier window there is no fallback, so a crossing stencil errors in both.",
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/39",
+      "label": "parent task"
+    },
+    {
+      "type": "git:commit",
+      "value": "9b93d39"
+    }
+  ],
+  "files": [],
+  "tags": [],
+  "history": [
+    {
+      "ts": 1782674394000,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 42
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796325982574,
+      "kind": "status_changed",
+      "payload": {
+        "from": "needs-triage",
+        "to": "ready-for-agent"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796325985349,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796326317452,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "2026-11-30, after reviewing C v2.10.04: still open. The new file selection (swisseph-rs/168: choose by the swe_calc date tsel, first-day rule) handles internal SE1 boundaries only. At the outer coverage edge, tsel's file doesn't contain t-dt, so C reselects by tjd itself (goto reselect), finds no file, and the per-sample Moshier fallback still happens. Option 3 (accept, matches C) remains the likely resolution; re-check after 168 lands.",
+      "ts": 1796053093140
+    },
+    {
+      "author": "user",
+      "text": "Evidence from swisseph-rs/181 (partial install sepl_18+semo_18, tests/golden/partial_install.rs). In the first ~0.3 day of sepl_18 with sepl_12 absent, the light-time epoch falls before tfstart and C sweph() returns NOT_AVAILABLE (C never extrapolates: sweph.c:2504). The result is (a) for planets, C redoes the calc with Moshier (sweph.c:1129) but reuses state from the aborted SWIEPH pass, so Mars lands 1.03e-8 deg off C's own pure-Moshier result; (b) for the Moon, swe_calc returns ERR (-1) with no fallback. Rust returns a clean Moshier result in both cases. The golden asserts this explicitly (window cases: positions bit-equal to the Rust Moshier backend and within 2e-8 of C; speeds unchecked, because a Rust SPEED3 stencil point past tfstart can be on SWIEPH = this task's mixed stencil). Also: find_file_or_nearest's BOUNDARY_SLOP (dist > 0) fallback is not C behaviour and no golden reaches it (verified: disabling it changes no test). Candidate for removal when this task is resolved.",
+      "ts": 1796136304067
+    },
+    {
+      "author": "user",
+      "text": "2026-12-03: swisseph-rs/206 does not resolve this (per-file fallback, not per-sample edge). It does change the Moon-file edge: a missing Moon file for a sample now substitutes the Moshier Moon inside the Swiss pipeline (sweplan_moon) instead of erroring the sample to Moshier. The planet-file outer edge still mixes backends across the stencil.",
+      "ts": 1796325984076
+    }
+  ],
+  "created_at": 1782674394000,
+  "updated_at": 1796326317452,
+  "completed_at": 1796326317452,
+  "edges": [
+    {
+      "id": "01a22d1b-3f61-7456-81a7-90c6ecf543cb",
+      "edge_type": "relates_to",
+      "source": "swisseph-rs/168",
+      "target": "swisseph-rs/42",
+      "note": "168 changes file selection at internal SE1 boundaries; it does not resolve 42's outer-coverage-edge per-sample Moshier fallback",
+      "created_at": 1796053090145
+    }
+  ]
+}
