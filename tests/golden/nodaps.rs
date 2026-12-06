@@ -56,6 +56,7 @@ fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFla
                 jpl_filename: Some("de441.eph".into()),
                 ..Default::default()
             },
+            other => unreachable!("source derived from SWIEPH/JPLEPH flags only: {other:?}"),
         };
         Ephemeris::new(config).expect("Ephemeris::new")
     })

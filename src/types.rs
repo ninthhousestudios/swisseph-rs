@@ -732,8 +732,12 @@ impl TryFrom<i32> for SiderealMode {
 // ---------------------------------------------------------------------------
 
 /// Ephemeris backend selection. Determines which data source is used for planetary positions.
+///
+/// Marked `#[non_exhaustive]`: a new backend (e.g. a built-in DE441 ephemeris, as in
+/// upstream Swiss Ephemeris v3) may be added in a minor release.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum EphemerisSource {
     /// JPL Development Ephemeris (DE441 or similar). Highest accuracy, requires a `.eph` file.
     Jpl,

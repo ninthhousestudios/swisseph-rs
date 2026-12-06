@@ -26,6 +26,11 @@ pub struct TopoPosition {
 ///
 /// Replaces the stateful `swe_set_*` family of C functions with a single immutable struct.
 /// `set_sidereal_mode` is implemented in `ayanamsa.rs`, next to the `AYANAMSA` table it resolves.
+///
+/// Construct it with struct-update syntax over the default —
+/// `EphemerisConfig { ephe_path: Some(dir), ..Default::default() }` — rather than
+/// listing every field: new fields may be added in minor releases, and only the
+/// `..Default::default()` form keeps compiling when they are.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EphemerisConfig {

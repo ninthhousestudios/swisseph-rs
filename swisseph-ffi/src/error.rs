@@ -1,6 +1,7 @@
 use std::ffi::c_char;
 
 use swisseph::Error;
+use swisseph::error::ErrorKind;
 
 /// Error codes returned by all FFI functions. 0 = success, negative = error.
 /// Codes are append-only — never reorder or reassign existing values.
@@ -52,25 +53,27 @@ pub enum SweErrorCode {
 }
 
 pub fn error_code(err: &Error) -> i32 {
-    let code = match err {
-        Error::InvalidBody(_) => SweErrorCode::InvalidBody,
-        Error::UnsupportedFlags(_) => SweErrorCode::UnsupportedFlags,
-        Error::InvalidHouseSystem(_) => SweErrorCode::InvalidHouseSystem,
-        Error::InvalidSiderealMode(_) => SweErrorCode::InvalidSiderealMode,
-        Error::InvalidCalendarType(_) => SweErrorCode::InvalidCalendarType,
-        Error::InvalidDeltaTModel(_) => SweErrorCode::InvalidArg,
-        Error::InvalidDate { .. } => SweErrorCode::InvalidDate,
-        Error::EphemerisNotAvailable { .. } => SweErrorCode::EphemerisNotAvailable,
-        Error::BeyondEphemerisLimits { .. } => SweErrorCode::BeyondEphemerisLimits,
-        Error::FileNotFound(_) => SweErrorCode::FileNotFound,
-        Error::FileFormat(_) => SweErrorCode::FileFormat,
-        Error::CircumpolarBody => SweErrorCode::CircumpolarBody,
-        Error::InvalidTime { .. } => SweErrorCode::InvalidTime,
-        Error::InvalidLeapSecond { .. } => SweErrorCode::InvalidLeapSecond,
-        Error::UnsupportedEphemeris(_) => SweErrorCode::UnsupportedEphemeris,
-        Error::SiderealModeRequiresFixedStars(_) => SweErrorCode::SiderealModeRequiresFixedStars,
-        Error::NoConvergence => SweErrorCode::NoConvergence,
-        Error::CError(_) => SweErrorCode::CError,
+    // `Error` is #[non_exhaustive]; match the exhaustive core-side `ErrorKind`
+    // instead so a new variant is a compile error here, never a silent default.
+    let code = match err.kind() {
+        ErrorKind::InvalidBody => SweErrorCode::InvalidBody,
+        ErrorKind::UnsupportedFlags => SweErrorCode::UnsupportedFlags,
+        ErrorKind::InvalidHouseSystem => SweErrorCode::InvalidHouseSystem,
+        ErrorKind::InvalidSiderealMode => SweErrorCode::InvalidSiderealMode,
+        ErrorKind::InvalidCalendarType => SweErrorCode::InvalidCalendarType,
+        ErrorKind::InvalidDeltaTModel => SweErrorCode::InvalidArg,
+        ErrorKind::InvalidDate => SweErrorCode::InvalidDate,
+        ErrorKind::EphemerisNotAvailable => SweErrorCode::EphemerisNotAvailable,
+        ErrorKind::BeyondEphemerisLimits => SweErrorCode::BeyondEphemerisLimits,
+        ErrorKind::FileNotFound => SweErrorCode::FileNotFound,
+        ErrorKind::FileFormat => SweErrorCode::FileFormat,
+        ErrorKind::CircumpolarBody => SweErrorCode::CircumpolarBody,
+        ErrorKind::InvalidTime => SweErrorCode::InvalidTime,
+        ErrorKind::InvalidLeapSecond => SweErrorCode::InvalidLeapSecond,
+        ErrorKind::UnsupportedEphemeris => SweErrorCode::UnsupportedEphemeris,
+        ErrorKind::SiderealModeRequiresFixedStars => SweErrorCode::SiderealModeRequiresFixedStars,
+        ErrorKind::NoConvergence => SweErrorCode::NoConvergence,
+        ErrorKind::CError => SweErrorCode::CError,
     };
     code as i32
 }

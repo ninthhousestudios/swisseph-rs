@@ -48,7 +48,7 @@ fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFla
                 ephe_path: Some(crate::ephe_dir()),
                 ..Default::default()
             },
-            EphemerisSource::Jpl => unreachable!("orbit golden data has no JPL cases"),
+            other => unreachable!("orbit golden data has only Moshier/Swiss cases: {other:?}"),
         };
         Ephemeris::new(config).expect("Ephemeris::new")
     })

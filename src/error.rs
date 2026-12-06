@@ -10,7 +10,11 @@ use crate::flags::CalcFlags;
 use crate::types::{Body, EphemerisSource, SiderealMode};
 
 /// Errors returned by ephemeris calculations and configuration validation.
+///
+/// Marked `#[non_exhaustive]`: new variants may be added in minor releases, so
+/// downstream matches need a wildcard arm.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// A raw integer body ID has no corresponding [`Body`] variant.
     InvalidBody(i32),
@@ -130,3 +134,62 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// Field-less mirror of [`Error`]'s variants, one-to-one.
+///
+/// [`Error`] is `#[non_exhaustive]`, so crates outside this one cannot match it
+/// exhaustively. [`Error::kind`] matches it exhaustively *here*, so adding an
+/// `Error` variant fails to compile until it gets a kind; `ErrorKind` itself is
+/// exhaustive, so adding a kind fails to compile in every downstream exhaustive
+/// match (e.g. the FFI error-code table) until it is mapped there too.
+/// Not part of the stable API.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ErrorKind {
+    InvalidBody,
+    UnsupportedFlags,
+    InvalidHouseSystem,
+    InvalidSiderealMode,
+    InvalidCalendarType,
+    InvalidDeltaTModel,
+    InvalidDate,
+    EphemerisNotAvailable,
+    BeyondEphemerisLimits,
+    FileNotFound,
+    FileFormat,
+    CircumpolarBody,
+    InvalidTime,
+    InvalidLeapSecond,
+    UnsupportedEphemeris,
+    SiderealModeRequiresFixedStars,
+    NoConvergence,
+    CError,
+}
+
+impl Error {
+    /// The variant of this error as a field-less [`ErrorKind`]. Not part of the stable API.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn kind(&self) -> ErrorKind {
+        match self {
+            Self::InvalidBody(_) => ErrorKind::InvalidBody,
+            Self::UnsupportedFlags(_) => ErrorKind::UnsupportedFlags,
+            Self::InvalidHouseSystem(_) => ErrorKind::InvalidHouseSystem,
+            Self::InvalidSiderealMode(_) => ErrorKind::InvalidSiderealMode,
+            Self::InvalidCalendarType(_) => ErrorKind::InvalidCalendarType,
+            Self::InvalidDeltaTModel(_) => ErrorKind::InvalidDeltaTModel,
+            Self::InvalidDate { .. } => ErrorKind::InvalidDate,
+            Self::EphemerisNotAvailable { .. } => ErrorKind::EphemerisNotAvailable,
+            Self::BeyondEphemerisLimits { .. } => ErrorKind::BeyondEphemerisLimits,
+            Self::FileNotFound(_) => ErrorKind::FileNotFound,
+            Self::FileFormat(_) => ErrorKind::FileFormat,
+            Self::CircumpolarBody => ErrorKind::CircumpolarBody,
+            Self::InvalidTime { .. } => ErrorKind::InvalidTime,
+            Self::InvalidLeapSecond { .. } => ErrorKind::InvalidLeapSecond,
+            Self::UnsupportedEphemeris(_) => ErrorKind::UnsupportedEphemeris,
+            Self::SiderealModeRequiresFixedStars(_) => ErrorKind::SiderealModeRequiresFixedStars,
+            Self::NoConvergence => ErrorKind::NoConvergence,
+            Self::CError(_) => ErrorKind::CError,
+        }
+    }
+}
