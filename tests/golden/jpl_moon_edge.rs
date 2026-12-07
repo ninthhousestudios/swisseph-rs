@@ -29,7 +29,7 @@ fn jpl_moon_at_de_start_edge_matches_c() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
         ephe_path: Some(crate::ephe_dir()),
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .expect("de441.eph required in ephe/");
 

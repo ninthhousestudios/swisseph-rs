@@ -131,6 +131,12 @@ pub const DEG360: i32 = 360 * DEG;
 
 /// Julian day number for epoch J2000.0 (2000 Jan 1, 12:00 TT).
 pub const J2000: f64 = 2451545.0;
+/// Julian day of 1 Jan 0 (julian), the lower edge of the Vondrák-only span of
+/// [`PrecessionModel::VondrakOwen`](crate::types::PrecessionModel::VondrakOwen). C: `J0000`.
+pub const J0000: f64 = 1721059.5;
+/// Julian day of 1 Jan 4000 (gregorian), the upper edge of the Vondrák-only span of
+/// [`PrecessionModel::VondrakOwen`](crate::types::PrecessionModel::VondrakOwen). C: `J4000`.
+pub const J4000: f64 = 3182029.5;
 /// Julian day number for epoch B1950.0.
 pub const B1950: f64 = 2433282.42345905;
 /// Julian day number for epoch J1900.0.

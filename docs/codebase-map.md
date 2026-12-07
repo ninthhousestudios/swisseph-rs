@@ -42,7 +42,7 @@ src/
 │                          (context.rs) at every JPL-backed entry: calc_body_jpl, fictitious, planet moons, osc node,
 │                          calc_pctr, nod_aps OSCU, fixstar (step-10 keeps bias for BARYCTR, as C). Moshier fallbacks
 │                          keep the caller's models (C: Moshier is denum 403). Golden: tests/golden/jpl_denum.rs (swisseph-rs/185)
-├── precession.rs       — swi_precess port: 3 algorithm families, 11 models, JPLHOR paths
+├── precession.rs       — swi_precess port: 3 algorithm families, 12 models (VondrakOwen blend via `math::vondrak_owen_span`, shared with obliquity.rs), JPLHOR paths
 ├── cparse.rs           — C atoi/atof prefix parsing (byte slices), shared by deltat/table.rs and swetest args
 ├── deltat/
 │   ├── mod.rs          — calc_deltat dispatcher (delta_t_userdef short-circuit at top,
@@ -1146,7 +1146,7 @@ tests/
 
 | Type | Lines | Variants | repr |
 |---|---|---|---|
-| `PrecessionModel` | 522–534 | IAU1976=1..Newcomb=11 (11 variants) | i32 |
+| `PrecessionModel` | 820–847 (TryFrom 849) | IAU1976=1..Newcomb=11, VondrakOwen=12 (12 variants), `TryFrom<i32>` | i32 |
 | `NutationModel` | 538–544 | IAU1980=1..Woolard=5 | i32 |
 | `DeltaTModel` | 548–554 | 5 variants | i32 |
 | `SiderealTimeModel` | 558–563 | IAU1976=1..Longterm=4 | i32 |
@@ -1154,7 +1154,7 @@ tests/
 | `JplHorMode` | 575–577 | LongAgreement=1 | i32 |
 | `JplHoraMode` | 581–585 | V1=1, V2=2, V3=3 | i32 |
 | `AstroModels` | 588–597 | 8 fields: delta_t, prec_longterm, prec_shortterm, nutation, bias, jplhor_mode, jplhora_mode, sidereal_time |
-| `Default` impl | 680–693 | longterm=shortterm=Vondrak2011, nutation=IAU2000B, bias=IAU2006, jplhora=V3, sidereal=Longterm |
+| `Default` impl | 680–693 | longterm=shortterm=VondrakOwen (SE3), nutation=IAU2000B, bias=IAU2006, jplhora=V3, sidereal=Longterm |
 
 ### Frame/obliquity types (after AstroModels, before JdTt)
 

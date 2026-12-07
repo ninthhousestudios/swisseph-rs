@@ -51,7 +51,8 @@ fn models_for_prec(name: &str) -> AstroModels {
         "Vondrak2011" => PrecessionModel::Vondrak2011,
         "Owen1990" => PrecessionModel::Owen1990,
         "Newcomb" => PrecessionModel::Newcomb,
-        _ => return AstroModels::default(),
+        "VondrakOwen" => PrecessionModel::VondrakOwen,
+        other => panic!("unknown precession model in golden data: {other}"),
     };
     AstroModels {
         prec_longterm: prec,
@@ -85,7 +86,10 @@ fn golden_obliquity() {
                     ..AstroModels::default()
                 },
             ),
-            "Vondrak_JPLHOR_APPROX" => (CalcFlags::JPLHOR_APPROX, AstroModels::default()),
+            "Vondrak_JPLHOR_APPROX" => (CalcFlags::JPLHOR_APPROX, models_for_prec("Vondrak2011")),
+            "VondrakOwen_JPLHOR_APPROX" => {
+                (CalcFlags::JPLHOR_APPROX, models_for_prec("VondrakOwen"))
+            }
             "JPLHOR_IAU1976" => (CalcFlags::DPSIDEPS_1980, AstroModels::default()),
             "JPLHOR_Owen" => (CalcFlags::DPSIDEPS_1980, AstroModels::default()),
             name => (CalcFlags::empty(), models_for_prec(name)),
@@ -96,7 +100,12 @@ fn golden_obliquity() {
 
         let uses_trig = matches!(
             c.model.as_str(),
-            "Vondrak2011" | "Vondrak_JPLHOR_APPROX" | "shortterm_IAU2006" | "fallback_Vondrak"
+            "Vondrak2011"
+                | "Vondrak_JPLHOR_APPROX"
+                | "VondrakOwen"
+                | "VondrakOwen_JPLHOR_APPROX"
+                | "shortterm_IAU2006"
+                | "fallback_Vondrak"
         );
 
         if uses_trig {

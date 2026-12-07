@@ -66,8 +66,32 @@ static struct model_info prec_models[] = {
     {"Vondrak2011", 9},
     {"Owen1990", 10},
     {"Newcomb", 11},
+    {"VondrakOwen", 12},
 };
 static int n_prec_models = sizeof(prec_models) / sizeof(prec_models[0]);
+
+/* SEMOD_PREC_VONDRAK_OWEN (12) span edges (swisseph-rs/222): J0000 = 1721059.5, J4000 =
+ * 3182029.5, 200-yr bands [J0000-73050, J0000] and [J4000, J4000+73050], plus -13000..17000. */
+static double vo_epochs[] = {
+    -3027190.5,      /* ~ -13000 */
+    -2661940.5,      /* ~ -12000 */
+    1356309.5,       /* ~ -1000 */
+    1648009.0,       /* just inside pure Owen */
+    1648009.5,       /* J0000 - 73050: last pure-Owen day (<=) */
+    1648010.0,       /* blend, w ~ 0 */
+    1684534.5,       /* blend, w = 0.5 */
+    1721059.0,       /* blend, w ~ 1 */
+    1721059.5,       /* J0000: blend branch with w = 1 */
+    1721060.0,       /* pure Vondrak */
+    3182029.5,       /* J4000: last pure-Vondrak day (<=) */
+    3182030.0,       /* blend, w ~ 0 */
+    3218554.5,       /* blend, w = 0.5 */
+    3255079.5,       /* J4000 + 73050: blend branch with w = 1 */
+    3255080.0,       /* pure Owen */
+    3547279.5,       /* ~ 5000 */
+    7930279.5,       /* ~ 17000 */
+};
+static int n_vo_epochs = sizeof(vo_epochs) / sizeof(vo_epochs[0]);
 
 int main(void) {
     int i, m;
@@ -117,6 +141,18 @@ int main(void) {
         printf(",\n    {\"model\": \"Vondrak_JPLHOR_APPROX\", \"jd\": %.1f, \"eps\": %.20e}", 2437846.5, eps);
         eps = swi_epsiln(2460000.0, 524288);
         printf(",\n    {\"model\": \"Vondrak_JPLHOR_APPROX\", \"jd\": %.1f, \"eps\": %.20e}", 2460000.0, eps);
+    }
+
+    /* VondrakOwen across its span edges and transition bands; with JPLHOR_APPROX the
+     * dcor_eps_jpl offset is added after the blend */
+    set_prec_model(12, 12);
+    for (i = 0; i < n_vo_epochs; i++) {
+        double jd = vo_epochs[i];
+        double eps = swi_epsiln(jd, 0);
+        printf(",\n    {\"model\": \"VondrakOwen\", \"jd\": %.1f, \"eps\": %.20e}", jd, eps);
+        eps = swi_epsiln(jd, 524288);
+        printf(",\n    {\"model\": \"VondrakOwen_JPLHOR_APPROX\", \"jd\": %.1f, \"eps\": %.20e}",
+               jd, eps);
     }
 
     /* JPLHOR (DPSIDEPS_1980) path */

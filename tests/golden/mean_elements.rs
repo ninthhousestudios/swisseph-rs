@@ -1,6 +1,6 @@
 use serde::Deserialize;
 use std::collections::HashMap;
-use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig};
+use swisseph::{Body, CalcFlags, Ephemeris};
 
 #[derive(Deserialize)]
 struct MeanElementCase {
@@ -35,7 +35,7 @@ fn body_from_c_id(id: i32) -> Body {
 /// Build a Moshier `Ephemeris` for a given `sid_mode` (0 = tropical; non-zero is
 /// the raw C `swe_set_sid_mode` argument, ayanamsa index OR'd with SE_SIDBIT_*).
 fn make_eph(sid_mode: i32) -> Ephemeris {
-    let mut cfg = EphemerisConfig::default();
+    let mut cfg = crate::se2_config();
     if sid_mode != 0 {
         cfg.set_sidereal_mode(sid_mode, 0.0, 0.0);
     }

@@ -43,17 +43,17 @@ const TOPO: TopoPosition = TopoPosition {
 
 fn make_eph(eph_name: &str, sid_mode: i32) -> Ephemeris {
     let mut cfg = match eph_name {
-        "MOSEPH" => EphemerisConfig::default(),
+        "MOSEPH" => crate::se2_config(),
         "SWIEPH" => EphemerisConfig {
             ephemeris_source: EphemerisSource::Swiss,
             ephe_path: Some(crate::ephe_dir()),
-            ..EphemerisConfig::default()
+            ..crate::se2_config()
         },
         "JPLEPH" => EphemerisConfig {
             ephemeris_source: EphemerisSource::Jpl,
             ephe_path: Some(crate::ephe_dir()),
             jpl_filename: Some("de441.eph".to_string()),
-            ..EphemerisConfig::default()
+            ..crate::se2_config()
         },
         other => panic!("unexpected backend {other}"),
     };

@@ -7,7 +7,7 @@
 
 use std::f64::consts::PI;
 
-use crate::constants::{DEG180, DEG360, DEGTORAD, RADTODEG, TWOPI};
+use crate::constants::{DEG180, DEG360, DEGTORAD, J0000, J2000, J4000, RADTODEG, TWOPI};
 use crate::flags::SplitDegFlags;
 use crate::types::{DegreeParts, SiderealMode};
 
@@ -823,4 +823,70 @@ mod tests {
         let result = split_degrees(10.999999, SplitDegFlags::ROUND_SEC);
         assert_eq!(result.second_fraction, 0.0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// VondrakOwen span selection (shared by precession and obliquity)
+// ---------------------------------------------------------------------------
+
+/// 200 years in days: width of each Owen↔Vondrák transition band.
+const VONDRAK_OWEN_BAND: f64 = 2.0 * 36525.0;
+
+/// Which model(s) [`PrecessionModel::VondrakOwen`](crate::types::PrecessionModel::VondrakOwen)
+/// uses at a given epoch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum VondrakOwenSpan {
+    /// Before year −200 or after 4200.
+    Owen,
+    /// Years 0 to 4000.
+    Vondrak,
+    /// Inside a 200-year transition band.
+    Blend(VondrakOwenBlend),
+}
+
+/// Linear weight inside a transition band: `w` runs 0→1 with time across the band and is the
+/// weight of the model at the band's later edge (Vondrák before J2000, Owen after), as in C.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct VondrakOwenBlend {
+    w: f64,
+    before_j2000: bool,
+}
+
+impl VondrakOwenBlend {
+    /// Mix an Owen and a Vondrák value with C's operand order (bitwise fidelity).
+    pub(crate) fn mix(self, owen: f64, vondrak: f64) -> f64 {
+        let w = self.w;
+        if self.before_j2000 {
+            (1.0 - w) * owen + w * vondrak
+        } else {
+            (1.0 - w) * vondrak + w * owen
+        }
+    }
+}
+
+/// Port of the span test shared by C SE3 `swi_epsiln` and `swi_precess` for
+/// `SEMOD_PREC_VONDRAK_OWEN`, with `blend_weight` (swephlib.c SE3 888–894).
+pub(crate) fn vondrak_owen_span(jd: f64) -> VondrakOwenSpan {
+    if jd <= J0000 - VONDRAK_OWEN_BAND || jd > J4000 + VONDRAK_OWEN_BAND {
+        return VondrakOwenSpan::Owen;
+    }
+    if jd > J0000 && jd <= J4000 {
+        return VondrakOwenSpan::Vondrak;
+    }
+    let (j1, j2) = if jd <= J0000 {
+        (J0000 - VONDRAK_OWEN_BAND, J0000)
+    } else {
+        (J4000, J4000 + VONDRAK_OWEN_BAND)
+    };
+    let w = if jd <= j1 {
+        0.0
+    } else if jd >= j2 {
+        1.0
+    } else {
+        (jd - j1) / (j2 - j1)
+    };
+    VondrakOwenSpan::Blend(VondrakOwenBlend {
+        w,
+        before_j2000: jd < J2000,
+    })
 }

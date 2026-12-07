@@ -28,6 +28,8 @@ pub enum Error {
     InvalidCalendarType(i32),
     /// The integer does not map to a known [`DeltaTModel`](crate::types::DeltaTModel).
     InvalidDeltaTModel(i32),
+    /// The integer does not map to a known [`PrecessionModel`](crate::types::PrecessionModel).
+    InvalidPrecessionModel(i32),
     /// The year/month/day combination is not a valid calendar date.
     InvalidDate {
         /// Calendar year.
@@ -96,6 +98,7 @@ impl fmt::Display for Error {
             Self::InvalidSiderealMode(id) => write!(f, "invalid sidereal mode: {id}"),
             Self::InvalidCalendarType(id) => write!(f, "invalid calendar type: {id}"),
             Self::InvalidDeltaTModel(id) => write!(f, "invalid delta-T model: {id}"),
+            Self::InvalidPrecessionModel(id) => write!(f, "invalid precession model: {id}"),
             Self::InvalidDate { year, month, day } => {
                 write!(f, "invalid date: {year}-{month}-{day}")
             }
@@ -152,6 +155,7 @@ pub enum ErrorKind {
     InvalidSiderealMode,
     InvalidCalendarType,
     InvalidDeltaTModel,
+    InvalidPrecessionModel,
     InvalidDate,
     EphemerisNotAvailable,
     BeyondEphemerisLimits,
@@ -178,6 +182,7 @@ impl Error {
             Self::InvalidSiderealMode(_) => ErrorKind::InvalidSiderealMode,
             Self::InvalidCalendarType(_) => ErrorKind::InvalidCalendarType,
             Self::InvalidDeltaTModel(_) => ErrorKind::InvalidDeltaTModel,
+            Self::InvalidPrecessionModel(_) => ErrorKind::InvalidPrecessionModel,
             Self::InvalidDate { .. } => ErrorKind::InvalidDate,
             Self::EphemerisNotAvailable { .. } => ErrorKind::EphemerisNotAvailable,
             Self::BeyondEphemerisLimits { .. } => ErrorKind::BeyondEphemerisLimits,

@@ -66,6 +66,28 @@ mod utilities;
 
 use std::path::PathBuf;
 
+use swisseph::EphemerisConfig;
+use swisseph::types::{AstroModels, PrecessionModel};
+
+/// Astro models matching the se2 (C 2.10.04) oracle's defaults. SE3 made VondrakOwen the
+/// default precession (swisseph-rs/222); 2.10.04's default is Vondrák 2011. Every suite on the
+/// se2 oracle builds its models from this, not from `AstroModels::default()`.
+fn se2_astro_models() -> AstroModels {
+    AstroModels {
+        prec_longterm: PrecessionModel::Vondrak2011,
+        prec_shortterm: PrecessionModel::Vondrak2011,
+        ..AstroModels::default()
+    }
+}
+
+/// `EphemerisConfig::default()` with [`se2_astro_models`]: the config for se2-oracle suites.
+fn se2_config() -> EphemerisConfig {
+    EphemerisConfig {
+        astro_models: se2_astro_models(),
+        ..EphemerisConfig::default()
+    }
+}
+
 /// The crate-local ephemeris directory (`swisseph-rs/ephe`) — the same directory the C
 /// generators read (`tests/c-gen` → `../../ephe`). Every golden test reads ephe data from here.
 fn ephe_dir() -> PathBuf {

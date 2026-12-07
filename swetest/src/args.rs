@@ -390,13 +390,13 @@ fn models_from_codes(vals: &[i32; NSE_MODELS]) -> AstroModels {
     }
     if let Some(&v) = vals.get(1)
         && v > 0
-        && let Some(p) = prec_model(v)
+        && let Ok(p) = PrecessionModel::try_from(v)
     {
         m.prec_longterm = p;
     }
     if let Some(&v) = vals.get(2)
         && v > 0
-        && let Some(p) = prec_model(v)
+        && let Ok(p) = PrecessionModel::try_from(v)
     {
         m.prec_shortterm = p;
     }
@@ -450,23 +450,6 @@ fn models_from_codes(vals: &[i32; NSE_MODELS]) -> AstroModels {
         };
     }
     m
-}
-
-fn prec_model(v: i32) -> Option<PrecessionModel> {
-    match v {
-        1 => Some(PrecessionModel::IAU1976),
-        2 => Some(PrecessionModel::Laskar1986),
-        3 => Some(PrecessionModel::WillEpsLask),
-        4 => Some(PrecessionModel::Williams1994),
-        5 => Some(PrecessionModel::Simon1994),
-        6 => Some(PrecessionModel::IAU2000),
-        7 => Some(PrecessionModel::Bretagnon2003),
-        8 => Some(PrecessionModel::IAU2006),
-        9 => Some(PrecessionModel::Vondrak2011),
-        10 => Some(PrecessionModel::Owen1990),
-        11 => Some(PrecessionModel::Newcomb),
-        _ => None,
-    }
 }
 
 pub fn parse_args(args: &[String]) -> Result<SweTestArgs, String> {

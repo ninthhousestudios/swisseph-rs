@@ -113,7 +113,7 @@ fn golden_refrac_extended() {
 #[test]
 fn golden_azalt() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.azalt.iter().enumerate() {
         let dir = match c.dir.as_str() {
             "EclToHor" => AzAltDir::EclToHor,
@@ -134,7 +134,7 @@ fn golden_azalt() {
 #[test]
 fn golden_azalt_rev() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.azalt_rev.iter().enumerate() {
         let dir = match c.dir.as_str() {
             "HorToEcl" => HorDir::HorToEcl,

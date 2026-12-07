@@ -15,7 +15,7 @@ use std::f64::consts::TAU;
 
 use crate::constants::*;
 use crate::flags::CalcFlags;
-use crate::math::{owen_chebyshev_basis, poly_eval};
+use crate::math::{VondrakOwenSpan, owen_chebyshev_basis, poly_eval, vondrak_owen_span};
 use crate::types::*;
 
 const DCOR_EPS_JPL_TJD0: f64 = 2437846.5;
@@ -82,8 +82,19 @@ pub fn obliquity(jd: f64, flags: CalcFlags, models: &AstroModels) -> Epsilon {
     } else if prec_long == PrecessionModel::Owen1990 {
         obliquity_owen1990(jd) * DEGTORAD
     } else {
-        // Vondrák 2011 (default)
-        let mut eps = obliquity_vondrak2011(jd);
+        // Vondrák 2011, or the VondrakOwen blend (default since SE3). The JPLHOR_APPROX
+        // offset is applied after the blend (swephlib.c SE3 976–1015).
+        let mut eps = if prec_long == PrecessionModel::Vondrak2011 {
+            obliquity_vondrak2011(jd)
+        } else {
+            match vondrak_owen_span(jd) {
+                VondrakOwenSpan::Owen => obliquity_owen1990(jd) * DEGTORAD,
+                VondrakOwenSpan::Vondrak => obliquity_vondrak2011(jd),
+                VondrakOwenSpan::Blend(blend) => {
+                    blend.mix(obliquity_owen1990(jd) * DEGTORAD, obliquity_vondrak2011(jd))
+                }
+            }
+        };
         if flags.contains(CalcFlags::JPLHOR_APPROX) && models.jplhora_mode != JplHoraMode::V2 {
             eps += jpl_eps_correction(jd);
         }

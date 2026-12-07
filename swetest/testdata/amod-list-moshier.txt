@@ -16,7 +16,7 @@ DELTA T MODELS (D)
   (4): Espenak/Meeus 2006 (before 1633)
   (5): Stephenson/Morrison/Hohenkerk 2016 (before 1955)
 PRECESSION MODELS (P P) (long-term/short-term)
-  (0) (=9): Vondrák 2011
+  (0) (=12): Vondrák 2011 (+-2000 years), Owen 1990 beyond
   (1): IAU 1976 (Lieske)
   (2): Laskar 1986
   (3): Williams 1994 / Epsilon Laskar 1986
@@ -25,6 +25,7 @@ PRECESSION MODELS (P P) (long-term/short-term)
   (6): IAU 2000 (Lieske 1976, Mathews 2002)
   (7): Bretagnon 2003
   (8): IAU 2006 (Capitaine & alii)
+  (9): Vondrák 2011
   (10): Owen 1990
   (11): Newcomb 1895
 NUTATION MODELS (N)

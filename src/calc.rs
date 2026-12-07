@@ -312,7 +312,12 @@ pub(crate) fn precess_speed(
     ecl = cartesian_to_polar_with_speed(ecl);
 
     // Add precession rate to ecliptic longitude speed
-    if models.prec_longterm == PrecessionModel::Vondrak2011 {
+    // VondrakOwen shares the Vondrák rate here until the SE3 numerical-rate rewrite
+    // (D13, swisseph-rs/229) replaces this whole function.
+    if matches!(
+        models.prec_longterm,
+        PrecessionModel::Vondrak2011 | PrecessionModel::VondrakOwen
+    ) {
         let dpre = ldp_peps(jd);
         let dpre2 = ldp_peps(jd + 1.0);
         ecl[3] += (dpre2 - dpre) * fac;

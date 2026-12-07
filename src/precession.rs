@@ -15,7 +15,7 @@
 
 use crate::constants::*;
 use crate::flags::CalcFlags;
-use crate::math::owen_chebyshev_basis;
+use crate::math::{VondrakOwenSpan, owen_chebyshev_basis, vondrak_owen_span};
 use crate::obliquity;
 use crate::types::*;
 
@@ -163,8 +163,33 @@ pub fn precess(
         );
     } else if prec_long == PrecessionModel::Owen1990 {
         precess_3(pos, jd, flags, PrecessionModel::Owen1990, direction);
-    } else {
+    } else if prec_long == PrecessionModel::Vondrak2011 {
         precess_3(pos, jd, flags, PrecessionModel::Vondrak2011, direction);
+    } else {
+        // VondrakOwen: blend the two rotated vectors, not the angles (swephlib.c SE3 1427–1452).
+        match vondrak_owen_span(jd) {
+            VondrakOwenSpan::Owen => {
+                precess_3(pos, jd, flags, PrecessionModel::Owen1990, direction)
+            }
+            VondrakOwenSpan::Vondrak => {
+                precess_3(pos, jd, flags, PrecessionModel::Vondrak2011, direction);
+            }
+            VondrakOwenSpan::Blend(blend) => {
+                let mut owen = *pos;
+                let mut vondrak = *pos;
+                precess_3(&mut owen, jd, flags, PrecessionModel::Owen1990, direction);
+                precess_3(
+                    &mut vondrak,
+                    jd,
+                    flags,
+                    PrecessionModel::Vondrak2011,
+                    direction,
+                );
+                for i in 0..3 {
+                    pos[i] = blend.mix(owen[i], vondrak[i]);
+                }
+            }
+        }
     }
 }
 

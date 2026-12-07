@@ -813,7 +813,7 @@ pub struct FileData {
 // Astronomical model enums
 // ---------------------------------------------------------------------------
 
-/// Precession model selection. C: models 1–11 in `swe_set_astro_models` slots 1/2.
+/// Precession model selection. C: models 1–12 in `swe_set_astro_models` slots 1/2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(i32)]
@@ -840,6 +840,32 @@ pub enum PrecessionModel {
     Owen1990 = 10,
     /// Newcomb precession model.
     Newcomb = 11,
+    /// Vondrák 2011 between years 0 and 4000, Owen 1990 before −200 and after 4200, linear
+    /// blend of the two in the 200-year bands between. Default since SE3 (C
+    /// `SEMOD_PREC_VONDRAK_OWEN`).
+    VondrakOwen = 12,
+}
+
+impl TryFrom<i32> for PrecessionModel {
+    type Error = crate::Error;
+
+    fn try_from(v: i32) -> std::result::Result<Self, Self::Error> {
+        match v {
+            1 => Ok(Self::IAU1976),
+            2 => Ok(Self::Laskar1986),
+            3 => Ok(Self::WillEpsLask),
+            4 => Ok(Self::Williams1994),
+            5 => Ok(Self::Simon1994),
+            6 => Ok(Self::IAU2000),
+            7 => Ok(Self::Bretagnon2003),
+            8 => Ok(Self::IAU2006),
+            9 => Ok(Self::Vondrak2011),
+            10 => Ok(Self::Owen1990),
+            11 => Ok(Self::Newcomb),
+            12 => Ok(Self::VondrakOwen),
+            _ => Err(crate::Error::InvalidPrecessionModel(v)),
+        }
+    }
 }
 
 /// Nutation model selection. C: `swe_set_astro_models` slot 3.
@@ -1139,8 +1165,8 @@ impl Default for AstroModels {
     fn default() -> Self {
         Self {
             delta_t: DeltaTModel::StephensonEtc2020,
-            prec_longterm: PrecessionModel::Vondrak2011,
-            prec_shortterm: PrecessionModel::Vondrak2011,
+            prec_longterm: PrecessionModel::VondrakOwen,
+            prec_shortterm: PrecessionModel::VondrakOwen,
             nutation: NutationModel::IAU2000B,
             bias: BiasModel::IAU2006,
             jplhor_mode: JplHorMode::LongAgreement,
@@ -1154,17 +1180,30 @@ impl Default for AstroModels {
 mod tests {
     use super::*;
 
-    /// C 2.10.04 `swe_set_astro_models("")` resolves to `AMODELS_SE_2_1004`
-    /// ("6,9,9,4,3,0,0,4", slot order D,P,P,N,B,J,J,S; 0 = C default).
+    /// SE3 `swe_set_astro_models("")` resolves to `AMODELS_SE_3_00`
+    /// ("6,12,12,4,3,0,0,4", slot order D,P,P,N,B,J,J,S; 0 = C default).
     #[test]
-    fn default_astro_models_match_se_2_1004_preset() {
+    fn default_astro_models_match_se_3_00_preset() {
         let m = AstroModels::default();
         assert_eq!(m.delta_t as i32, 6);
-        assert_eq!(m.prec_longterm as i32, 9);
-        assert_eq!(m.prec_shortterm as i32, 9);
+        assert_eq!(m.prec_longterm as i32, 12);
+        assert_eq!(m.prec_shortterm as i32, 12);
         assert_eq!(m.nutation as i32, 4);
         assert_eq!(m.bias as i32, 3);
         assert_eq!(m.sidereal_time as i32, 4);
+    }
+
+    #[test]
+    fn precession_model_try_from_round_trips() {
+        for v in 1..=12 {
+            assert_eq!(PrecessionModel::try_from(v).map(|m| m as i32).ok(), Some(v));
+        }
+        assert_eq!(
+            PrecessionModel::try_from(12).ok(),
+            Some(PrecessionModel::VondrakOwen)
+        );
+        assert!(PrecessionModel::try_from(0).is_err());
+        assert!(PrecessionModel::try_from(13).is_err());
     }
 
     #[test]

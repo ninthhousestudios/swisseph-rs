@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/222 */
+/* golden-oracle: se2 pending swisseph-rs/226 */
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>

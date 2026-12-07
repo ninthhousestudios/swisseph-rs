@@ -111,6 +111,12 @@ on Swiss files. Each adoption task records which semantics the Moshier path keep
 **Do not port SE3 bug D14.** `swi_approx_jplhor` reads past `dcor_ra_jpl` for ~2012–2013 under
 `JPLHOR_APPROX`. Exclude that window from any SE3 golden comparison.
 
+**se2 suites pin the 2.10.04 model defaults.** SE3 changed `AstroModels::default()` (precession
+VondrakOwen, swisseph-rs/222), so an se2-oracle suite builds its config from `se2_config()` /
+`se2_astro_models()` in `tests/golden/main.rs`, never from the defaults. A suite flipped to se3
+goes back to the defaults. Before 0 CE and after 4000 CE the two precession defaults differ by up
+to ~237".
+
 ### Triage of the SE3 regeneration (2026-12-07)
 
 Method: each generator was run against SE3 and its JSON swapped in alone, then the golden tests
@@ -120,9 +126,15 @@ UNDOCUMENTED in §29.3).
 | Outcome | Suites |
 |---|---|
 | se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
-| se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) |
-| se2 pending | asteroid, asteroid_numbered (229, 223) · plmoon (229) · calc_sweph, calc_jpl (229, 230) · jpl_denum (229, 224) · azalt (222, 232) · file_boundary (222, 229, 231) · fixstar_aya_boundary (222, 229) · fictitious_elements, jpl_moon_edge, sidereal_time (222) · heliacal_internals (230, 232) · utilities (226, 238) |
+| se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) |
+| se2 pending | asteroid, asteroid_numbered (229, 223) · plmoon (229) · calc_sweph, calc_jpl (229, 230) · jpl_denum (229, 224) · azalt (232) · file_boundary (229, 231) · fixstar_aya_boundary (229) · jpl_moon_edge (230) · sidereal_time (226) · heliacal_internals (230, 232) · utilities (226, 238) |
 | se2 moshier | 30 Moshier-mixed generators, split pending in swisseph-rs/240; 4 fallback suites + partial_files/partial_install (239, 220); 3 Moshier-only |
+
+Re-attributed when 222 landed, by C probes against both oracles' `libswe.a` with model 9 forced
+in SE3. jpl_moon_edge: SE3 with model 9 still moves the apparent Moon by 2.5e-7° at the DE441
+start, while TRUEPOS|NOABERR is unchanged, so the cause is D4 Moon light-time (230).
+sidereal_time: SE3 with model 9 equals SE2 before 0 CE, and the ΔT values differ after 2000, so
+the cause is 226.
 
 Attributions for the Moshier-mixed suites' Swiss rows come from the delta catalogue, not from
 per-case measurement. swisseph-rs/240 measures them after the split.

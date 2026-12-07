@@ -56,8 +56,32 @@ static struct model_info prec_models[] = {
     {"Vondrak2011", 9},
     {"Owen1990", 10},
     {"Newcomb", 11},
+    {"VondrakOwen", 12},
 };
 static int n_prec_models = sizeof(prec_models) / sizeof(prec_models[0]);
+
+/* SEMOD_PREC_VONDRAK_OWEN (12) span edges (swisseph-rs/222): J0000 = 1721059.5, J4000 =
+ * 3182029.5, 200-yr bands [J0000-73050, J0000] and [J4000, J4000+73050], plus -13000..17000. */
+static double vo_epochs[] = {
+    -3027190.5,      /* ~ -13000 */
+    -2661940.5,      /* ~ -12000 */
+    1356309.5,       /* ~ -1000 */
+    1648009.0,       /* just inside pure Owen */
+    1648009.5,       /* J0000 - 73050: last pure-Owen day (<=) */
+    1648010.0,       /* blend, w ~ 0 */
+    1684534.5,       /* blend, w = 0.5 */
+    1721059.0,       /* blend, w ~ 1 */
+    1721059.5,       /* J0000: blend branch with w = 1 */
+    1721060.0,       /* pure Vondrak */
+    3182029.5,       /* J4000: last pure-Vondrak day (<=) */
+    3182030.0,       /* blend, w ~ 0 */
+    3218554.5,       /* blend, w = 0.5 */
+    3255079.5,       /* J4000 + 73050: blend branch with w = 1 */
+    3255080.0,       /* pure Owen */
+    3547279.5,       /* ~ 5000 */
+    7930279.5,       /* ~ 17000 */
+};
+static int n_vo_epochs = sizeof(vo_epochs) / sizeof(vo_epochs[0]);
 
 int main(void) {
     int i, m, d;
@@ -70,7 +94,7 @@ int main(void) {
     printf("{\n");
     printf("  \"precession\": [\n");
 
-    /* All 11 models × both directions × all epochs */
+    /* All 12 models × both directions × all epochs */
     for (m = 0; m < n_prec_models; m++) {
         set_prec_model(prec_models[m].id, prec_models[m].id);
         for (d = 0; d < 2; d++) {
@@ -150,6 +174,23 @@ int main(void) {
         }
     }
 
+    /* VondrakOwen across its span edges and transition bands */
+    set_prec_model(12, 12);
+    for (d = 0; d < 2; d++) {
+        for (i = 0; i < n_vo_epochs; i++) {
+            double jd = vo_epochs[i];
+            double x[3] = {input[0], input[1], input[2]};
+            swi_precess(x, jd, 0, directions[d]);
+            printf(",\n    {\"model\": \"VondrakOwen\", \"direction\": \"%s\", "
+                   "\"jd\": %.1f, \"flags\": 0, "
+                   "\"input\": [%.20e, %.20e, %.20e], "
+                   "\"output\": [%.20e, %.20e, %.20e]}",
+                   dir_names[d], jd,
+                   input[0], input[1], input[2],
+                   x[0], x[1], x[2]);
+        }
+    }
+
     /* Mixed short-term/long-term routing tests */
     {
         struct {
@@ -199,8 +240,9 @@ int main(void) {
     /* Roundtrip tests: precess J2000->Date then Date->J2000 should recover original */
     {
         double rt_epochs[] = {2415020.0, 2488070.0, 2817045.0, 990544.5};
-        int rt_models[] = {1, 2, 8, 9, 10};
-        const char *rt_names[] = {"IAU1976", "Laskar1986", "IAU2006", "Vondrak2011", "Owen1990"};
+        int rt_models[] = {1, 2, 8, 9, 10, 12};
+        const char *rt_names[] = {"IAU1976", "Laskar1986", "IAU2006", "Vondrak2011", "Owen1990",
+                                  "VondrakOwen"};
         int n_rt_epochs = sizeof(rt_epochs) / sizeof(rt_epochs[0]);
         int n_rt_models = sizeof(rt_models) / sizeof(rt_models[0]);
         int rm, ri;

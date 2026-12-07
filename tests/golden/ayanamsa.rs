@@ -2,7 +2,6 @@ use serde::Deserialize;
 use swisseph::ayanamsa;
 use swisseph::config::EphemerisConfig;
 use swisseph::flags::CalcFlags;
-use swisseph::types::AstroModels;
 
 #[derive(Deserialize)]
 struct AyaCase {
@@ -36,7 +35,7 @@ fn load() -> GoldenData {
 }
 
 fn config_for_index(index: i32) -> EphemerisConfig {
-    let mut cfg = EphemerisConfig::default();
+    let mut cfg = crate::se2_config();
     cfg.set_sidereal_mode(index, 0.0, 0.0);
     cfg
 }
@@ -47,7 +46,7 @@ fn golden_ayanamsa_no_nut() {
     let flags = CalcFlags::MOSEPH | CalcFlags::NONUT;
     for (i, c) in data.cases.iter().enumerate() {
         let cfg = config_for_index(c.index);
-        let models = AstroModels::default();
+        let models = crate::se2_astro_models();
         let result = ayanamsa::get_ayanamsa_ex(&cfg, c.tjd, flags, &models)
             .unwrap_or_else(|e| panic!("case {i} (idx={} tjd={}): {e}", c.index, c.tjd));
         let label = format!("case {i} (idx={} tjd={:.6})", c.index, c.tjd);
@@ -61,7 +60,7 @@ fn golden_ayanamsa_with_nut() {
     let flags = CalcFlags::MOSEPH;
     for (i, c) in data.cases.iter().enumerate() {
         let cfg = config_for_index(c.index);
-        let models = AstroModels::default();
+        let models = crate::se2_astro_models();
         let result = ayanamsa::get_ayanamsa_ex_nut(&cfg, c.tjd, flags, &models)
             .unwrap_or_else(|e| panic!("case {i} (idx={} tjd={}): {e}", c.index, c.tjd));
         let label = format!("case {i} (idx={} tjd={:.6})", c.index, c.tjd);
@@ -75,7 +74,7 @@ fn golden_ayanamsa_speed() {
     let flags = CalcFlags::MOSEPH;
     for (i, c) in data.cases.iter().enumerate() {
         let cfg = config_for_index(c.index);
-        let models = AstroModels::default();
+        let models = crate::se2_astro_models();
         let result = ayanamsa::get_ayanamsa_with_speed(&cfg, c.tjd, flags, &models)
             .unwrap_or_else(|e| panic!("case {i} (idx={} tjd={}): {e}", c.index, c.tjd));
         let label = format!("case {i} (idx={} tjd={:.6}) speed", c.index, c.tjd);
@@ -88,9 +87,9 @@ fn golden_ayanamsa_user_mode() {
     let data = load();
     let flags = CalcFlags::MOSEPH | CalcFlags::NONUT;
     for (i, c) in data.user.iter().enumerate() {
-        let mut cfg = EphemerisConfig::default();
+        let mut cfg = crate::se2_config();
         cfg.set_sidereal_mode(255, c.t0, c.ayan_t0);
-        let models = AstroModels::default();
+        let models = crate::se2_astro_models();
         let result = ayanamsa::get_ayanamsa_ex(&cfg, c.tjd, flags, &models)
             .unwrap_or_else(|e| panic!("user case {i}: {e}"));
         let label = format!(

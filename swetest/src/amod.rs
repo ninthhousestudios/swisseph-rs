@@ -43,7 +43,7 @@ const SIDT: usize = 7;
 
 // Highest model number per kind (C `SEMOD_N*`).
 const NDELTAT: i32 = 6;
-const NPREC: i32 = 11;
+const NPREC: i32 = 12;
 const NNUT: i32 = 5;
 const NBIAS: i32 = 3;
 const NSIDT: i32 = 4;
@@ -108,6 +108,7 @@ fn precession_model(code: i32, iflag: CalcFlags, s: &mut String) {
         9 => "Vondrák 2011",
         10 => "Owen 1990",
         11 => "Newcomb 1895",
+        12 => "Vondrák 2011 (+-2000 years), Owen 1990 beyond",
         _ => return,
     };
     set(s, name);
@@ -311,23 +312,24 @@ mod tests {
             .expect("-amod sets amod")
     }
 
-    // Expected strings are C 2.10.04 swetest output (`-b1.1.2000 -p0 -head -amod…`).
+    // Expected strings are C 2.10.04 swetest output (`-b1.1.2000 -p0 -head -amod…`), with the
+    // precession default moved to SE3's model 12 (swisseph-rs/222).
 
     #[test]
     fn swiss_report_with_hint_shows_defaults_as_zero() {
         assert_eq!(
-            report(&amod("5,9,9,4"), CalcFlags::SWIEPH),
+            report(&amod("5,12,12,4"), CalcFlags::SWIEPH),
             "JPL eph. 441; tidal acc. Moon used by SE: -25.9360\n\
              Swiss Ephemeris compressed files sepl*/semo*\n\
              Delta T (long-term): Stephenson/Morrison/Hohenkerk 2016 (before 1955)\n\
-             Precession: Vondrák 2011\n\
+             Precession: Vondrák 2011 (+-2000 years), Owen 1990 beyond\n\
              Nutation: IAU 2000B (Mathews)\n\
              Frame bias: IAU 2006\n\
              Sid. time: IERS Convention 2010 + long-term extension by Astrodienst\n\
              swetest parameters:      D P P N B J J S\n\
              \x20                   -amod5,0,0,0,0,0,0,0, -tidacc-25.936000\n\
              For list of all available astronomical models, add a '+' to the version string\n\
-             (swetest parameter -amod5,9,9,4+ or -amod5,0,0,0,0,0,0,0,+)\n"
+             (swetest parameter -amod5,12,12,4+ or -amod5,0,0,0,0,0,0,0,+)\n"
         );
     }
 
@@ -365,6 +367,6 @@ mod tests {
     #[test]
     fn default_codes_match_c_semod_defaults() {
         // SEMOD_DELTAT/PREC/PREC_SHORT/NUT/BIAS/JPLHOR/JPLHORA/SIDT_DEFAULT
-        assert_eq!(default_codes(), [6, 9, 9, 4, 3, 1, 3, 4]);
+        assert_eq!(default_codes(), [6, 12, 12, 4, 3, 1, 3, 4]);
     }
 }

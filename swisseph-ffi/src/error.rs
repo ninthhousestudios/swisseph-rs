@@ -62,6 +62,7 @@ pub fn error_code(err: &Error) -> i32 {
         ErrorKind::InvalidSiderealMode => SweErrorCode::InvalidSiderealMode,
         ErrorKind::InvalidCalendarType => SweErrorCode::InvalidCalendarType,
         ErrorKind::InvalidDeltaTModel => SweErrorCode::InvalidArg,
+        ErrorKind::InvalidPrecessionModel => SweErrorCode::InvalidArg,
         ErrorKind::InvalidDate => SweErrorCode::InvalidDate,
         ErrorKind::EphemerisNotAvailable => SweErrorCode::EphemerisNotAvailable,
         ErrorKind::BeyondEphemerisLimits => SweErrorCode::BeyondEphemerisLimits,

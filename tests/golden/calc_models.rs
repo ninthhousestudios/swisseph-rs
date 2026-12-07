@@ -56,7 +56,7 @@ fn golden_calc_models() {
 
     let mut failures = Vec::new();
     for (i, c) in cases.iter().enumerate() {
-        let base = AstroModels::default();
+        let base = crate::se2_astro_models();
         let models = AstroModels {
             prec_longterm: prec_model(c.prec_long, base.prec_longterm),
             prec_shortterm: prec_model(c.prec_short, base.prec_shortterm),
@@ -64,7 +64,7 @@ fn golden_calc_models() {
         };
         let eph = Ephemeris::new(EphemerisConfig {
             astro_models: models,
-            ..EphemerisConfig::default()
+            ..crate::se2_config()
         })
         .expect("invariant: default Moshier config constructs");
         let body = body_from_c_id(c.body);

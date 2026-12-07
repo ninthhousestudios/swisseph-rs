@@ -39,7 +39,8 @@ fn models_for_prec(name: &str) -> AstroModels {
         "Vondrak2011" => PrecessionModel::Vondrak2011,
         "Owen1990" => PrecessionModel::Owen1990,
         "Newcomb" => PrecessionModel::Newcomb,
-        _ => return AstroModels::default(),
+        "VondrakOwen" => PrecessionModel::VondrakOwen,
+        other => panic!("unknown precession model in golden data: {other}"),
     };
     AstroModels {
         prec_longterm: prec,
@@ -109,6 +110,7 @@ fn golden_precession() {
         let uses_trig = matches!(
             base_model,
             "Vondrak2011"
+                | "VondrakOwen"
                 | "Owen1990"
                 | "Laskar1986"
                 | "Simon1994"

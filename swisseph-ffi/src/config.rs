@@ -217,21 +217,7 @@ fn apply_astro_models(config: &mut EphemerisConfig, c: &SweConfig) -> Result<(),
 }
 
 fn prec_model_from_i32(v: i32) -> Option<swisseph::PrecessionModel> {
-    use swisseph::PrecessionModel;
-    match v {
-        1 => Some(PrecessionModel::IAU1976),
-        2 => Some(PrecessionModel::Laskar1986),
-        3 => Some(PrecessionModel::WillEpsLask),
-        4 => Some(PrecessionModel::Williams1994),
-        5 => Some(PrecessionModel::Simon1994),
-        6 => Some(PrecessionModel::IAU2000),
-        7 => Some(PrecessionModel::Bretagnon2003),
-        8 => Some(PrecessionModel::IAU2006),
-        9 => Some(PrecessionModel::Vondrak2011),
-        10 => Some(PrecessionModel::Owen1990),
-        11 => Some(PrecessionModel::Newcomb),
-        _ => None,
-    }
+    swisseph::PrecessionModel::try_from(v).ok()
 }
 
 fn nutation_model_from_i32(v: i32) -> Option<swisseph::NutationModel> {

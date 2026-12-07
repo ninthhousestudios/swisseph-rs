@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/222 */
+/* golden-oracle: se3 */
 /*
  * Generates golden reference data for the fictitious-planet element layer:
  * resolved elements (after check_t_terms) and raw swi_osc_el_plan output.
