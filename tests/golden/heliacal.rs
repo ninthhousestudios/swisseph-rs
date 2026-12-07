@@ -77,17 +77,16 @@ struct GoldenData {
     events: Vec<EventCase>,
 }
 
+/// Split generator (swisseph-rs/240): MOSEPH cases from se2 (`heliacal.json`), Swiss
+/// cases from the `golden-oracle-files` oracle (`heliacal_files.json`).
 fn load() -> GoldenData {
-    let path = super::golden_data_path("heliacal.json");
-    let data = std::fs::read_to_string(path).expect("read heliacal.json");
-    serde_json::from_str(&data).expect("parse heliacal.json")
+    crate::load_split_sections!("heliacal", GoldenData; vis_limit, arcvis, helangle, pheno, events)
 }
 
 fn make_eph() -> Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: swisseph::EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..Default::default()
+        ..crate::files_config("heliacal")
     };
     Ephemeris::new(config).unwrap()
 }
@@ -95,7 +94,7 @@ fn make_eph() -> Ephemeris {
 fn make_eph_moseph() -> Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: swisseph::EphemerisSource::Moshier,
-        ..Default::default()
+        ..crate::se2_config()
     };
     Ephemeris::new(config).unwrap()
 }

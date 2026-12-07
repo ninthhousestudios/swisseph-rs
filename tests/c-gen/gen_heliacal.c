@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/232,230 (SE3: topocentric D9-D11, Ra D46, Moon D4; as heliacal_internals) */
 /*
  * Generates golden reference data for the heliacal public API: swe_vis_limit_mag.
  * This harness links libswe.a normally (does NOT #include swehel.c).
@@ -18,6 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 /* Cairo observer */
 static double dgeo[3] = {31.25, 30.1, 30.0};
@@ -41,6 +43,7 @@ static void emit_case(int *first, double tjd, const char *objname,
 
 static void run_case(int *first, double tjd, const char *obj,
                      int helflag, const char *flag_desc, int epheflag) {
+    if (!gen_want(helflag)) return;
     double datm[4], dobs[6], dret[8];
     char objname[256];
     memcpy(datm, datm_default, sizeof(datm));
@@ -61,6 +64,7 @@ static void run_case(int *first, double tjd, const char *obj,
 static void run_case_optic(int *first, double tjd, const char *obj,
                            int helflag, const char *flag_desc, int epheflag,
                            double *dobs_custom) {
+    if (!gen_want(helflag)) return;
     double datm[4], dobs[6], dret[8];
     char objname[256];
     memcpy(datm, datm_default, sizeof(datm));
@@ -199,6 +203,7 @@ int main(void) {
      */
     printf("\"arcvis\": [\n");
     first = 1;
+    if (gen_files())
     {
         double mags[] = {-4.6, -1.46, 0.5, 2.0};
         int nmags = 4;
@@ -309,6 +314,7 @@ int main(void) {
      */
     printf("\"helangle\": [\n");
     first = 1;
+    if (gen_files())
     {
         double mags[] = {-4.6, -1.46, 0.5, 2.0};
         int nmags = 4;
@@ -479,6 +485,7 @@ int main(void) {
         int ncases = sizeof(cases) / sizeof(cases[0]);
 
         for (int i = 0; i < ncases; i++) {
+            if (!gen_want(cases[i].helflag)) continue;
             double datm[4], dobs[6], darr[50];
             char objname[256], serr[256];
             memcpy(datm, datm_default, sizeof(datm));
@@ -568,6 +575,7 @@ int main(void) {
         int ncases = sizeof(cases) / sizeof(cases[0]);
 
         for (int i = 0; i < ncases; i++) {
+            if (!gen_want(cases[i].helflag)) continue;
             double datm[4], dobs[6], dret[3];
             char objname[256], serr[256];
             memcpy(datm, datm_default, sizeof(datm));

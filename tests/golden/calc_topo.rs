@@ -15,12 +15,10 @@ struct CalcTopoCase {
     output: [f64; 6],
 }
 
+/// Split generator (swisseph-rs/240): Moshier rows from se2, Swiss/JPL rows from the
+/// `golden-oracle-files` oracle.
 fn load() -> Vec<CalcTopoCase> {
-    let path = super::golden_data_path("calc_topo.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split("calc_topo")
 }
 
 fn jpl_file_exists() -> bool {
@@ -43,20 +41,18 @@ fn build_ephemeris(ephemeris: &str, topo: TopoPosition) -> Ephemeris {
     let config = match ephemeris {
         "moshier" => EphemerisConfig {
             topographic: Some(topo),
-            ..Default::default()
+            ..crate::se2_config()
         },
         "sweph" => EphemerisConfig {
             ephemeris_source: EphemerisSource::Swiss,
-            ephe_path: Some(crate::ephe_dir()),
             topographic: Some(topo),
-            ..Default::default()
+            ..crate::files_config("calc_topo")
         },
         "jpl" => EphemerisConfig {
             ephemeris_source: EphemerisSource::Jpl,
-            ephe_path: Some(crate::ephe_dir()),
             jpl_filename: Some("de441.eph".to_string()),
             topographic: Some(topo),
-            ..Default::default()
+            ..crate::files_config("calc_topo")
         },
         other => panic!("unexpected ephemeris source {other}"),
     };
@@ -151,8 +147,7 @@ fn golden_calc_topo() {
 fn topoctr_without_observer_fails_for_planet_and_star() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..Default::default()
+        ..crate::files_config("calc_topo")
     })
     .expect("sweph opens");
     let fl = CalcFlags::SWIEPH | CalcFlags::TOPOCTR;

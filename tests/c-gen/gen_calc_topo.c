@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/232,229,230 (SE3: topocentric observer D9-D11, speeds D1/D3/D13, Moon D4) */
 /*
  * Generates golden reference data for topocentric swe_calc (SEFLG_TOPOCTR).
  *
@@ -28,6 +29,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 struct observer {
     double lon, lat, alt;
@@ -112,6 +114,7 @@ int main(void) {
 
     /* --- Moshier: full matrix, no file I/O. --- */
     swe_set_ephe_path(NULL);
+    if (gen_moshier())
     for (int io = 0; io < NOBS_FULL; io++) {
         swe_set_topo(observers_full[io].lon, observers_full[io].lat, observers_full[io].alt);
         for (int ib = 0; ib < NBODIES; ib++) {
@@ -134,6 +137,7 @@ int main(void) {
     }
 
     /* --- SWIEPH: reduced observers, all bodies/epochs/flag-shapes. --- */
+    if (gen_files())
     for (int io = 0; io < NOBS_REDUCED; io++) {
         for (int ib = 0; ib < NBODIES; ib++) {
             for (int ie = 0; ie < NEPOCHS_REDUCED; ie++) {
@@ -161,6 +165,7 @@ int main(void) {
     }
 
     /* --- JPL: reduced observers, all bodies/epochs/flag-shapes. --- */
+    if (gen_files())
     for (int io = 0; io < NOBS_REDUCED; io++) {
         for (int ib = 0; ib < NBODIES; ib++) {
             for (int ie = 0; ie < NEPOCHS_REDUCED; ie++) {
