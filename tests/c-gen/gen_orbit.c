@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for the orbital-elements module (PNOC 6):
  *   swe_get_orbital_elements  ("elements" key)

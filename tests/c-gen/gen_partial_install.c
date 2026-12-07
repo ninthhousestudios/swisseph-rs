@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (.se1 file selection/partial installs; SE3 reads only .se3 -- swisseph-rs/220, /239) */
 /*
  * Golden data for .se1 file selection with a PARTIAL install: only
  * sepl_18.se1 + semo_18.se1 (the most common deployment), swisseph-rs/181.

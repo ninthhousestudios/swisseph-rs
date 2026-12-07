@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for fictitious planets (swe_calc, ipl 40–58).
  * Battery: 12 bodies × 4 epochs × 6 flag combos ≈ 288 cases (minus C errors).

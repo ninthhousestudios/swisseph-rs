@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for the heliocentric calc pipeline
  * (swe_calc with SEFLG_HELCTR) across all three backends in one file.

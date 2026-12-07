@@ -1,3 +1,4 @@
+/* golden-oracle: se3 (test checks name lookup + positions only; xx[3..5] in the JSON are SE3 speeds, see swisseph-rs/229, /224) */
 /*
  * Golden data for swe_fixstar2 NAME RESOLUTION (swisseph-rs/214):
  *  - every traditional name that occurs more than once in sefstars.txt

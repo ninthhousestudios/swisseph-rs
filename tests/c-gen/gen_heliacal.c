@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for the heliacal public API: swe_vis_limit_mag.
  * This harness links libswe.a normally (does NOT #include swehel.c).

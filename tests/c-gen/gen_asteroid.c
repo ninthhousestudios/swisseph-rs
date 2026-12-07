@@ -1,3 +1,4 @@
+/* golden-oracle: se2 pending swisseph-rs/229,223 */
 /*
  * Generates golden reference data for asteroid calc pipeline.
  *

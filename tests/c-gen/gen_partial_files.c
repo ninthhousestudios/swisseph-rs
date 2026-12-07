@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (.se1 file selection/partial installs; SE3 reads only .se3 -- swisseph-rs/220, /239) */
 /*
  * Golden data for a PARTIAL .se1 file set: per-file Moshier fallback
  * (swisseph-rs/206).

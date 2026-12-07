@@ -1,3 +1,4 @@
+/* golden-oracle: se3 */
 /*
  * Golden data generator for swisseph.rs differential tests.
  *

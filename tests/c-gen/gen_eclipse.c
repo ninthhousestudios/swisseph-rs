@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for the eclipse module: swe_sol_eclipse_where
  * (RSE 5, swisseph-rs/72), swe_sol_eclipse_how (RSE 6, swisseph-rs/73),

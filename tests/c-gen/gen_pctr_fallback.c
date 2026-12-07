@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier/missing-file fallback semantics, removed in SE3 -- swisseph-rs/239) */
 /*
  * Golden data for swe_calc_pctr with a requested Swiss/JPL ephemeris that is
  * not available (no files), so C falls back to Moshier (swisseph-rs/212).

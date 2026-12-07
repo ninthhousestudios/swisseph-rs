@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for the osculating lunar node (SE_TRUE_NODE)
  * and osculating apogee / "true Lilith" (SE_OSCU_APOG) through swe_calc

@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier/missing-file fallback semantics, removed in SE3 -- swisseph-rs/239) */
 /*
  * Golden data for C's JPL -> Moshier fallback on BEYOND_EPH_LIMITS
  * (swisseph-rs/184), using de200.eph (2305424.5 .. 2513392.5, both edges

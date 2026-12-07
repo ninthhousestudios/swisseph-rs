@@ -4,7 +4,7 @@ Differential tests that assert our Rust output matches the C Swiss Ephemeris lib
 
 ## How it works
 
-1. A C program (`tools/golden_gen.c`) links against `../swisseph/libswe.a` and calls C functions with curated edge-case inputs
+1. C generators (`tests/c-gen/gen_*.c`, `tools/golden_gen.c`) link against a C oracle's `libswe.a` (SE3 or 2.10.04, see "C oracles") and call C functions with curated edge-case inputs
 2. It outputs JSON golden data files to `tests/golden-data/`
 3. Rust integration tests (`tests/golden/`) deserialize the JSON and compare against our implementations
 
@@ -36,28 +36,87 @@ tests/
 
 ## Regenerating golden data
 
-Requires the C library built at `../swisseph/`:
+Requires the two C checkouts `../swisseph` (2.10.04) and `../swisseph3` (SE3 3.00):
 
 ```sh
-cd ../swisseph && git apply ../swisseph-rs/tests/c-gen/swecl-test-hook.patch && make libswe.a
-cd ../swisseph-rs && tools/regen-golden.sh            # all generators
-tools/regen-golden.sh houses eclipse                  # or a subset
+tools/regen-golden.sh                    # all generators, each against its declared oracle
+tools/regen-golden.sh houses eclipse     # or a subset
+GOLDEN_ORACLE=se3 tools/regen-golden.sh calc_sweph   # triage only: override the declared oracle;
+                                                     # never commit that output
 ```
 
-`swecl-test-hook.patch` adds `swi_test_eclipse_where_dcore` (needed by `gen_eclipse`); the
-script refuses to run without it. Generators run from `tests/c-gen/` and read
-`swisseph-rs/ephe` (`../../ephe`); build/run logs go to `/tmp/swisseph-rs-regen-golden/`.
+The script builds each oracle's `libswe.a` out of tree in `target/golden-oracle/{se2,se3}`
+(incremental; the checkouts are never modified) and applies `tests/c-gen/swecl-test-hook.patch`
+there (`swi_test_eclipse_where_dcore`, needed by `gen_eclipse`). Generators run from
+`tests/c-gen/` and read `swisseph-rs/ephe` (`../../ephe`); build/run logs go to
+`/tmp/swisseph-rs-regen-golden/`.
 
 **One ephe directory.** Rust tests read the same `swisseph-rs/ephe` through `ephe_dir()` in
 `tests/golden/main.rs`. Unit tests, benches and `tools/bench_c` use `CARGO_MANIFEST_DIR/ephe`.
 Don't point a test at `../swisseph/ephe`: its upstream `sefstars.txt` (~1600-line `alCMa`) is
 not the port's 4248-line `alfCMa` catalog.
 
-Current oracle: upstream C v2.10.04 (+ post-tag fixes up to 255717a).
-
 Golden data files are checked into git so CI doesn't need the C toolchain. Regenerate when:
 - Adding new test vectors or a new module
 - The C library version changes
+- An SE3 adoption task lands (flip its suites' oracle, see below)
+
+`partial_files.json` embeds a random temp-dir name in `serr`; a regen changes those strings
+only. Don't commit that churn alone.
+
+## C oracles (swisseph-rs/219)
+
+Upstream moved to SE3 (`../swisseph3`), which **removed Moshier** (`SEFLG_MOSEPH` is aliased to
+`SEFLG_SWIEPH`). The port keeps Moshier, so there are two oracles:
+
+| Oracle | C source | Used for |
+|---|---|---|
+| `se3` | `../swisseph3` (3.00) | default for everything without Moshier |
+| `se2` | `../swisseph` (2.10.04 + fixes to 255717a) | Moshier, permanently; and Swiss/JPL suites whose SE3 semantics the port has not adopted yet |
+
+Every generator (`tests/c-gen/gen_*.c`, `tools/golden_gen.c`) declares its oracle in a first-line
+comment. A missing declaration is an error.
+
+- `golden-oracle: se3`
+- `golden-oracle: se2 moshier (<why>)` is permanent. The suite has Moshier cases (an SE3 run would
+  silently put Swiss values in Moshier rows), Moshier/missing-file fallback semantics, or `.se1`
+  file-selection semantics.
+- `golden-oracle: se2 pending swisseph-rs/N[,M]` means the suite is known to fail against SE3
+  until those tasks land. The task that lands last flips the line to `se3`, regenerates, and the
+  tests must pass. **Don't loosen tolerances to absorb an SE3 diff.**
+
+**SE3 ephemeris files.** SE3 does not read `sepl*/semo*/seas*.se1`. se3 runs set
+`SE_EPHE_PATH=swisseph-rs/ephe:swisseph3/ephe`, so planets come from `.se3` (or the built-in
+1200–2400 data) and stars/seorbel/asteroid files come from `swisseph-rs/ephe` first. The `.se3`
+data is bit-identical to the DE441 `.se1` rebuilds in `ephe/`. Except: the Moon lives in
+`sepl_*.se3`, whose start is the nominal 600-year boundary, while `semo_*.se1` starts ~9 days
+earlier. So the first-day file rule picks a different file for the Moon on the first day of a
+file (measured at 1800-01-01: 2.3e-12 AU). Because `SE_EPHE_PATH` overrides every
+`swe_set_ephe_path()`, a se3 generator may only use `"../../ephe"` or `NULL`. The script refuses
+anything else.
+
+**No-oracle combinations.** Moshier combined with an SE3-only pipeline change has no C oracle.
+Examples: Moshier + `VondrakOwen` precession, Moshier + the SE3 apparent-speed terms. These are
+verified compositionally: the Moshier raw backend against 2.10.04, and the pipeline against SE3
+on Swiss files. Each adoption task records which semantics the Moshier path keeps.
+
+**Do not port SE3 bug D14.** `swi_approx_jplhor` reads past `dcor_ra_jpl` for ~2012–2013 under
+`JPLHOR_APPROX`. Exclude that window from any SE3 golden comparison.
+
+### Triage of the SE3 regeneration (2026-12-07)
+
+Method: each generator was run against SE3 and its JSON swapped in alone, then the golden tests
+were run. SE2→SE3 C changes are catalogued in `docs/c-ref-se3-delta.md` (D1–D58; most are
+UNDOCUMENTED in §29.3).
+
+| Outcome | Suites |
+|---|---|
+| se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
+| se2 pending | asteroid, asteroid_numbered (229, 223) · plmoon (229) · calc_sweph, calc_jpl (229, 230) · jpl_denum (229, 224) · azalt (222, 232) · file_boundary (222, 229, 231) · fixstar_aya_boundary (222, 229) · fictitious_elements, jpl_moon_edge, sidereal_time (222) · heliacal_internals (230, 232) · sweph_eval (220) · utilities (226, 238) |
+| se2 moshier | 30 Moshier-mixed generators, split pending in swisseph-rs/240; 4 fallback suites + partial_files/partial_install (239, 220); 3 Moshier-only |
+
+Attributions for the Moshier-mixed suites' Swiss rows come from the delta catalogue, not from
+per-case measurement. swisseph-rs/240 measures them after the split.
 
 ## Current coverage
 

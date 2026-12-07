@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for the rise/set/meridian-transit full algorithm:
  * swe_rise_trans_true_hor (SE_BIT_FORCE_SLOW_METHOD is included in rsmi for clarity, though it

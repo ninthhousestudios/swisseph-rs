@@ -1,3 +1,4 @@
+/* golden-oracle: se2 pending swisseph-rs/222,232 */
 /*
  * Generates golden reference data for atmospheric refraction and horizontal-coordinate
  * transforms: swe_refrac, swe_refrac_extended, swe_azalt, swe_azalt_rev.

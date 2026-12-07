@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for sidereal calc via swe_calc with
  * SEFLG_SIDEREAL (default-branch modes, ECL_T0, and SSY_PLANE).

@@ -1,3 +1,4 @@
+/* golden-oracle: se3 */
 /*
  * Generates golden reference data for SE1 file header parsing.
  * Standalone parser — reads the binary format directly without linking

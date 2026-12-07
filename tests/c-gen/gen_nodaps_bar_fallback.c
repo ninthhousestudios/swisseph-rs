@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier/missing-file fallback semantics, removed in SE3 -- swisseph-rs/239) */
 /*
  * Golden data for swe_nod_aps SE_NODBIT_OSCU_BAR with a requested Swiss/JPL
  * ephemeris that is not available (no files), so C falls back to Moshier

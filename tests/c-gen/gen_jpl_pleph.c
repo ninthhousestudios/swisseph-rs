@@ -1,3 +1,4 @@
+/* golden-oracle: se3 */
 /*
  * Generates golden reference data for jpl_pleph (swi_pleph) interpolation.
  * Forces the JPL file open via swe_calc, then calls swi_pleph directly for a

@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier-only generator) */
 /*
  * Generates golden reference data for the Moshier backend wrapper layer.
  * Calls swe_calc with flags that disable all corrections, requesting

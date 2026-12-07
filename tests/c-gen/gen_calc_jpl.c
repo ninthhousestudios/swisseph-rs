@@ -1,3 +1,4 @@
+/* golden-oracle: se2 pending swisseph-rs/229,230 */
 /*
  * Generates golden reference data for the JPL DE ephemeris calc pipeline.
  * Uses swe_calc with SEFLG_JPLEPH against de441.eph stored in swisseph-rs/ephe/.

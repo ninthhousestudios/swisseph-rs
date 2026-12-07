@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /* Golden data for the external delta-T table (C init_dt, swephlib.c:3249-3293):
  * swe_deltat.txt / sedeltat.txt in the ephemeris path override and extend dt[].
  *

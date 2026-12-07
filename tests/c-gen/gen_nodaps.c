@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for swe_nod_aps: mean (swisseph-rs/85,
  * PNOC 4) and osculating (swisseph-rs/86, PNOC 5) branches.

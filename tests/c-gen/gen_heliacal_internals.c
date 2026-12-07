@@ -1,3 +1,4 @@
+/* golden-oracle: se2 pending swisseph-rs/230,232 */
 /*
  * Generates golden reference data for the heliacal module's pure-math
  * atmospheric extinction and optics layer (swehel.c static functions).

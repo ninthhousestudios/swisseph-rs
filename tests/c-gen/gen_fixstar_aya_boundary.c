@@ -1,3 +1,4 @@
+/* golden-oracle: se2 pending swisseph-rs/222,229 */
 /*
  * Golden data for star-based sidereal ayanamsa at .se1 file boundaries
  * (swisseph-rs/182).

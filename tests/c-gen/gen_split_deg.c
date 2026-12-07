@@ -1,3 +1,4 @@
+/* golden-oracle: se3 */
 /*
  * Golden data for swe_split_deg with SE_SPLIT_DEG_NAKSHATRA (swisseph-rs/216):
  * C split_deg_nakshatra, its KEEP_SIGN/KEEP_DEG/ROUND_* interaction, the 2.10.04

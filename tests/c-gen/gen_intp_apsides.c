@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
 /*
  * Generates golden reference data for the interpolated lunar apsides
  * SE_INTP_APOG (21) / SE_INTP_PERG (22) through swe_calc (intp_apsides +

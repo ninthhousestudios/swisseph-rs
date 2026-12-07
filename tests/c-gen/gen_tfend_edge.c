@@ -1,3 +1,4 @@
+/* golden-oracle: se3 */
 /*
  * Golden data for an SE1 evaluation at exactly a body's file tfend
  * (2.10.04 get_new_segment clamp: iseg == nndx -> nndx - 1; swisseph-rs/169).

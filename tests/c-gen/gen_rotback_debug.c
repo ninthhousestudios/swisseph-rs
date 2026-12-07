@@ -1,3 +1,4 @@
+/* golden-oracle: se2 moshier (debug-only, no golden output) */
 #include <stdio.h>
 #include <math.h>
 #include "swephexp.h"
