@@ -3568,7 +3568,8 @@ impl Ephemeris {
         use crate::constants::*;
         use crate::corrections::{aberr_light, deflect_light};
         use crate::math::{
-            cartesian_to_polar_with_speed, polar_to_cartesian_with_speed, rotate_x_sincos,
+            cartesian_to_polar_with_speed, polar_to_cartesian_with_speed, radial_speed,
+            rotate_x_sincos,
         };
         use crate::nutation::nutation;
         use crate::obliquity::obliquity;
@@ -3669,6 +3670,13 @@ impl Ephemeris {
                 x[i + 3] -= xpo[i + 3]; // subtract observer velocity
             }
         }
+
+        // Distance speed from the geometric position and velocity (SE3 §29.3 g, D47,
+        // sweph.c 6681-6688). Deflection and aberration turn the direction but keep the
+        // distance; their numerical speeds carry rounding noise of ~3e-10 × distance per
+        // day, up to 100 % of the radial velocity of a distant star. Reinstated as the
+        // radial component before the polar conversion (step 15b).
+        let (_, rdot) = radial_speed(&x);
 
         // Step 8: Gravitational deflection (dt=0 for stars, matching C).
         // C's swi_deflect_light internally computes e = earth_bary - sun_bary = earth_helio,
@@ -3812,6 +3820,15 @@ impl Ephemeris {
                 x[0] -= daya_val * DEGTORAD;
                 x[3] -= daya_sp * DEGTORAD;
                 x = polar_to_cartesian_with_speed(x);
+            }
+        }
+
+        // Step 15b: distance speed = rdot (sweph.c 6777-6782): replace the radial
+        // component of the velocity, keep the tangential one (the angular speeds).
+        if !config.se2_semantics.fixstar_numeric_dist_speed {
+            let (r, vr) = radial_speed(&x);
+            for i in 0..3 {
+                x[i + 3] += (rdot - vr) * x[i] / r;
             }
         }
 

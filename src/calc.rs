@@ -3446,6 +3446,7 @@ mod tests {
         let se2 = EphemerisConfig {
             se2_semantics: crate::config::Se2Semantics {
                 helctr_noaberr: true,
+                ..Default::default()
             },
             ..swiss
         };

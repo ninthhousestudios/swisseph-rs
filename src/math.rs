@@ -186,6 +186,13 @@ pub fn chebyshev_deriv(x: f64, coeffs: &[f64]) -> f64 {
 // Vector algebra (swephlib.c: swi_cross_prod, swi_dot_prod_unit)
 // ---------------------------------------------------------------------------
 
+/// Distance `|x|` and radial velocity `x·v/|x|` of a Cartesian position+speed
+/// vector, evaluated as C's `dot_prod(x, v) / sqrt(square_sum(x))`.
+pub(crate) fn radial_speed(x: &[f64; 6]) -> (f64, f64) {
+    let r = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt();
+    (r, (x[0] * x[3] + x[1] * x[4] + x[2] * x[5]) / r)
+}
+
 /// Cross product `a × b`. Port of `swi_cross_prod` (swephlib.c:160-165).
 pub fn cross_prod(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [

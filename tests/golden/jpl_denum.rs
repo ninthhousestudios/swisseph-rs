@@ -85,7 +85,7 @@ fn jpl_denum_200_skips_frame_bias_like_c() {
         ephemeris_source: EphemerisSource::Jpl,
         ephe_path: Some(crate::ephe_dir()),
         jpl_filename: Some("de200.eph".into()),
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .expect("de200.eph required in ephe/");
 

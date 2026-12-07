@@ -20,6 +20,7 @@ mod file_boundary;
 mod fixstar;
 mod fixstar_aya_boundary;
 mod fixstar_ayanamsa;
+mod fixstar_dist_speed;
 mod fixstar_lookup;
 mod helctr_aberr;
 mod heliacal;
@@ -88,6 +89,7 @@ fn se2_config() -> EphemerisConfig {
         astro_models: se2_astro_models(),
         se2_semantics: swisseph::Se2Semantics {
             helctr_noaberr: true,
+            fixstar_numeric_dist_speed: true,
         },
         ..EphemerisConfig::default()
     }

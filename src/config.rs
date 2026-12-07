@@ -97,6 +97,10 @@ pub struct Se2Semantics {
     /// `SEFLG_HELCTR` forces `SEFLG_NOABERR` for every body: no aberration from the Sun's
     /// barycentric motion (SE3 §29.3 f, swisseph-rs/223).
     pub helctr_noaberr: bool,
+    /// Fixed-star distance speed from the numerical speeds of deflection and aberration
+    /// (rounding noise up to 100 % of the value) instead of the geometric radial velocity
+    /// (SE3 §29.3 g, swisseph-rs/224).
+    pub fixstar_numeric_dist_speed: bool,
 }
 
 impl Default for EphemerisConfig {

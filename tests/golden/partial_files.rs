@@ -70,7 +70,7 @@ fn golden_partial_files() {
             let eph = Ephemeris::new(EphemerisConfig {
                 ephemeris_source: EphemerisSource::Swiss,
                 ephe_path: Some(scenario_dir(name)),
-                ..EphemerisConfig::default()
+                ..crate::se2_config()
             })
             .unwrap_or_else(|e| panic!("{name}: partial Swiss set loads: {e}"));
             (name, eph)

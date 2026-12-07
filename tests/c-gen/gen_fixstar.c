@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/237,224,229 (SE3: SgrA* position D49, distance speed, lon/lat speeds D3/D13) */
+/* golden-oracle-files: se2 pending swisseph-rs/237,229 (SE3: SgrA* position D49, lon/lat speeds D3/D13) */
 /*
  * Generates golden reference data for swe_fixstar2 (Moshier backend).
  *
