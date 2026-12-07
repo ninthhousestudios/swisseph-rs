@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/226,238 (SE3: delta T table/2027 value, tid acc for the -1 sentinel D20) */
+/* golden-oracle-files: se3 */
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -113,7 +113,7 @@ static double test_epochs[] = {
     2437665.5,          /* switch to tables */
     2437666.5,          /* just past */
 
-    /* TABEND 2033 and transition window */
+    /* TABEND 2033 (SE2; SE3: 2027) and transition window */
     2463598.5,          /* ~2033.0 */
     2463963.5,          /* ~2034.0 */
     2500124.5,          /* ~2133 (end of 100-year blend) */

@@ -16,7 +16,6 @@ use crate::calc::SwephPositions;
 #[cfg(feature = "swisseph-files")]
 use crate::calc::SwephProvider;
 use crate::config::EphemerisConfig;
-use crate::date::LEAP_SECONDS;
 use crate::error::Error;
 use crate::flags::{CalcFlags, EclipseFlags, SiderealBits};
 use crate::types::{Body, DeltaT, EphemerisSource, JdUt1};
@@ -98,7 +97,6 @@ pub struct Ephemeris {
     /// to re-derive the correct tid_acc when per-call flags select a different
     /// ephemeris source than the configured one (e.g. MOSEPH on a Swiss config).
     user_tidal_acceleration: Option<f64>,
-    leap_seconds: Vec<i32>,
     #[cfg(feature = "swisseph-files")]
     planet_files: Vec<crate::sweph_file::SwissEphFile>,
     #[cfg(feature = "swisseph-files")]
@@ -122,13 +120,11 @@ impl Ephemeris {
     /// explicitly set.
     pub fn new(mut config: EphemerisConfig) -> crate::Result<Self> {
         let user_tidal_acceleration = config.tidal_acceleration;
-        let leap_seconds = Self::build_leap_seconds(&config)?;
         // C init_dt: swe_deltat.txt / sedeltat.txt from the ephemeris path, silent if absent.
         if config.delta_t_table.is_none() {
-            config.delta_t_table = config
-                .ephe_path
-                .as_deref()
-                .and_then(crate::deltat::table::DeltaTTable::load);
+            config.delta_t_table = config.ephe_path.as_deref().and_then(|dir| {
+                crate::deltat::table::DeltaTTable::load(dir, config.se2_semantics.deltat_table())
+            });
         }
 
         #[cfg(feature = "jpl")]
@@ -294,7 +290,6 @@ impl Ephemeris {
         Ok(Self {
             config,
             user_tidal_acceleration,
-            leap_seconds,
             #[cfg(feature = "swisseph-files")]
             planet_files,
             #[cfg(feature = "swisseph-files")]
@@ -391,9 +386,10 @@ impl Ephemeris {
         }
     }
 
-    /// Returns the effective leap-second table (built-in + any extras from config).
-    pub fn leap_seconds(&self) -> &[i32] {
-        &self.leap_seconds
+    /// The leap-second table ([`crate::date::LEAP_SECONDS`]). Fixed: the CGPM decided on no
+    /// further leap seconds, and SE3 dropped the `seleapsec.txt` extension (swisseph-rs/226).
+    pub fn leap_seconds(&self) -> &'static [i32] {
+        &crate::date::LEAP_SECONDS
     }
 
     /// Look up the SE1 orbital-element metadata (H, G, diameter) for a numbered asteroid.
@@ -3985,42 +3981,6 @@ impl Ephemeris {
         // shortest difference so a 360° wrap between samples doesn't blow up the
         // speed (~3.6e5 deg/day spike). diff_degrees returns a value in (-180,180].
         Ok((d0, crate::math::diff_degrees(d0, d2) / TINTV))
-    }
-
-    fn build_leap_seconds(config: &EphemerisConfig) -> crate::Result<Vec<i32>> {
-        let last_hardcoded = *LEAP_SECONDS.last().expect(
-            "LEAP_SECONDS constant array is empty; the codebase has been critically misconfigured",
-        );
-        let mut table: Vec<i32> = LEAP_SECONDS.to_vec();
-        // Merge extra entries from config
-        for &entry in &config.extra_leap_seconds {
-            if entry > last_hardcoded && !table.contains(&entry) {
-                table.push(entry);
-            }
-        }
-        // Parse file if provided
-        if let Some(path) = &config.leap_seconds_file {
-            match fs::read_to_string(path) {
-                Ok(contents) => {
-                    for line in contents.lines() {
-                        let trimmed = line.trim();
-                        if trimmed.is_empty() || trimmed.starts_with('#') {
-                            continue;
-                        }
-                        if let Ok(ndat) = trimmed.parse::<i32>()
-                            && ndat > last_hardcoded
-                            && !table.contains(&ndat)
-                        {
-                            table.push(ndat);
-                        }
-                    }
-                }
-                Err(_) if !path.exists() => {} // silently ignore missing file, matching C behavior
-                Err(_) => return Err(Error::FileNotFound(path.clone())),
-            }
-        }
-        table.sort_unstable();
-        Ok(table)
     }
 
     // -----------------------------------------------------------------------

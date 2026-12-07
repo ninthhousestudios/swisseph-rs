@@ -42,9 +42,9 @@ fn config_for_model(model: SiderealTimeModel) -> EphemerisConfig {
         tidal_acceleration: Some(TIDAL_DEFAULT),
         astro_models: AstroModels {
             sidereal_time: model,
-            ..crate::se2_astro_models()
+            ..AstroModels::default()
         },
-        ..crate::se2_config()
+        ..EphemerisConfig::default()
     }
 }
 

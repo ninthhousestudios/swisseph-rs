@@ -24,7 +24,7 @@ fn load() -> GoldenData {
     crate::load_split_sections!("deltat", GoldenData; deltat)
 }
 
-fn parse_model(name: &str) -> DeltaTModel {
+pub(crate) fn parse_model(name: &str) -> DeltaTModel {
     match name {
         "StephensonMorrison1984" => DeltaTModel::StephensonMorrison1984,
         "Stephenson1997" => DeltaTModel::Stephenson1997,

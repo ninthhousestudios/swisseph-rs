@@ -439,10 +439,11 @@ pub fn calc_deltat(tjd: f64, config: &EphemerisConfig) -> f64 {
     // C's static dt[] after init_dt: the file override when one was loaded. (C's 1600-1620
     // blends read dt[0] without calling init_dt, so they see the override only once some
     // earlier call reached the table — the stateless port always uses it.)
+    let builtin = config.se2_semantics.deltat_table();
     let dt = config
         .delta_t_table
         .as_ref()
-        .map_or(&DT[..], |t| t.values());
+        .map_or(builtin, |t| t.values());
     // A loaded table always reaches past 2000 (DeltaTTable::parse), so it is never empty.
     let dt_1620 = dt.first().copied().unwrap_or(DT[0]);
     let tid_acc = resolve_tidal_acceleration(config);

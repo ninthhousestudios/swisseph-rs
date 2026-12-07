@@ -69,10 +69,6 @@ pub struct EphemerisConfig {
     /// is kept. Not serialized: it is re-read from `ephe_path` on construction.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub delta_t_table: Option<crate::deltat::table::DeltaTTable>,
-    /// Extra leap-second years beyond the built-in table.
-    pub extra_leap_seconds: Vec<i32>,
-    /// Path to a custom leap-seconds file (overrides built-in table entirely).
-    pub leap_seconds_file: Option<PathBuf>,
     /// MPC numbers of asteroids whose `.se1` files should be opened. Stateless design
     /// requires declaring which asteroids are needed upfront.
     pub asteroid_numbers: Vec<i32>,
@@ -105,9 +101,23 @@ pub struct Se2Semantics {
     /// sidereal houses) as `acos` of the dot product, with ~1 mas steps near 0, instead of
     /// `atan2` (SE3 §29.3 h, m, swisseph-rs/225).
     pub acos_angles: bool,
+    /// The built-in delta-T table of SE 2.10.04, ending 2033 with the USNO 2022 predictions
+    /// for 2026–2033 (and 69.2093 s for 2023.0), instead of SE3's table ending with the IERS
+    /// value for 2027.0 (SE3 §29.3 j, swisseph-rs/226).
+    pub deltat_table_2033: bool,
 }
 
 impl Se2Semantics {
+    /// The built-in yearly delta-T table (seconds, index 0 = 1620): [`crate::deltat::data::DT`],
+    /// or under [`Self::deltat_table_2033`] SE 2.10.04's [`crate::deltat::data::DT_SE2`].
+    pub(crate) fn deltat_table(self) -> &'static [f64] {
+        if self.deltat_table_2033 {
+            &crate::deltat::data::DT_SE2
+        } else {
+            &crate::deltat::data::DT
+        }
+    }
+
     /// Angle between `x` and `y` in radians: [`crate::math::vec_angle`], or under
     /// [`Self::acos_angles`] SE 2.10.04's `acos(swi_dot_prod_unit(x, y))`.
     pub(crate) fn vec_angle(self, x: [f64; 3], y: [f64; 3]) -> f64 {
@@ -135,8 +145,6 @@ impl Default for EphemerisConfig {
             tidal_acceleration: None,
             delta_t_userdef: None,
             delta_t_table: None,
-            extra_leap_seconds: Vec::new(),
-            leap_seconds_file: None,
             asteroid_numbers: Vec::new(),
             planet_moon_numbers: Vec::new(),
             se2_semantics: Se2Semantics::default(),

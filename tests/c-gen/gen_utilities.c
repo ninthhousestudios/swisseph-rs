@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/226,238 */
+/* golden-oracle: se2 pending swisseph-rs/238 */
 /*
  * Generates golden reference data for utility functions (swisseph-rs/124):
  * swe_time_equ, swe_lmt_to_lat, swe_lat_to_lmt, swe_get_planet_name,

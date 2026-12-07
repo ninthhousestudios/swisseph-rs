@@ -9,7 +9,7 @@
 /// First year covered by the [`DT`] tabulated delta-T table.
 pub const TABSTART: i32 = 1620;
 /// Number of entries in the [`DT`] tabulated delta-T table.
-pub const TABSIZ: usize = 414;
+pub const TABSIZ: usize = 408;
 
 /// First year covered by the [`DT2`] (Morrison & Stephenson 2004) table.
 pub const TAB2_START: i32 = -1000;
@@ -21,8 +21,8 @@ pub const TAB97_START: i32 = -500;
 /// Year step between entries of the [`DT97`] table.
 pub const TAB97_STEP: i32 = 50;
 
-/// Tabulated delta-T values 1620–2033, one entry per year, units: seconds.
-/// Source: swephlib.c (v2.10.04) dt[], TABEND 2033
+/// Tabulated delta-T values 1620–2027, one entry per year, units: seconds.
+/// Source: swephlib.c (SE3) dt[], TABEND 2027
 pub const DT: [f64; TABSIZ] = [
     // 1620–1659
     124.00, 119.00, 115.00, 110.00, 106.00, 102.00, 98.00, 95.00, 91.00, 88.00, 85.00, 82.00, 79.00,
@@ -68,11 +68,39 @@ pub const DT: [f64; TABSIZ] = [
     63.8285, 64.0908, 64.2998, 64.4734, 64.5736, 64.6876, 64.8452, 65.1464, 65.4574, 65.7768,
     // 2010–2019
     66.0699, 66.3246, 66.6030, 66.9069, 67.2810, 67.6439, 68.1024, 68.5927, 68.9676, 69.2202,
-    // 2020–2025 (measured, maia.usno.navy.mil/ser7/deltat.data)
-    69.3612, 69.3594, 69.2945, 69.2093, 69.1752, 69.1377,
-    // Extrapolated, preliminary (deltat.preds): 2026–2033
-    69.05, 69.14, 69.34, 69.63, 69.97, 70.32, 70.62, 70.98,
+    // 2020–2026 (measured)
+    69.3612, 69.3594, 69.2945, 69.2039, 69.1752, 69.1377, 69.1099,
+    // 2027.0 predicted, IERS Bulletin A of 26 Nov 2026 (UT1-UTC = -0.12274 s); after the
+    // table end the polynomial takes over (transition within 100 years)
+    69.3067,
 ];
+
+/// SE 2.10.04's table end: its `dt[]` ran to 2033 with USNO predictions for 2026–2033.
+pub const TABSIZ_SE2: usize = 414;
+
+/// SE 2.10.04's `dt[]` values from 2023 on: the pre-correction 2023.0 value and the USNO
+/// 2022 predictions 2026–2033 (swisseph 2.10.04 swephlib.c dt[]).
+const DT_SE2_FROM_2023: [f64; 11] = [
+    69.2093, 69.1752, 69.1377, 69.05, 69.14, 69.34, 69.63, 69.97, 70.32, 70.62, 70.98,
+];
+
+/// SE 2.10.04's tabulated delta-T, 1620–2033: [`DT`] up to 2022, then [`DT_SE2_FROM_2023`].
+/// Used only under [`crate::config::Se2Semantics::deltat_table_2033`] (swisseph-rs/226).
+pub const DT_SE2: [f64; TABSIZ_SE2] = {
+    const SPLIT: usize = (2023 - TABSTART) as usize;
+    let mut t = [0.0_f64; TABSIZ_SE2];
+    let mut i = 0;
+    while i < SPLIT {
+        t[i] = DT[i];
+        i += 1;
+    }
+    let mut j = 0;
+    while j < DT_SE2_FROM_2023.len() {
+        t[SPLIT + j] = DT_SE2_FROM_2023[j];
+        j += 1;
+    }
+    t
+};
 
 /// Stephenson & Morrison 1995/1997: −500 to 1600, step 50 years, units: seconds.
 /// 43 entries. Source: swephlib.c:2523–2533

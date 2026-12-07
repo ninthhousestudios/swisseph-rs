@@ -16,8 +16,6 @@ pub struct SweConfig {
     pub ephe_path: *const c_char,
     /// JPL filename (e.g. "de441.eph"). NULL = default.
     pub jpl_filename: *const c_char,
-    /// Path to a custom leap-seconds file. NULL = use built-in table.
-    pub leap_seconds_file: *const c_char,
 
     // -- Sidereal --
     /// If true, sidereal mode is active.
@@ -54,10 +52,6 @@ pub struct SweConfig {
     pub planet_moon_numbers: *const i32,
     /// Length of planet_moon_numbers array.
     pub planet_moon_numbers_len: usize,
-    /// Pointer to extra leap-second years. NULL + len=0 means empty.
-    pub extra_leap_seconds: *const i32,
-    /// Length of extra_leap_seconds array.
-    pub extra_leap_seconds_len: usize,
 
     // -- Astro models (i32 each, 0 = library default) --
     /// Precession long-term model (C `SEMOD_PREC_*`, 1..=12). 0 = default
@@ -93,7 +87,6 @@ pub unsafe extern "C" fn swisseph_config_default(config: *mut SweConfig) {
             ephemeris_source: 0,
             ephe_path: std::ptr::null(),
             jpl_filename: std::ptr::null(),
-            leap_seconds_file: std::ptr::null(),
             has_sidereal: false,
             sid_mode: 0,
             sid_t0: 0.0,
@@ -108,8 +101,6 @@ pub unsafe extern "C" fn swisseph_config_default(config: *mut SweConfig) {
             asteroid_numbers_len: 0,
             planet_moon_numbers: std::ptr::null(),
             planet_moon_numbers_len: 0,
-            extra_leap_seconds: std::ptr::null(),
-            extra_leap_seconds_len: 0,
             astro_model_prec_longterm: 0,
             astro_model_prec_shortterm: 0,
             astro_model_nutation: 0,
@@ -134,13 +125,11 @@ pub(crate) unsafe fn config_to_rust(c: &SweConfig) -> Result<EphemerisConfig, &'
 
     let ephe_path = unsafe { nullable_cstr_to_pathbuf(c.ephe_path)? };
     let jpl_filename = unsafe { nullable_cstr_to_string(c.jpl_filename)? };
-    let leap_seconds_file = unsafe { nullable_cstr_to_pathbuf(c.leap_seconds_file)? };
 
     let mut config = EphemerisConfig {
         ephemeris_source,
         ephe_path,
         jpl_filename,
-        leap_seconds_file,
         tidal_acceleration: if c.tidal_acceleration.is_nan() {
             None
         } else {
@@ -171,8 +160,6 @@ pub(crate) unsafe fn config_to_rust(c: &SweConfig) -> Result<EphemerisConfig, &'
         unsafe { slice_from_ptr(c.asteroid_numbers, c.asteroid_numbers_len)? };
     config.planet_moon_numbers =
         unsafe { slice_from_ptr(c.planet_moon_numbers, c.planet_moon_numbers_len)? };
-    config.extra_leap_seconds =
-        unsafe { slice_from_ptr(c.extra_leap_seconds, c.extra_leap_seconds_len)? };
 
     // Astro models — 0 means "default", non-zero is the raw C enum value
     apply_astro_models(&mut config, c)?;

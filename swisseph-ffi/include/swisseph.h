@@ -81,8 +81,6 @@ typedef struct SweConfig {
   const char *ephe_path;
   // JPL filename (e.g. "de441.eph"). NULL = default.
   const char *jpl_filename;
-  // Path to a custom leap-seconds file. NULL = use built-in table.
-  const char *leap_seconds_file;
   // If true, sidereal mode is active.
   bool has_sidereal;
   // Raw swe_set_sid_mode value (bits 0-7 = mode index, upper bits = SiderealBits).
@@ -111,10 +109,6 @@ typedef struct SweConfig {
   const int32_t *planet_moon_numbers;
   // Length of planet_moon_numbers array.
   uintptr_t planet_moon_numbers_len;
-  // Pointer to extra leap-second years. NULL + len=0 means empty.
-  const int32_t *extra_leap_seconds;
-  // Length of extra_leap_seconds array.
-  uintptr_t extra_leap_seconds_len;
   // Precession long-term model (C `SEMOD_PREC_*`, 1..=12). 0 = default
   // (12, Vondrák 2011 / Owen 1990 — SE3's `SEMOD_PREC_DEFAULT`).
   int32_t astro_model_prec_longterm;

@@ -13,6 +13,7 @@ mod corrections;
 mod crossings;
 mod date;
 mod deltat;
+mod deltat_se3;
 mod eclipse;
 mod fictitious;
 mod fictitious_elements;
@@ -92,6 +93,7 @@ fn se2_config() -> EphemerisConfig {
             helctr_noaberr: true,
             fixstar_numeric_dist_speed: true,
             acos_angles: true,
+            deltat_table_2033: true,
         },
         ..EphemerisConfig::default()
     }
