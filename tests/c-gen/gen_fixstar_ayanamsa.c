@@ -1,4 +1,4 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: se2 moshier (Moshier-only generator) */
 /*
  * Generates golden reference data for the 12 fixed-star ayanamsa modes.
  * Tests swe_get_ayanamsa_ex for each mode, plus swe_calc with SEFLG_SIDEREAL

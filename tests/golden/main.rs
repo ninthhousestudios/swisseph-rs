@@ -106,6 +106,113 @@ fn ephe_se3_dir() -> PathBuf {
     dir
 }
 
+/// The C oracle a golden JSON was generated against (docs/golden-testing.md § "C oracles").
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Oracle {
+    /// Swiss Ephemeris 2.10.04 (`../swisseph`).
+    Se2,
+    /// Swiss Ephemeris 3.00 (`../swisseph3`).
+    Se3,
+}
+
+/// The oracle of a split generator's files half (swisseph-rs/240): the first word of the
+/// `golden-oracle-files:` line in `tests/c-gen/gen_<generator>.c`, the same line
+/// `tools/regen-golden.sh` reads, so flipping it and regenerating also flips the test config.
+fn files_oracle(generator: &str) -> Oracle {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/c-gen")
+        .join(format!("gen_{generator}.c"));
+    let src = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
+    let word = src
+        .lines()
+        .find_map(|l| l.split_once("golden-oracle-files:"))
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .unwrap_or_else(|| panic!("{}: no 'golden-oracle-files:' line", path.display()));
+    match word {
+        "se2" => Oracle::Se2,
+        "se3" => Oracle::Se3,
+        other => panic!("{}: unknown oracle '{other}'", path.display()),
+    }
+}
+
+/// `EphemerisConfig` for the files half of split generator `generator`: the ephe directory
+/// and astro models its oracle used. Callers set `ephemeris_source` (and anything else).
+fn files_config(generator: &str) -> EphemerisConfig {
+    match files_oracle(generator) {
+        Oracle::Se2 => EphemerisConfig {
+            ephe_path: Some(ephe_dir()),
+            ..se2_config()
+        },
+        Oracle::Se3 => EphemerisConfig {
+            ephe_path: Some(ephe_se3_install_dir()),
+            ..EphemerisConfig::default()
+        },
+    }
+}
+
+/// What C SE3 sees through `SE_EPHE_PATH=swisseph-rs/ephe:swisseph3/ephe`: every entry of
+/// `ephe/` except the `sepl/semo/seas*.se1` files SE3 refuses, plus the `.se3` planet files
+/// from `ephe/se3/`. Built once as a symlink tree under `CARGO_TARGET_TMPDIR`.
+fn ephe_se3_install_dir() -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dst = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("ephe-se3-install");
+        if dst.join("sepl_18.se3").exists() {
+            return dst;
+        }
+        // Build beside the target and rename, so concurrent test processes never see a
+        // half-built tree.
+        let tmp = dst.with_extension(format!("tmp{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).expect("invariant: CARGO_TARGET_TMPDIR is writable");
+        let link = |src: PathBuf, name: &std::ffi::OsStr| {
+            std::os::unix::fs::symlink(&src, tmp.join(name))
+                .unwrap_or_else(|e| panic!("symlink {}: {e}", src.display()));
+        };
+        let se1_family = |n: &str| {
+            n.ends_with(".se1") && ["sepl", "semo", "seas"].iter().any(|p| n.starts_with(p))
+        };
+        for dir in [ephe_dir(), ephe_se3_dir()] {
+            for entry in std::fs::read_dir(&dir).expect("invariant: ephe dir is readable") {
+                let entry = entry.expect("invariant: ephe dir entry is readable");
+                let name = entry.file_name();
+                let n = name.to_string_lossy();
+                let wanted = if dir == ephe_dir() {
+                    n != "se3" && !se1_family(&n)
+                } else {
+                    n.ends_with(".se3")
+                };
+                if wanted {
+                    link(entry.path(), &name);
+                }
+            }
+        }
+        if std::fs::rename(&tmp, &dst).is_err() {
+            // Another process won the race; its tree is identical.
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+        dst
+    })
+    .clone()
+}
+
+/// Deserialize `tests/golden-data/<name>`.
+fn load_json<T: serde::de::DeserializeOwned>(name: &str) -> T {
+    let path = golden_data_path(name);
+    let data = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
+    serde_json::from_str(&data)
+        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+}
+
+/// Both halves of split generator output `<stem>`, for array-shaped JSON: the Moshier half
+/// `<stem>.json` (se2) followed by the files half `<stem>_files.json` ([`files_oracle`]).
+fn load_split<T: serde::de::DeserializeOwned>(stem: &str) -> Vec<T> {
+    let mut cases: Vec<T> = load_json(&format!("{stem}.json"));
+    cases.extend(load_json::<Vec<T>>(&format!("{stem}_files.json")));
+    cases
+}
+
 fn golden_data_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")

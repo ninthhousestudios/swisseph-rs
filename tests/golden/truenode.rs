@@ -17,12 +17,10 @@ struct NodeCase {
     output: [f64; 6],
 }
 
+/// Split generator (swisseph-rs/240): MOSEPH cases from se2, SWIEPH cases from the
+/// `golden-oracle-files` oracle.
 fn load() -> Vec<NodeCase> {
-    let path = super::golden_data_path("truenode.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split("truenode")
 }
 
 fn body_from_c_id(id: i32) -> Body {
@@ -40,11 +38,10 @@ fn make_eph(eph_name: &str, sid_mode: i32) -> Ephemeris {
     let mut cfg = if eph_name == "SWIEPH" {
         EphemerisConfig {
             ephemeris_source: EphemerisSource::Swiss,
-            ephe_path: Some(crate::ephe_dir()),
-            ..EphemerisConfig::default()
+            ..crate::files_config("truenode")
         }
     } else {
-        EphemerisConfig::default()
+        crate::se2_config()
     };
     if sid_mode != 0 {
         cfg.set_sidereal_mode(sid_mode, 0.0, 0.0);

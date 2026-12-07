@@ -9,6 +9,9 @@
 #   golden-oracle: se3
 #   golden-oracle: se2 moshier <why>            permanent: needs Moshier / Moshier fallback / .se1 files
 #   golden-oracle: se2 pending swisseph-rs/N    flip to se3 when task N lands
+#   golden-oracle: split                        Moshier + Swiss/JPL cases (tests/c-gen/golden_split.h):
+#   golden-oracle-files: se3 | se2 ...          run twice, GEN_BACKENDS=moshier against se2 -> <name>.json,
+#                                               GEN_BACKENDS=files against this oracle -> <name>_files.json
 # A generator without the line is an error.
 #
 # Each oracle is built out of tree in target/golden-oracle/<name> from the source checkout, with
@@ -70,11 +73,11 @@ build_oracle() {
     BUILT[$name]=1
 }
 
-# Declared oracle of a generator source: first word after "golden-oracle:".
+# Declared oracle of a generator source: first word after "golden-oracle<suffix>:".
 declared_oracle() {
-    local o
-    o="$(sed -nE 's/.*golden-oracle:[[:space:]]*([a-z0-9]+).*/\1/p' "$1" | head -1)"
-    [ -n "$o" ] || { echo "$1: missing 'golden-oracle:' declaration" >&2; return 1; }
+    local o key="golden-oracle${2:-}"
+    o="$(sed -nE "s/.*${key}:[[:space:]]*([a-z0-9]+).*/\\1/p" "$1" | head -1)"
+    [ -n "$o" ] || { echo "$1: missing '$key:' declaration" >&2; return 1; }
     echo "$o"
 }
 
@@ -85,9 +88,16 @@ check_se3_paths() {
     [ -z "$bad" ] || { echo "$1: se3 oracle but sets a custom ephe path ($bad)" >&2; return 1; }
 }
 
+# Oracle for one run of a generator. $2 is the split half ("moshier"/"files"), empty otherwise.
+# GOLDEN_ORACLE overrides a plain generator or a split generator's files half, never Moshier.
 oracle_for() {
     local o
-    o="${GOLDEN_ORACLE:-$(declared_oracle "$1")}" || return 1
+    case "${2:-}" in
+        moshier) echo se2; return 0 ;;
+        files) o="${GOLDEN_ORACLE:-$(declared_oracle "$1" -files)}" || return 1 ;;
+        *) o="${GOLDEN_ORACLE:-$(declared_oracle "$1")}" || return 1 ;;
+    esac
+    case "$o" in se2|se3) ;; *) echo "$1: bad oracle '$o'" >&2; return 1 ;; esac
     if [ "$o" = se3 ]; then check_se3_paths "$1" || return 1; fi
     echo "$o"
 }
@@ -119,21 +129,37 @@ else
     done
 fi
 
+# Build gen_$1 against oracle $2 and run it (GEN_BACKENDS=$3 when split) into $4.
+run_gen() {
+    local g="$1" o="$2" half="$3" out="$4" lib tag exe
+    build_oracle "$o" || return 1
+    lib="$ORACLE_DIR/$o"
+    tag="$g${half:+.$half}"
+    exe="gen_$g.$o"
+    if ! cc -g -Wall -I"$lib" -o "$exe" "gen_$g.c" "$lib/libswe.a" -lm -ldl 2>"$LOG/$tag.build"; then
+        echo "BUILD FAIL gen_$g [$o] (see $LOG/$tag.build)"; return 1
+    fi
+    # `env -u` first: an inherited SE_EPHE_PATH would silently redirect a se2 run.
+    if env -u SE_EPHE_PATH -u GEN_BACKENDS $(oracle_env "$o") ${half:+GEN_BACKENDS=$half} \
+        ./"$exe" >"$out.tmp" 2>"$LOG/$tag.stderr"; then
+        mv "$out.tmp" "$out"; echo "ok   $g${half:+ ($half)} [$o] -> $(basename "$out")"
+    else
+        echo "RUN FAIL gen_$g${half:+ ($half)} [$o] (exit $?, see $LOG/$tag.stderr)"
+        mv "$out.tmp" "$LOG/$tag.partial.json"; return 1
+    fi
+}
+
 cd "$CGEN"
 fail=0
 for g in "${gens[@]}"; do
     g="${g#gen_}"
-    out="$OUT/$(json_name "$g").json"
-    o="$(oracle_for "gen_$g.c")" && build_oracle "$o" || { fail=1; continue; }
-    lib="$ORACLE_DIR/$o"
-    if ! cc -g -Wall -I"$lib" -o "gen_$g" "gen_$g.c" "$lib/libswe.a" -lm -ldl 2>"$LOG/$g.build"; then
-        echo "BUILD FAIL gen_$g [$o] (see $LOG/$g.build)"; fail=1; continue
-    fi
-    # `env -u` first: an inherited SE_EPHE_PATH would silently redirect a se2 run.
-    if env -u SE_EPHE_PATH $(oracle_env "$o") ./"gen_$g" >"$out.tmp" 2>"$LOG/$g.stderr"; then
-        mv "$out.tmp" "$out"; echo "ok   $g [$o] -> $(basename "$out")"
+    stem="$OUT/$(json_name "$g")"
+    d="$(declared_oracle "gen_$g.c")" || { fail=1; continue; }
+    if [ "$d" = split ]; then
+        o="$(oracle_for "gen_$g.c" moshier)" && run_gen "$g" "$o" moshier "$stem.json" || fail=1
+        o="$(oracle_for "gen_$g.c" files)" && run_gen "$g" "$o" files "${stem}_files.json" || fail=1
     else
-        echo "RUN FAIL gen_$g [$o] (exit $?, see $LOG/$g.stderr)"; mv "$out.tmp" "$LOG/$g.partial.json"; fail=1
+        o="$(oracle_for "gen_$g.c")" && run_gen "$g" "$o" "" "$stem.json" || fail=1
     fi
 done
 

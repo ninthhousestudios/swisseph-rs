@@ -1,4 +1,4 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: se2 moshier (Moshier-only generator) */
 /*
  * Generates golden reference data for the crossings module (PNOC 7):
  *   swe_solcross / swe_solcross_ut        ("solcross" key, 18 cases)

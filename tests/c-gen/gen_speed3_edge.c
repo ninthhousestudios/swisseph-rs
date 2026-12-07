@@ -1,4 +1,4 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: se2 moshier (Swiss -> Moshier fallback at a missing-file edge, removed in SE3 -- swisseph-rs/239) */
 /*
  * Golden data for SPEED3 stencils that straddle a Swiss -> Moshier fallback
  * edge (swisseph-rs/42).

@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/233,229 (SE3: EQUATORIAL speeds D29, ECL_T0/SSY_PLANE sidereal speeds D13) */
 /*
  * Generates golden reference data for the osculating lunar node (SE_TRUE_NODE)
  * and osculating apogee / "true Lilith" (SE_OSCU_APOG) through swe_calc
@@ -28,6 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 static int bodies[] = {SE_TRUE_NODE, SE_OSCU_APOG};
 static const char *body_names[] = {"TrueNode", "OscuApogee"};
@@ -108,6 +110,7 @@ int main(void) {
             for (int ie = 0; ie < NEPOCHS; ie++) {
                 for (int ifl = 0; ifl < NFLAGS; ifl++) {
                     int flags = eph_combos[iep].flag | flag_combos[ifl].flag;
+                    if (!gen_want(flags)) continue;
                     double xx[6];
                     memset(xx, 0, sizeof(xx));
                     int rc = swe_calc(epochs[ie], bodies[ib], flags, xx, serr);
@@ -129,6 +132,7 @@ int main(void) {
             for (int iep = 0; iep < NEPH; iep++) {
                 for (int ie = 0; ie < NEPOCHS; ie++) {
                     int flags = eph_combos[iep].flag | SEFLG_SIDEREAL | SEFLG_SPEED;
+                    if (!gen_want(flags)) continue;
                     double xx[6];
                     memset(xx, 0, sizeof(xx));
                     int rc = swe_calc(epochs[ie], bodies[ib], flags, xx, serr);
