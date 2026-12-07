@@ -12,12 +12,10 @@ struct PhenoCase {
     attr: [f64; 6],
 }
 
+/// Split generator (swisseph-rs/240): Moshier rows from se2, Swiss/JPL rows from the
+/// `golden-oracle-files` oracle.
 fn load() -> Vec<PhenoCase> {
-    let path = super::golden_data_path("pheno.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split("pheno")
 }
 
 fn body_from_c_id(id: i32) -> Body {
@@ -50,12 +48,11 @@ fn body_from_c_id(id: i32) -> Body {
 /// - Eros(433)/Nessus(7066)/Eris(136199) × 4 epochs × SWIEPH = 12 (§5k via SE1 H/G metadata)
 #[test]
 fn golden_pheno() {
-    let moshier = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    let moshier = Ephemeris::new(crate::se2_config()).unwrap();
     let sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: vec![433, 7066, 136199],
-        ..EphemerisConfig::default()
+        ..crate::files_config("pheno")
     })
     .unwrap();
 

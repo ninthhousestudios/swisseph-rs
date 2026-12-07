@@ -70,12 +70,15 @@ struct GoldenData {
     asteroid: Vec<AsteroidCase>,
 }
 
+/// Split generator (swisseph-rs/240), split by section: `asteroid` is Swiss
+/// (`riseset_files.json`, its `golden-oracle-files` oracle, read by [`load_files`]); every other
+/// section is Moshier (`riseset.json`, se2).
 fn load() -> GoldenData {
-    let path = super::golden_data_path("riseset.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_json("riseset.json")
+}
+
+fn load_files() -> GoldenData {
+    crate::load_json("riseset_files.json")
 }
 
 fn body_of(s: &str) -> Body {
@@ -99,7 +102,7 @@ fn rsmi_of(s: &str) -> RiseSetFlags {
 #[test]
 fn full() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.full.iter().enumerate() {
         let body = body_of(&c.body);
         let rsmi = rsmi_of(&c.rsmi) | RiseSetFlags::FORCE_SLOW;
@@ -136,7 +139,7 @@ fn full() {
 #[test]
 fn dip() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.dip.iter().enumerate() {
         let label = format!(
             "dip[{i}][geopos={:?},tjd_ut={},atpress={}]",
@@ -173,7 +176,7 @@ fn dip() {
 #[test]
 fn fast() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.fast.iter().enumerate() {
         let body = body_of(&c.body);
         let rsmi = rsmi_of(&c.rsmi);
@@ -223,7 +226,7 @@ fn fast() {
 #[test]
 fn mtrans_flags() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.mtrans_flags.iter().enumerate() {
         let body = body_of(&c.body);
         let rsmi = rsmi_of(&c.rsmi);
@@ -258,12 +261,12 @@ fn mtrans_flags() {
 /// asteroid-metadata branch.
 #[test]
 fn asteroid() {
-    let data = load();
+    let data = load_files();
+    assert!(!data.asteroid.is_empty());
     let ephe = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: vec![433],
-        ..EphemerisConfig::default()
+        ..crate::files_config("riseset")
     })
     .unwrap();
     for (i, c) in data.asteroid.iter().enumerate() {

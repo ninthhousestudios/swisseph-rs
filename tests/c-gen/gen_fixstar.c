@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/237,224,229 (SE3: SgrA* position D49, distance speed, lon/lat speeds D3/D13) */
 /*
  * Generates golden reference data for swe_fixstar2 (Moshier backend).
  *
@@ -12,6 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 static const char *stars[] = {
     "Sirius",
@@ -82,6 +84,7 @@ int main(void) {
     for (i = 0; i < NSTARS; i++) {
         for (j = 0; j < NEPOCHS; j++) {
             for (k = 0; k < NFLAGS; k++) {
+                if (!gen_want(flag_combos[k].flag)) continue;
                 strncpy(star_buf, stars[i], sizeof(star_buf) - 1);
                 star_buf[sizeof(star_buf) - 1] = '\0';
 
@@ -106,6 +109,7 @@ int main(void) {
 
     /* ---- magnitude cases (catalog only — no builtins via fixstar2_mag) ---- */
     printf("  \"mag\": [\n");
+    if (gen_files())
     {
         const char *mag_stars[] = { "Sirius", "Aldebaran", "Regulus", "Spica" };
         int nmag = 4;

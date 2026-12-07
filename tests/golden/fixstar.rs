@@ -25,19 +25,17 @@ struct GoldenData {
     mag: Vec<MagCase>,
 }
 
+/// Split generator (swisseph-rs/240): Moshier rows from se2 (`fixstar.json`), Swiss/JPL
+/// rows and `mag` from the `golden-oracle-files` oracle (`fixstar_files.json`).
 fn load() -> GoldenData {
-    let path = super::golden_data_path("fixstar.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split_sections!("fixstar", GoldenData; fixstar, mag)
 }
 
 fn make_eph() -> swisseph::Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
         ephe_path: Some(crate::ephe_dir()),
-        ..Default::default()
+        ..crate::se2_config()
     };
     swisseph::Ephemeris::new(config).unwrap()
 }
@@ -45,8 +43,7 @@ fn make_eph() -> swisseph::Ephemeris {
 fn make_eph_sweph() -> swisseph::Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..Default::default()
+        ..crate::files_config("fixstar")
     };
     swisseph::Ephemeris::new(config).unwrap()
 }
@@ -54,9 +51,8 @@ fn make_eph_sweph() -> swisseph::Ephemeris {
 fn make_eph_jpl() -> swisseph::Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
-        ephe_path: Some(crate::ephe_dir()),
         jpl_filename: Some("de441.eph".into()),
-        ..Default::default()
+        ..crate::files_config("fixstar")
     };
     swisseph::Ephemeris::new(config).unwrap()
 }

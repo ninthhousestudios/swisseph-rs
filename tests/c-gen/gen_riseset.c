@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se3 */
 /*
  * Generates golden reference data for the rise/set/meridian-transit full algorithm:
  * swe_rise_trans_true_hor (SE_BIT_FORCE_SLOW_METHOD is included in rsmi for clarity, though it
@@ -13,6 +14,7 @@
 
 #include <stdio.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 struct geopos_t { double lon, lat, height; const char *name; };
 static struct geopos_t geoposs[] = {
@@ -40,6 +42,7 @@ int main(void) {
     printf("{\n");
     printf("  \"full\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t ig = 0; ig < N_GEOPOS; ig++) {
         for (size_t ib = 0; ib < N_BODY; ib++) {
             for (size_t it = 0; it < N_TJD; it++) {
@@ -76,6 +79,7 @@ int main(void) {
      * and go undetected at 1e-6 day tolerance. */
     printf("  \"dip\": [\n");
     first = 1;
+    if (gen_moshier())
     {
         static double dip_atpresses[] = { 0.0, 1013.25 };
         for (size_t ig = 0; ig < N_GEOPOS; ig++) {
@@ -105,6 +109,7 @@ int main(void) {
      * NONUT/TRUEPOS -- unlike the rise/set branch, which keeps them (swecl.c:4425). */
     printf("  \"mtrans_flags\": [\n");
     first = 1;
+    if (gen_moshier())
     {
         static int32 mtrans_rsmis[] = { SE_CALC_MTRANSIT, SE_CALC_ITRANSIT };
         static const char *mtrans_rsmi_names[] = { "MTRANSIT", "ITRANSIT" };
@@ -137,6 +142,7 @@ int main(void) {
      * FORCE_SLOW -- that's what routes swe_rise_trans through the fast algorithm). */
     printf("  \"fast\": [\n");
     first = 1;
+    if (gen_moshier())
     {
         static struct geopos_t fast_geoposs[] = {
             { 8.55, 47.37, 500.0, "Zurich" },
@@ -179,6 +185,7 @@ int main(void) {
      * routes through rise_trans_true_hor which calls disc_diameter_m directly. */
     printf("  \"asteroid\": [\n");
     first = 1;
+    if (gen_files())
     {
         static int32 ast_rsmis[] = { SE_CALC_RISE, SE_CALC_SET, SE_CALC_MTRANSIT };
         static const char *ast_rsmi_names[] = { "RISE", "SET", "MTRANSIT" };

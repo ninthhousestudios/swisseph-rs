@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/223,225,235 (SE3: phase angle/elongation ~3e-6 deg via HELCTR aberration + atan2, Saturn D41) */
 /*
  * Generates golden reference data for the phenomena module: swe_pheno
  * (phase angle, illuminated fraction, elongation, apparent diameter,
@@ -21,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 static int bodies[] = {
     SE_SUN, SE_MOON, SE_MERCURY, SE_VENUS, SE_MARS,
@@ -98,6 +100,7 @@ int main(void) {
         for (int ie = 0; ie < NEPOCHS; ie++) {
             for (int ifl = 0; ifl < NFLAGS; ifl++) {
                 int flags = flag_combos[ifl].flag;
+                if (!gen_want(flags)) continue;
                 double attr[20];
                 memset(attr, 0, sizeof(attr));
                 int rc = swe_pheno(epochs[ie], bodies[ib], flags, attr, serr);
@@ -117,6 +120,7 @@ int main(void) {
     for (int ib = 0; ib < NMAIN_AST; ib++) {
         for (int ie = 0; ie < NEPOCHS; ie++) {
             int flags = SEFLG_SWIEPH;
+            if (!gen_want(flags)) continue;
             double attr[20];
             memset(attr, 0, sizeof(attr));
             int rc = swe_pheno(epochs[ie], main_ast_bodies[ib], flags, attr, serr);
@@ -134,6 +138,7 @@ int main(void) {
     for (int ib = 0; ib < NNUMBERED_AST; ib++) {
         for (int ie = 0; ie < NEPOCHS; ie++) {
             int flags = SEFLG_SWIEPH;
+            if (!gen_want(flags)) continue;
             double attr[20];
             memset(attr, 0, sizeof(attr));
             int rc = swe_pheno(epochs[ie], numbered_ast_bodies[ib], flags, attr, serr);
