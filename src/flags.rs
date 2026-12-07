@@ -17,7 +17,12 @@ bitflags! {
         const JPLEPH        = 1;
         /// Use Swiss Ephemeris (.se1 files). C: `SEFLG_SWIEPH`.
         const SWIEPH        = 2;
-        /// Use Moshier analytical ephemeris (no files needed). C: `SEFLG_MOSEPH`.
+        /// Use Moshier analytical ephemeris (no files needed). C: `SEFLG_MOSEPH` (SE2).
+        ///
+        /// SE3's `swephexp.h` removed Moshier and redefines `SEFLG_MOSEPH` as
+        /// `SEFLG_SWIEPH` (2). This port keeps 4 = Moshier: SE2-compiled callers
+        /// still get Moshier, and SE3-compiled callers never send 4 (their
+        /// `SEFLG_MOSEPH` arrives as 2 = Swiss), so both ABIs keep their meaning.
         const MOSEPH        = 4;
         /// Heliocentric positions. C: `SEFLG_HELCTR`. Forces `NOABERR | NOGDEFL`.
         const HELCTR        = 8;
@@ -202,6 +207,10 @@ bitflags! {
         const HINDU_RISING = Self::DISC_CENTER.bits()
             | Self::NO_REFRACTION.bits()
             | Self::GEOCTR_NO_ECL_LAT.bits();
+
+        /// Astrological rising: disc center, no refraction (keeps ecliptic latitude,
+        /// unlike [`HINDU_RISING`](Self::HINDU_RISING)). C (SE3): `SE_BIT_ASTROLOGICAL_RISING`.
+        const ASTROLOGICAL_RISING = Self::DISC_CENTER.bits() | Self::NO_REFRACTION.bits();
     }
 }
 

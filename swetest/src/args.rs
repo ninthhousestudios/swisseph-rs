@@ -1202,6 +1202,15 @@ mod tests {
     }
 
     #[test]
+    fn amod_accepts_se3_precession_model_12() {
+        // SE3 adds SEMOD_PREC_VONDRAK_OWEN = 12 (SEMOD_NPREC 12).
+        let a = parse_args(&argv(&["-amod5,12,12"])).unwrap();
+        let m = a.amod.expect("-amod sets amod").models();
+        assert_eq!(m.prec_longterm, PrecessionModel::VondrakOwen);
+        assert_eq!(m.prec_shortterm, PrecessionModel::VondrakOwen);
+    }
+
+    #[test]
     fn amod_empty_string_and_empty_fields_mean_defaults() {
         // C: "" -> AMODELS_SE_2_1004 (all defaults); atoi("") = 0 per field.
         let a = parse_args(&argv(&["-amod"])).unwrap();

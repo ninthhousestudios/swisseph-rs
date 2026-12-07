@@ -99,6 +99,26 @@ locking. This is guaranteed by the Rust type system (`Ephemeris: Send + Sync`)
 and verified at runtime by `tests/concurrency.rs` (bitwise determinism) and
 `tests/send_sync.rs` (compile-time trait assertion + runtime determinism).
 
+## SE2 / SE3 compatibility
+
+The FFI takes raw C integer flags and model ids. Where the SE3 `swephexp.h`
+changed a value, both ABIs keep their meaning:
+
+| Item | SE2 (`swephexp.h` 2.10) | SE3 | swisseph-ffi |
+|---|---|---|---|
+| `SEFLG_MOSEPH` | `4` | `SEFLG_SWIEPH` (`2`) — Moshier removed | `4` = Moshier, `2` = Swiss. SE3-compiled callers never send `4`. |
+| Precession models | `SEMOD_NPREC 11` | `12` = `SEMOD_PREC_VONDRAK_OWEN` (new default) | `1..=12` accepted; `0` = default = `12` |
+| `SE_BIT_ASTROLOGICAL_RISING` | — | `SE_BIT_DISC_CENTER \| SE_BIT_NO_REFRACTION` (`768`) | `rsmi` bits pass through; `768` works (Rust: `RiseSetFlags::ASTROLOGICAL_RISING`) |
+
+The remaining header differences are not part of the ABI: SE3 drops the
+`SE_HELIACAL_*` block (it was already under `#if 0`; the live heliacal flags are
+`SE_HELFLAG_*`, unchanged), `SE3_DE_NUMBER`, `SE_FNAME_DFT3`, `SE_TIDAL_MOSEPH`
+and `SIMULATE_VICTORVB`, and rewrites the Windows DLL macros. The exported
+function prototypes are identical.
+
+`swisseph_version()` returns this crate's semver, not a C library version
+string; do not parse it as one.
+
 ## License
 
 AGPL-3.0-or-later, same as the underlying `swisseph` crate and the original

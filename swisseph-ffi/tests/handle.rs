@@ -333,6 +333,48 @@ fn get_astro_models() {
     }
 }
 
+/// SE3 adds SEMOD_PREC_VONDRAK_OWEN = 12 (SEMOD_NPREC 12); 13 is out of range.
+#[test]
+fn astro_model_prec_se3_id_12_accepted_13_rejected() {
+    unsafe {
+        let mut config = default_config();
+        config.astro_model_prec_longterm = 12;
+        config.astro_model_prec_shortterm = 12;
+        let mut handle: *mut SweEphemeris = ptr::null_mut();
+        let mut err_buf = [0u8; 256];
+        let ret = swisseph_ffi::swisseph_new(
+            &config,
+            &mut handle,
+            err_buf.as_mut_ptr() as *mut c_char,
+            err_buf.len(),
+        );
+        assert_eq!(ret, SweErrorCode::Ok as i32);
+        let mut models = [0i32; 8];
+        let ret = swisseph_ffi::swisseph_get_astro_models(
+            handle,
+            models.as_mut_ptr(),
+            err_buf.as_mut_ptr() as *mut c_char,
+            err_buf.len(),
+        );
+        assert_eq!(ret, 0);
+        // FFI slot order: prec_longterm, prec_shortterm, ... (see astro_models_to_i32s).
+        assert_eq!(models[0], 12);
+        assert_eq!(models[1], 12);
+        swisseph_ffi::swisseph_free(handle);
+
+        config.astro_model_prec_longterm = 13;
+        let mut handle: *mut SweEphemeris = ptr::null_mut();
+        let ret = swisseph_ffi::swisseph_new(
+            &config,
+            &mut handle,
+            err_buf.as_mut_ptr() as *mut c_char,
+            err_buf.len(),
+        );
+        assert!(ret < 0, "precession model 13 must be rejected, got {ret}");
+        assert!(handle.is_null());
+    }
+}
+
 #[test]
 fn get_file_data_moshier_returns_error() {
     unsafe {

@@ -115,9 +115,10 @@ typedef struct SweConfig {
   const int32_t *extra_leap_seconds;
   // Length of extra_leap_seconds array.
   uintptr_t extra_leap_seconds_len;
-  // Precession long-term model. 0 = default.
+  // Precession long-term model (C `SEMOD_PREC_*`, 1..=12). 0 = default
+  // (12, Vondrák 2011 / Owen 1990 — SE3's `SEMOD_PREC_DEFAULT`).
   int32_t astro_model_prec_longterm;
-  // Precession short-term model. 0 = default.
+  // Precession short-term model (C `SEMOD_PREC_*`, 1..=12). 0 = default (12).
   int32_t astro_model_prec_shortterm;
   // Nutation model. 0 = default.
   int32_t astro_model_nutation;
@@ -145,6 +146,10 @@ typedef struct SweSidMode {
 } SweSidMode;
 
 // Return the library version as a static NUL-terminated UTF-8 string.
+//
+// This is the `swisseph-ffi` crate version (semver), not a C Swiss Ephemeris
+// version string like C `swe_version` returns ("2.10.04", "3.00.00"). Callers that
+// branch on the C version must not parse this.
 const char *swisseph_version(void);
 
 // Create a new ephemeris handle from a flattened config.

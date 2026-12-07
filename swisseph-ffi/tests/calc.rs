@@ -80,6 +80,64 @@ fn assert_bitwise(ffi: &[f64; 6], rust: &[f64; 6], label: &str) {
 }
 
 // ---------------------------------------------------------------------------
+// SEFLG_MOSEPH: SE2 value 4 vs SE3 alias 2
+// ---------------------------------------------------------------------------
+
+/// SE2 callers send SEFLG_MOSEPH = 4 and get Moshier; SE3 headers define
+/// SEFLG_MOSEPH = SEFLG_SWIEPH = 2, so SE3 callers get Swiss. Both ABIs work.
+#[test]
+fn seflg_moseph_se2_value_4_is_moshier_se3_alias_2_is_swiss() {
+    const SEFLG_SWIEPH: i32 = 2;
+    const SEFLG_MOSEPH_SE2: i32 = 4;
+    // A Swiss-source handle: the config source caps the per-call request.
+    let handle = unsafe {
+        let mut config = std::mem::zeroed::<SweConfig>();
+        swisseph_ffi::config::swisseph_config_default(&mut config);
+        config.ephemeris_source = 1;
+        config.ephe_path = EPHE_PATH.as_ptr() as *const c_char;
+        let mut handle: *mut SweEphemeris = ptr::null_mut();
+        let mut err_buf = [0u8; 256];
+        let ret = swisseph_ffi::swisseph_new(
+            &config,
+            &mut handle,
+            err_buf.as_mut_ptr() as *mut c_char,
+            err_buf.len(),
+        );
+        assert_eq!(ret, 0, "swisseph_new failed");
+        handle
+    };
+    for (iflag, want) in [
+        (SEFLG_MOSEPH_SE2, SEFLG_MOSEPH_SE2),
+        (SEFLG_SWIEPH, SEFLG_SWIEPH),
+    ] {
+        let mut xx = [0.0f64; 6];
+        let mut flags_used: i32 = 0;
+        let mut err_buf = [0u8; 256];
+        let ret = unsafe {
+            swisseph_ffi::swisseph_calc(
+                handle,
+                J2000,
+                4, // Mars
+                iflag | SEFLG_SPEED,
+                ptr::null(),
+                ptr::null(),
+                xx.as_mut_ptr(),
+                &mut flags_used,
+                err_buf.as_mut_ptr() as *mut c_char,
+                err_buf.len(),
+            )
+        };
+        assert_eq!(ret, 0, "calc failed for iflag {iflag}");
+        assert_eq!(
+            flags_used & 7,
+            want,
+            "iflag {iflag}: flags_used {flags_used}"
+        );
+    }
+    unsafe { swisseph_ffi::swisseph_free(handle) };
+}
+
+// ---------------------------------------------------------------------------
 // swisseph_calc (TT)
 // ---------------------------------------------------------------------------
 

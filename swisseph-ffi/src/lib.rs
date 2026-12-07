@@ -101,6 +101,10 @@ pub(crate) unsafe fn cstr_to_str<'a>(ptr: *const c_char) -> Result<&'a str, &'st
 // ---------------------------------------------------------------------------
 
 /// Return the library version as a static NUL-terminated UTF-8 string.
+///
+/// This is the `swisseph-ffi` crate version (semver), not a C Swiss Ephemeris
+/// version string like C `swe_version` returns ("2.10.04", "3.00.00"). Callers that
+/// branch on the C version must not parse this.
 #[unsafe(no_mangle)]
 pub extern "C" fn swisseph_version() -> *const c_char {
     static VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "\0");

@@ -60,9 +60,10 @@ pub struct SweConfig {
     pub extra_leap_seconds_len: usize,
 
     // -- Astro models (i32 each, 0 = library default) --
-    /// Precession long-term model. 0 = default.
+    /// Precession long-term model (C `SEMOD_PREC_*`, 1..=12). 0 = default
+    /// (12, Vondrák 2011 / Owen 1990 — SE3's `SEMOD_PREC_DEFAULT`).
     pub astro_model_prec_longterm: i32,
-    /// Precession short-term model. 0 = default.
+    /// Precession short-term model (C `SEMOD_PREC_*`, 1..=12). 0 = default (12).
     pub astro_model_prec_shortterm: i32,
     /// Nutation model. 0 = default.
     pub astro_model_nutation: i32,
