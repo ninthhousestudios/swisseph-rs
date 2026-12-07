@@ -692,6 +692,13 @@ tests/
 │                          speeds only, NOABERR, TRUEPOS, ICRS) + calc_pctr HELCTR; compares
 │                          flags_used to C retflag. Moon and ecliptic-of-date speeds wait for 230/229.
 │                          Config: ephe_se3_install_dir()
+│   ├── fixstar_dist_speed.rs — SE3 fixed-star distance speed (swisseph-rs/224, D47,
+│                          gen_fixstar_dist_speed.c, se3 oracle, 720 cases): Swiss/JPL × Proxima,
+│                          Sirius, ,alfUMi, Spica, ,GPol, ,GP1958 × 4 epochs × 15 SPEED combos;
+│                          positions + xx[5] (XYZ: radial velocity) always, angular speeds only in
+│                          J2000 frames (date-frame speeds wait for 229). context.rs
+│                          calc_fixstar_inner: rdot after parallax, radial component replaced
+│                          before polar conversion unless Se2Semantics::fixstar_numeric_dist_speed
 │   ├── calc_topo.rs   — golden tests for SEFLG_TOPOCTR (170 cases across 3 sub-matrices, swisseph-rs/80: moshier — 90 cases, 3 observers × 5 bodies × 3 epochs incl. a SPEED3 file-boundary epoch × 2 flag shapes {speed, speed_noaberr}; sweph — 40 cases, 2 observers × 5 bodies × 2 epochs (incl. the sepl_18 SPEED3 file-boundary epoch, widened tolerance there per the documented C-state artifact) × 2 flag shapes; jpl — 40 cases, same shape as sweph; positions eps 1e-9/speeds eps 1e-7 except the sweph file-boundary widening and an OPEN-BUG widening for jpl epochs != J2000 (swisseph-rs/81 — JPL TOPOCTR diverges from C away from J2000, root cause unconfirmed) — TOPOCTR+SPEED+!NOABERR forces SPEED3 (calc.rs plaus_iflag) for the "speed" shape only; "speed_noaberr" exercises the non-SPEED3 analytic-speed path)
 │   ├── fictitious_elements.rs — golden tests for fictitious-planet element layer
 │                          (swisseph-rs/122): 114 cases (19 bodies ipl 40–58 × 6 epochs),

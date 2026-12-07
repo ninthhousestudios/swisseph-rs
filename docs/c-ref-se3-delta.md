@@ -366,6 +366,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `fixstar_calc_from_struct` 6681–6688 and 6777–6782; `swi_fixstar_calc_from_record` 7822–7829 and 7919–7924.
 - **Change:** `rdot = x·v/|x|` taken from the geometric position before deflection/aberration; at the end `x[3+i] += (rdot − x·v/|x|)·x[i]/|x|` (replace radial velocity component, cartesian, before polar conversion).
 - **Effect:** xx[5] only; SE2 noise up to 100 % of the value. Angular speeds unchanged.
+- **Port:** `calc_fixstar_inner` (rdot after step 7, replaced in step 15b) for every backend incl. Moshier; `Se2Semantics::fixstar_numeric_dist_speed` keeps SE2 for pinned suites. Verified in `tests/golden/fixstar_dist_speed.rs` (swisseph-rs/224).
 - **API:** `swe_fixstar[2][_ut]` + SPEED.
 - **Attribution:** (g).
 

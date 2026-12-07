@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Breaking (SE3 §29.3 g):** the distance speed of fixed stars (`fixstar2*` + `SEFLG_SPEED`,
+  `data[5]`, and the radial part of the XYZ velocity) is the geometric radial velocity relative
+  to the observer, before deflection and aberration. It used to come from numerical
+  differences and carried rounding noise up to 100 % of the value for distant stars.
+  Positions and angular speeds are unchanged. All backends, incl. Moshier. (swisseph-rs/224)
+
 - **Breaking (SE3 §29.3 f):** `SEFLG_HELCTR` positions of the Moon, Mercury–Pluto, the Earth,
   the asteroids, planetary moons and centers of body include the aberration from the Sun's
   barycentric motion (up to ~0.01″) on the Swiss and JPL backends. `flags_used` no longer
