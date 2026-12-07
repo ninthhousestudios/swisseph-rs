@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/234 (SE3: occ_where geopos/dcore D34, D32) */
 /*
  * Generates golden reference data for the eclipse module: swe_sol_eclipse_where
  * (RSE 5, swisseph-rs/72), swe_sol_eclipse_how (RSE 6, swisseph-rs/73),
@@ -26,6 +27,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 /* swi_test_eclipse_where_dcore: see ../swisseph/swecl.c patch note above. Not declared in any
  * public header. */
@@ -85,6 +87,7 @@ int main(void) {
     /* === sol_where === */
     printf("  \"sol_where\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t i = 0; i < N_SOL_WHERE; i++) {
         double tjd_ut = sol_where_tjd_uts[i];
         int32 ifl = SEFLG_MOSEPH | (sol_where_nonut[i] ? SEFLG_NONUT : 0);
@@ -117,6 +120,7 @@ int main(void) {
     /* === sol_how === */
     printf("  \"sol_how\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t i = 0; i < N_SOL_WHERE; i++) {
         double tjd_ut = sol_where_tjd_uts[i];
         int32 ifl = SEFLG_MOSEPH;
@@ -141,6 +145,7 @@ int main(void) {
     #define N_GLOB_START (sizeof(glob_tjd_starts) / sizeof(glob_tjd_starts[0]))
     printf("  \"sol_when_glob\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t i = 0; i < N_GLOB_START; i++) {
         for (int backward = 0; backward <= 1; backward++) {
             double tjd_start = glob_tjd_starts[i];
@@ -170,6 +175,7 @@ int main(void) {
     #define N_LOC_START (sizeof(loc_tjd_starts) / sizeof(loc_tjd_starts[0]))
     printf("  \"sol_when_loc\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t g = 0; g < N_LOC_GEOPOS; g++) {
         for (size_t i = 0; i < N_LOC_START; i++) {
             for (int backward = 0; backward <= 1; backward++) {
@@ -209,6 +215,7 @@ int main(void) {
     #define N_LUN_HOW_GEOPOS (sizeof(lun_how_geopos) / sizeof(lun_how_geopos[0]))
     printf("  \"lun_how\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t i = 0; i < N_LUN_HOW; i++) {
         for (size_t g = 0; g < N_LUN_HOW_GEOPOS; g++) {
             double tjd_ut = lun_how_tjd_uts[i];
@@ -232,6 +239,7 @@ int main(void) {
     #define N_LUN_WHEN_START (sizeof(lun_when_starts) / sizeof(lun_when_starts[0]))
     printf("  \"lun_when\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t i = 0; i < N_LUN_WHEN_START; i++) {
         for (int backward = 0; backward <= 1; backward++) {
             double tjd_start = lun_when_starts[i];
@@ -258,6 +266,7 @@ int main(void) {
     #define N_LUN_WHEN_LOC_GEOPOS (sizeof(lun_when_loc_geopos) / sizeof(lun_when_loc_geopos[0]))
     printf("  \"lun_when_loc\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t g = 0; g < N_LUN_WHEN_LOC_GEOPOS; g++) {
         for (size_t i = 0; i < N_LUN_WHEN_START; i++) {
             for (int backward = 0; backward <= 1; backward++) {
@@ -290,6 +299,7 @@ int main(void) {
     static double occ_where_tjd_ut = 2458800.5;
     printf("  \"occ_where\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t i = 0; i < N_OCC_BODIES; i++) {
         double tjd_ut = occ_where_tjd_ut;
         int32 ipl = occ_bodies[i].ipl;
@@ -335,6 +345,7 @@ int main(void) {
     static double occ_when_glob_tjd_start = 2451545.0;
     printf("  \"occ_when_glob\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t i = 0; i < N_OCC_BODIES; i++) {
         for (int backward = 0; backward <= 1; backward++) {
             double tjd_start = occ_when_glob_tjd_start;
@@ -386,6 +397,7 @@ int main(void) {
     #define N_OCC_WHEN_LOC_CASES (sizeof(occ_when_loc_cases) / sizeof(occ_when_loc_cases[0]))
     printf("  \"occ_when_loc\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t i = 0; i < N_OCC_WHEN_LOC_CASES; i++) {
         double geopos[3] = {
             occ_when_loc_cases[i].geopos[0], occ_when_loc_cases[i].geopos[1],
@@ -434,6 +446,7 @@ int main(void) {
     static double occ_ifltype_tjd_start = 2451545.0;
     printf("  \"occ_when_glob_ifltype\": [\n");
     first = 1;
+    if (gen_moshier())
     for (size_t i = 0; i < N_OCC_IFLTYPE_CASES; i++) {
         double tjd_start = occ_ifltype_tjd_start;
         int32 ipl = occ_ifltype_cases[i].ipl;
@@ -465,6 +478,7 @@ int main(void) {
      * dependency. */
     printf("  \"occ_where_asteroid\": [\n");
     first = 1;
+    if (gen_files())
     {
         double x[6];
         char serr[256] = { 0 };

@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/236,226,225 (SE3: H cusps D44, ut_wrapper 2100 delta T, ECL_T0/SSY_PLANE D45) */
 /*
  * Generates golden reference data for swe_houses_armc_ex2 (house systems).
  *
@@ -13,6 +14,7 @@
 #include <string.h>
 #include <math.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 /* Pre-fill for the swisseph-rs/163 sections: any element C leaves unwritten shows up as -999
  * in the golden instead of passing for a deliberate 0 (e.g. Gauquelin 13..36 on failure). */
@@ -103,6 +105,7 @@ int main(void) {
     /* --- angles_special: the 8 ascmc special points + speeds, system-independent --- */
     printf("  \"angles_special\": [\n");
     first = 1;
+    if (gen_files())
     for (ia = 0; ia < N_ARMC; ia++) {
         for (ig = 0; ig < N_GEOLAT; ig++) {
             for (ie = 0; ie < N_EPS; ie++) {
@@ -138,6 +141,7 @@ int main(void) {
     /* --- equal_family: cusps[1..12] + speeds for A/D/N/V/W --- */
     printf("  \"equal_family\": [\n");
     first = 1;
+    if (gen_files())
     for (is = 0; is < N_EQUAL_FAMILY; is++) {
         char hsys = equal_family_systems[is];
         for (ia = 0; ia < N_ARMC; ia++) {
@@ -179,6 +183,7 @@ int main(void) {
     /* --- quad_arith: cusps[1..12] + speeds for O/S/X/M/F --- */
     printf("  \"quad_arith\": [\n");
     first = 1;
+    if (gen_files())
     for (is = 0; is < N_QUAD_ARITH; is++) {
         char hsys = quad_arith_systems[is];
         for (ia = 0; ia < N_ARMC; ia++) {
@@ -216,6 +221,7 @@ int main(void) {
         }
     }
     /* Alcabitius near-polar supplement: exercise the r-clamp boundary (|r| → 1). */
+    if (gen_files())
     {
         double polar_lats[] = { 78.0, -78.0 };
         int np = sizeof(polar_lats) / sizeof(polar_lats[0]);
@@ -259,6 +265,7 @@ int main(void) {
     /* --- great_circle: cusps[1..12] + speeds for R/C/T/H/J --- */
     printf("  \"great_circle\": [\n");
     first = 1;
+    if (gen_files())
     for (is = 0; is < N_GREAT_CIRCLE; is++) {
         char hsys = great_circle_systems[is];
         for (ia = 0; ia < N_ARMC; ia++) {
@@ -300,6 +307,7 @@ int main(void) {
     /* --- iterative: cusps[1..12] + speeds for P/K, incl. polar-circle geolats --- */
     printf("  \"iterative\": [\n");
     first = 1;
+    if (gen_files())
     for (is = 0; is < N_ITERATIVE; is++) {
         char hsys = iterative_systems[is];
         for (ia = 0; ia < N_ARMC; ia++) {
@@ -341,6 +349,7 @@ int main(void) {
     /* --- gauquelin36: cusps[1..36] + speeds for G, incl. polar-circle geolats --- */
     printf("  \"gauquelin36\": [\n");
     first = 1;
+    if (gen_files())
     for (ia = 0; ia < N_ARMC; ia++) {
         for (ig = 0; ig < N_POLAR_GEOLAT; ig++) {
             for (ie = 0; ie < N_EPS; ie++) {
@@ -379,6 +388,7 @@ int main(void) {
     /* --- closed_form_misc: cusps[1..12] + speeds for U/Y/L/Q --- */
     printf("  \"closed_form_misc\": [\n");
     first = 1;
+    if (gen_files())
     for (is = 0; is < N_CLOSED_FORM_MISC; is++) {
         char hsys = closed_form_misc_systems[is];
         for (ia = 0; ia < N_ARMC; ia++) {
@@ -422,6 +432,7 @@ int main(void) {
      * entry point receives Sun declination (c-ref-houses.md S11). */
     printf("  \"sunshine\": [\n");
     first = 1;
+    if (gen_files())
     for (is = 0; is < N_SUNSHINE; is++) {
         char hsys = sunshine_systems[is];
         for (ia = 0; ia < N_ARMC; ia++) {
@@ -462,6 +473,7 @@ int main(void) {
      * sunshine_init ERR -> Porphyry fallback (swehouse.c:1175-1180, c-ref-houses.md S5 "I/i").
      * Treindl is included at the same combinations for contrast -- it never short-circuits on
      * this condition (sunshine_init's ERR is ignored), so 'I' should compute normally here. */
+    if (gen_files())
     {
         double polar_lats[] = { 70.0, -70.0 };
         double polar_decs[] = { 23.0, -23.0 };
@@ -512,6 +524,7 @@ int main(void) {
      * self-computed Sun declination for hsys='I'. One triple gets a NONUT variant. */
     printf(",\n  \"ut_wrapper\": [\n");
     first = 1;
+    if (gen_files())
     {
         int it, is2;
         for (it = 0; it < N_UT_TRIPLE; it++) {
@@ -527,6 +540,9 @@ int main(void) {
                 memset(ascmc, 0, sizeof(ascmc));
                 memset(ascmc_speed, 0, sizeof(ascmc_speed));
                 serr[0] = '\0';
+                /* Fresh C state per case (see speed_edges_ut). */
+                swe_close();
+                swe_set_ephe_path("../../ephe");
 
                 retc = swe_houses_ex2(tjd_ut, 0, geolat, geolon, hsys, cusp, ascmc,
                                        cusp_speed, ascmc_speed, serr);
@@ -569,6 +585,8 @@ int main(void) {
             memset(ascmc, 0, sizeof(ascmc));
             memset(ascmc_speed, 0, sizeof(ascmc_speed));
             serr[0] = '\0';
+            swe_close();
+            swe_set_ephe_path("../../ephe");
 
             retc = swe_houses_ex2(tjd_ut, SEFLG_NONUT, geolat, geolon, hsys, cusp, ascmc,
                                    cusp_speed, ascmc_speed, serr);
@@ -603,6 +621,7 @@ int main(void) {
     swe_set_sid_mode(SE_SIDM_LAHIRI, 0, 0);
     printf(",\n  \"sidereal_trad\": [\n");
     first = 1;
+    if (gen_files())
     {
         int it, is2;
         for (it = 0; it < 3; it++) {
@@ -653,6 +672,7 @@ int main(void) {
      * projection modes (swehouse.c:318-532), Lahiri t0/ayan_t0. Reuses the first 3 ut_triples. */
     printf("  \"sidereal_geom\": [\n");
     first = 1;
+    if (gen_files())
     {
         int it, is2, im;
         for (im = 0; im < N_SIDEREAL_GEOM_MODES; im++) {
@@ -716,6 +736,7 @@ int main(void) {
      * genuine failure sentinel in this function -- no successful branch produces exactly 0.0. */
     printf("  \"house_pos\": [\n");
     first = 1;
+    if (gen_files())
     {
         static char hp_systems[] = {
             'A', 'B', 'C', 'D', 'F', 'G', 'H', 'I', 'i', 'J', 'K', 'L', 'M', 'N',
@@ -775,6 +796,7 @@ int main(void) {
      * Star cases: 2 ut_triples x Aldebaran x 3 imeth(0,1,2) = 6 cases. */
     printf("  \"gauquelin_riseset\": [\n");
     first = 1;
+    if (gen_moshier())
     {
         int gq_bodies[] = { SE_SUN, SE_MOON, SE_MARS };
         int n_gq_bodies = sizeof(gq_bodies) / sizeof(gq_bodies[0]);
@@ -856,6 +878,7 @@ int main(void) {
     /* --- gauquelin_sector: swe_gauquelin_sector, imeth in {0,1} (geometric, via house_pos 'G'). */
     printf("  \"gauquelin_sector\": [\n");
     first = 1;
+    if (gen_moshier())
     {
         int gq_bodies[] = { SE_SUN, SE_MOON, SE_MARS };
         int n_gq_bodies = sizeof(gq_bodies) / sizeof(gq_bodies[0]);
@@ -900,6 +923,7 @@ int main(void) {
      *   - Sunshine 'I' NaN cusps at -70 / dec -20 (non-finite -> interpolation fallback) */
     printf("  \"speed_edges\": [\n");
     first = 1;
+    if (gen_files())
     {
         static char se_systems[] = {
             'A', 'B', 'C', 'D', 'F', 'G', 'H', 'I', 'i', 'J', 'K', 'L', 'M', 'N',
@@ -966,6 +990,7 @@ int main(void) {
      * ECL_T0 near t0 (one-sided frame rate) and with NONUT, SSY_PLANE. */
     printf("  \"speed_edges_ut\": [\n");
     first = 1;
+    if (gen_files())
     {
         struct se_ut { double tjd_ut, geolat, geolon; int32 iflag; int sid_mode; char hsys; };
         /* Lahiri t0 is 2435553.5 (TT); 2435553.45 UT is within 0.1 day of it. */
@@ -993,6 +1018,10 @@ int main(void) {
             struct se_ut *c = &cases[ic];
             int ito = (c->hsys == 'G') ? 36 : 12;
             int retc;
+            /* Fresh C state per case: the Sunshine Sun declination otherwise depends on which
+             * sections ran before in this process (swisseph-rs/240 split exposed it). */
+            swe_close();
+            swe_set_ephe_path("../../ephe");
             if (c->sid_mode >= 0)
                 swe_set_sid_mode(c->sid_mode, 0, 0);
             fill_sentinel(cusp, 40);

@@ -121,21 +121,24 @@ struct GoldenData {
     occ_where_asteroid: Vec<OccWhereCase>,
 }
 
+/// Split generator (swisseph-rs/240), split by section: every section but
+/// `occ_where_asteroid` is Moshier (`eclipse.json`, se2); `occ_where_asteroid` is Swiss
+/// (`eclipse_files.json`, its `golden-oracle-files` oracle). [`load_files`] reads that half.
 fn load() -> GoldenData {
-    let path = super::golden_data_path("eclipse.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_json("eclipse.json")
 }
 
-/// Ephemeris with `ephe_path` set (unlike this file's other tests' `Default::default()`) so the
+fn load_files() -> GoldenData {
+    crate::load_json("eclipse_files.json")
+}
+
+/// Ephemeris with `ephe_path` set (unlike this file's other tests' `se2_config()`) so the
 /// occ_where/occ_when_glob Aldebaran cases can load the fixed-star catalog (same setup as
 /// `tests/golden/fixstar.rs`).
 fn make_eph() -> Ephemeris {
     let config = EphemerisConfig {
         ephe_path: Some(crate::ephe_dir()),
-        ..Default::default()
+        ..crate::se2_config()
     };
     Ephemeris::new(config).unwrap()
 }
@@ -152,7 +155,7 @@ fn make_eph() -> Ephemeris {
 #[test]
 fn sol_where() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.sol_where.iter().enumerate() {
         let label = format!("sol_where[{i}][tjd_ut={},nonut={}]", c.tjd_ut, c.nonut);
         let ifl = CalcFlags::MOSEPH
@@ -242,7 +245,7 @@ fn sol_where() {
 #[test]
 fn sol_how() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.sol_how.iter().enumerate() {
         let label = format!("sol_how[{i}][tjd_ut={},geopos={:?}]", c.tjd_ut, c.geopos);
         let result = ephe
@@ -327,7 +330,7 @@ fn sol_how() {
 #[test]
 fn sol_when_glob() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.sol_when_glob.iter().enumerate() {
         let label = format!(
             "sol_when_glob[{i}][tjd_start={},backward={}]",
@@ -409,7 +412,7 @@ fn sol_when_glob() {
 #[test]
 fn sol_when_loc() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.sol_when_loc.iter().enumerate() {
         let label = format!(
             "sol_when_loc[{i}][geopos={:?},tjd_start={},backward={}]",
@@ -546,7 +549,7 @@ fn sol_when_loc() {
 #[test]
 fn lun_how() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.lun_how.iter().enumerate() {
         let label = format!("lun_how[{i}][tjd_ut={},geopos={:?}]", c.tjd_ut, c.geopos);
         let result = ephe
@@ -625,7 +628,7 @@ fn lun_how() {
 #[test]
 fn lun_when() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.lun_when.iter().enumerate() {
         let label = format!(
             "lun_when[{i}][tjd_start={},backward={}]",
@@ -699,7 +702,7 @@ fn lun_when() {
 #[test]
 fn lun_when_loc() {
     let data = load();
-    let ephe = Ephemeris::new(Default::default()).unwrap();
+    let ephe = Ephemeris::new(crate::se2_config()).unwrap();
     for (i, c) in data.lun_when_loc.iter().enumerate() {
         let label = format!(
             "lun_when_loc[{i}][geopos={:?},tjd_start={},backward={}]",
@@ -1181,12 +1184,12 @@ fn occ_when_loc() {
 /// `body_radius_au`'s asteroid-metadata branch.
 #[test]
 fn occ_where_asteroid() {
-    let data = load();
+    let data = load_files();
+    assert!(!data.occ_where_asteroid.is_empty());
     let ephe = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
         asteroid_numbers: vec![433],
-        ..Default::default()
+        ..crate::files_config("eclipse")
     })
     .unwrap();
     for (i, c) in data.occ_where_asteroid.iter().enumerate() {

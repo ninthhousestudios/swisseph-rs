@@ -207,12 +207,19 @@ struct SpeedEdgeUtCase {
     ascmc_speed: [f64; 8],
 }
 
+/// Split generator (swisseph-rs/240), split by section: `gauquelin_riseset` and
+/// `gauquelin_sector` are Moshier (`houses.json`, se2); every other section uses no
+/// ephemeris or Swiss (`houses_files.json`, its `golden-oracle-files` oracle).
 fn load() -> GoldenData {
-    let path = super::golden_data_path("houses.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split_sections!("houses", GoldenData;
+        angles_special, equal_family, quad_arith, great_circle, iterative, gauquelin36,
+        closed_form_misc, sunshine, ut_wrapper, sidereal_trad, sidereal_geom, house_pos,
+        gauquelin_riseset, gauquelin_sector, speed_edges, speed_edges_ut)
+}
+
+/// Config for the files-half sections that build an `Ephemeris`.
+fn files_config() -> EphemerisConfig {
+    crate::files_config("houses")
 }
 
 fn parse_hsys(s: &str) -> HouseSystem {
@@ -522,7 +529,13 @@ fn sunshine_requires_sundec() {
 
 #[test]
 fn ut_wrapper() {
-    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    // gen_houses sets the ephe path for every case, so C's Sunshine Sun declination comes from
+    // the Swiss files (before swisseph-rs/240 it silently fell back to Moshier).
+    let eph = Ephemeris::new(EphemerisConfig {
+        ephemeris_source: swisseph::EphemerisSource::Swiss,
+        ..files_config()
+    })
+    .unwrap();
     let data = load();
     assert_eq!(
         data.ut_wrapper.len(),
@@ -579,7 +592,7 @@ fn ut_wrapper() {
 
 #[test]
 fn sidereal_trad() {
-    let mut config = EphemerisConfig::default();
+    let mut config = files_config();
     config.set_sidereal_mode(1 /* Lahiri */, 0.0, 0.0);
     let eph = Ephemeris::new(config).unwrap();
     let data = load();
@@ -641,7 +654,7 @@ fn sidereal_geom() {
     );
     for (i, c) in data.sidereal_geom.iter().enumerate() {
         let hsys = parse_hsys(&c.hsys);
-        let mut config = EphemerisConfig::default();
+        let mut config = files_config();
         config.set_sidereal_mode(c.sid_mode, 0.0, 0.0);
         let eph = Ephemeris::new(config).unwrap();
         let result = eph
@@ -714,7 +727,7 @@ fn house_pos() {
 
 #[test]
 fn gauquelin_sector() {
-    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    let eph = Ephemeris::new(crate::se2_config()).unwrap();
     let data = load();
     assert_eq!(
         data.gauquelin_sector.len(),
@@ -745,10 +758,10 @@ fn gauquelin_sector() {
 
 #[test]
 fn gauquelin_riseset() {
-    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    let eph = Ephemeris::new(crate::se2_config()).unwrap();
     let eph_star = Ephemeris::new(EphemerisConfig {
         ephe_path: Some(crate::ephe_dir()),
-        ..Default::default()
+        ..crate::se2_config()
     })
     .unwrap();
     let data = load();
@@ -867,8 +880,7 @@ fn speed_edges_ut() {
         // declination comes from the SE1 files on the C side.
         let mut config = EphemerisConfig {
             ephemeris_source: swisseph::EphemerisSource::Swiss,
-            ephe_path: Some(super::ephe_dir()),
-            ..EphemerisConfig::default()
+            ..files_config()
         };
         if c.sid_mode >= 0 {
             config.set_sidereal_mode(c.sid_mode, 0.0, 0.0);

@@ -213,6 +213,19 @@ fn load_split<T: serde::de::DeserializeOwned>(stem: &str) -> Vec<T> {
     cases
 }
 
+/// Both halves of split generator output `<stem>` for object-shaped JSON: deserialize
+/// `<stem>.json` (Moshier, se2) and `<stem>_files.json` ([`files_oracle`]) as `$ty` and
+/// append each listed `Vec` section of the files half to the Moshier half.
+macro_rules! load_split_sections {
+    ($stem:literal, $ty:ty; $($section:ident),+ $(,)?) => {{
+        let mut data: $ty = crate::load_json(concat!($stem, ".json"));
+        let files: $ty = crate::load_json(concat!($stem, "_files.json"));
+        $(data.$section.extend(files.$section);)+
+        data
+    }};
+}
+pub(crate) use load_split_sections;
+
 fn golden_data_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
