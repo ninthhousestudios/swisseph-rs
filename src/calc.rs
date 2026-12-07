@@ -136,6 +136,32 @@ fn aberr_speed_acc(xx: &mut [f64; 6], xobs_vel: &[f64; 3], xobs2_vel: &[f64; 3])
     }
 }
 
+/// SE3 heliocentric aberration (§29.3 f) of a light-time corrected heliocentric `xx`: the
+/// observer is the center of the Sun, barycentric state `sun_bary` at t and `sun_bary_ret` at
+/// t-dt (C `xobs`/`xobs2` in `app_pos_etc_plan`/`_moon`). No-op when plaus_iflag set NOABERR.
+fn helctr_aberration(
+    xx: &mut [f64; 6],
+    sun_bary: &[f64; 6],
+    sun_bary_ret: &[f64; 6],
+    flags: CalcFlags,
+) {
+    if flags.contains(CalcFlags::NOABERR) {
+        return;
+    }
+    let need_speed = flags.contains(CalcFlags::SPEED);
+    if !need_speed {
+        xx[3] = 0.0;
+        xx[4] = 0.0;
+        xx[5] = 0.0;
+    }
+    let sun_vel = [sun_bary[3], sun_bary[4], sun_bary[5]];
+    aberr_light(xx, &sun_vel, need_speed);
+    if need_speed {
+        let sun_vel_ret = [sun_bary_ret[3], sun_bary_ret[4], sun_bary_ret[5]];
+        aberr_speed_acc(xx, &sun_vel, &sun_vel_ret);
+    }
+}
+
 /// Internal: sanitizes and normalizes the caller-supplied `CalcFlags` (plausibilization),
 /// resolving mutually exclusive bits for the resolved ephemeris `config.ephemeris_source`.
 ///
@@ -1972,23 +1998,7 @@ fn apparent_planet<P: PositionProvider>(
             // SE3 §29.3 f: the observer is the center of the Sun, moving around the
             // barycenter (sweph.c:2585-2591, 2741-2745, 2780-2792). Speed term from the Sun's
             // velocity at t vs t-dt.
-            if !flags.contains(CalcFlags::NOABERR) {
-                if !need_speed {
-                    xx[3] = 0.0;
-                    xx[4] = 0.0;
-                    xx[5] = 0.0;
-                }
-                let sun_vel = [pos.sun_bary[3], pos.sun_bary[4], pos.sun_bary[5]];
-                aberr_light(&mut xx, &sun_vel, need_speed);
-                if need_speed {
-                    let sun_vel_ret = [
-                        pos_ret.sun_bary[3],
-                        pos_ret.sun_bary[4],
-                        pos_ret.sun_bary[5],
-                    ];
-                    aberr_speed_acc(&mut xx, &sun_vel, &sun_vel_ret);
-                }
-            }
+            helctr_aberration(&mut xx, &pos.sun_bary, &pos_ret.sun_bary, flags);
         }
         return Ok(finish_helctr(xx, jd, flags, models));
     }
@@ -2278,6 +2288,13 @@ fn apparent_sun<P: PositionProvider>(
     ))
 }
 
+/// Barycentric Moon, Earth and Sun at the light-time retarded epoch `jd - dt`.
+struct RetardedMoon {
+    moon_bary: [f64; 6],
+    earth_bary: [f64; 6],
+    sun_bary: [f64; 6],
+}
+
 /// Light-time retarded barycentric Moon and Earth at `jd - dt` for
 /// `apparent_moon` (C `app_pos_etc_moon`, sweph.c:4393-4428).
 ///
@@ -2286,16 +2303,15 @@ fn apparent_sun<P: PositionProvider>(
 /// the MOSEPH branch instead: the barycentric Moon and the Earth are linearly
 /// extrapolated from their `jd` states, speeds unchanged (swisseph-rs/206).
 ///
-/// Returns `(moon_bary, earth_bary, sun_bary)` at `jd - dt`. The Sun (C `xs`, the heliocentric
-/// observer for the aberration speed term) is not computed on the Moshier branch; C leaves `xs`
-/// unset there, so the un-retarded `jd` Sun stands in.
+/// The Sun (C `xs`, the heliocentric observer for the aberration speed term) is not computed on
+/// the Moshier branch; C leaves `xs` unset there, so the un-retarded `jd` Sun stands in.
 fn retarded_moon_earth<P: PositionProvider>(
     p: &P,
     jd: f64,
     dt: f64,
     moon_geo: &[f64; 6],
     pos: &SwephPositions,
-) -> Result<([f64; 6], [f64; 6], [f64; 6]), Error> {
+) -> Result<RetardedMoon, Error> {
     let mut moon_bary = [0.0; 6];
     if p.moon_from_moshier(jd) {
         let mut earth_bary = pos.earth_bary;
@@ -2306,14 +2322,22 @@ fn retarded_moon_earth<P: PositionProvider>(
             moon_bary[i] -= dt * moon_bary[i + 3];
             earth_bary[i] = pos.earth_bary[i] - dt * pos.earth_bary[i + 3];
         }
-        return Ok((moon_bary, earth_bary, pos.sun_bary));
+        return Ok(RetardedMoon {
+            moon_bary,
+            earth_bary,
+            sun_bary: pos.sun_bary,
+        });
     }
     let pos_ret = p.positions(Body::Earth, jd - dt, true)?;
     let moon_geo_ret = p.moon_geo(jd - dt, true)?;
     for i in 0..6 {
         moon_bary[i] = moon_geo_ret[i] + pos_ret.earth_bary[i];
     }
-    Ok((moon_bary, pos_ret.earth_bary, pos_ret.sun_bary))
+    Ok(RetardedMoon {
+        moon_bary,
+        earth_bary: pos_ret.earth_bary,
+        sun_bary: pos_ret.sun_bary,
+    })
 }
 
 #[cfg_attr(
@@ -2351,25 +2375,13 @@ fn apparent_moon<P: PositionProvider>(
                 + moon_helio[2] * moon_helio[2])
                 .sqrt();
             let dt = dist * AUNIT / CLIGHT / 86400.0;
-            let (moon_bary_ret, _, sun_bary_ret) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
+            let ret = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
             for i in 0..6 {
-                xx[i] = moon_bary_ret[i] - pos.sun_bary[i];
+                xx[i] = ret.moon_bary[i] - pos.sun_bary[i];
             }
             // SE3 §29.3 f: aberration of the Sun's barycentric motion, xobs = Sun at t,
             // xobs2 = Sun at t-dt (sweph.c:4183-4186, 4248-4250, 4291-4305).
-            if !flags.contains(CalcFlags::NOABERR) {
-                if !need_speed {
-                    xx[3] = 0.0;
-                    xx[4] = 0.0;
-                    xx[5] = 0.0;
-                }
-                let sun_vel = [pos.sun_bary[3], pos.sun_bary[4], pos.sun_bary[5]];
-                aberr_light(&mut xx, &sun_vel, need_speed);
-                if need_speed {
-                    let sun_vel_ret = [sun_bary_ret[3], sun_bary_ret[4], sun_bary_ret[5]];
-                    aberr_speed_acc(&mut xx, &sun_vel, &sun_vel_ret);
-                }
-            }
+            helctr_aberration(&mut xx, &pos.sun_bary, &ret.sun_bary, flags);
         }
         return Ok(finish_helctr(xx, jd, flags, models));
     }
@@ -2390,7 +2402,7 @@ fn apparent_moon<P: PositionProvider>(
                 + moon_bary[2] * moon_bary[2])
                 .sqrt();
             let dt = dist * AUNIT / CLIGHT / 86400.0;
-            (xx, _, _) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
+            xx = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?.moon_bary;
         }
         return Ok(finish_helctr(xx, jd, flags, models));
     }
@@ -2415,16 +2427,16 @@ fn apparent_moon<P: PositionProvider>(
     if !flags.contains(CalcFlags::TRUEPOS) {
         let dist = (xx[0] * xx[0] + xx[1] * xx[1] + xx[2] * xx[2]).sqrt();
         let dt = dist * AUNIT / CLIGHT / 86400.0;
-        let (moon_bary_ret, earth_bary_ret, _) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
+        let ret = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
         let offset_ret = topo_offset(jd - dt, flags, config, models);
-        xobs2 = earth_bary_ret;
+        xobs2 = ret.earth_bary;
         for i in 0..6 {
             xobs2[i] += offset_ret[i];
         }
 
         // topocentric at retarded time: moon_bary(t') - xobs(t)
         for i in 0..6 {
-            xx[i] = moon_bary_ret[i] - xobs[i];
+            xx[i] = ret.moon_bary[i] - xobs[i];
         }
     }
 
