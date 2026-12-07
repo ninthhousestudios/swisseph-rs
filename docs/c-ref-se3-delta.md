@@ -1,0 +1,516 @@
+# C Reference: SE 2.10.04 → SE3 (3.00) semantic delta
+
+Catalogue of every output-changing difference between the 2.10.04 C library
+(`../swisseph` `HEAD`) and SE3 (`../swisseph3` `HEAD`). Comment-only, whitespace,
+`#if 0`, TRACE, DLL/Windows, swetest/swevents, and the `sepl_*.c` data blobs are
+excluded. Line numbers are SE3 unless marked "SE2". Attribution letters refer
+to `swisseph3/doc/swephprg3.md` §29.3 items (a)–(n). Rows marked **stateful**
+only change C's caches; check whether Rust needs anything before filing them.
+
+Files with no semantic delta: `swejpl.c` (only a debug `printf` format),
+`swehouse.h`, `swejpl.h`. The `adjust_for_tidacc()` rewrite and the Morrison
+et al. 2020 Delta T polynomials from §29.3 (d) are **already in 2.10.04**
+(SE2 `swephlib.c:3317–3335`, the `#if 0` branch is the old AA K8 formula), so
+they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
+`NODE_CALC_INTV_MOSH` (0.1) is gone (D8, D53). `swi_aberr_light`,
+`swi_deflect_light`, `swi_nutate`, `swi_bias` and the SE1 file-boundary rule
+(`tsel < tfstart + 1`) are unchanged.
+
+---
+
+## 1. Pipeline: speeds, aberration, light-time (sweph.c)
+
+### D1 — Light-time speed correction step `LT_SPEED_INTV`
+- **Where:** `sweph.h:284` (new `LT_SPEED_INTV 0.001`); `app_pos_etc_plan` 2614, 2619, 2656; `app_pos_etc_plan_osc` 3516, 3521, 3553; `swe_calc_pctr` 8148, 8152, 8179.
+- **Change:** the d(dt)/dt part of the apparent speed was computed from a back-extrapolation by a full day; now by 0.001 day, then rescaled.
+  - SE2: `xxsp = xx - xx[3]`, `dx -= xobs - xobs[3]`, `xxsp = xx0 - xx - xxsp`
+  - SE3: `xxsp = xx - LT_SPEED_INTV*xx[3]`, `dx -= xobs - LT_SPEED_INTV*xobs[3]`, `xxsp = (xx0 - xx - xxsp) / LT_SPEED_INTV`
+- **Effect:** apparent (non-TRUEPOS) speeds of planets, asteroids, fictitious bodies, planet-centric bodies. ~1e-7–1e-6 deg/day (Mars ~3e-7 observed). Positions unchanged.
+- **API:** `swe_calc[_ut]` + SPEED (no TRUEPOS), `swe_calc_pctr`.
+- **Attribution:** UNDOCUMENTED.
+
+### D2 — Aberration speed: perpendicular component only (`aberr_speed_acc`)
+- **Where:** new `aberr_speed_acc` 3736–3749; called at 2791 (`app_pos_etc_plan`), 3608 (`_osc`), 4304 (`app_pos_etc_moon`).
+- **Change:** SE2 `xx[3+i] += xobs[3+i] - xobs2[3+i]`. SE3 adds only the part of `dv = xobs[3..] - xobs2[3..]` perpendicular to the unit line of sight `u = xx/|xx|`: `xx[3+i] += dv[i] - (dv·u) u[i]`.
+- **Effect:** distance speed only (a radial vector cannot change lon/lat speed); up to 1.8e-6 × distance per day. Angular speeds identical to FP noise.
+- **API:** `swe_calc[_ut]` + SPEED, apparent, all bodies with light-time (incl. Moon, fictitious).
+- **Attribution:** UNDOCUMENTED.
+
+### D3 — Obliquity rate in ecliptic-of-date speeds (`ecl_speed_obliquity_rate`)
+- **Where:** new `ecl_speed_obliquity_rate` 2825–2837; calls: `app_pos_rest` 2879–2880, `fixstar_calc_from_struct` 6742–6743, `swi_fixstar_calc_from_record` 7885–7886, `swe_calc_pctr` 8276–8277.
+- **Change:** after rotating the equatorial speed vector to the ecliptic of date (and through nutation), add the rotation rate of the obliquity: `deps = (eps(teps+1) - eps(teps-1))/2` (mean, `swi_epsiln` with `iflag`), plus, if nutation is on, `(nut.nutlo[1] - nutv.nutlo[1]) / NUT_SPEED_INTV` (backward difference, nutv = nutation at t − 1e-4). Then `x[4] += deps*x[2]; x[5] -= deps*x[1]` (ecliptic cartesian). Skipped with SEFLG_J2000. Equatorial output (xreturn+18) is not touched.
+- **Effect:** ecliptic-of-date lat speed (and lon speed at high latitude). Mean term ≤ 3.6e-7 deg/day; nutation term ≤ 0.04"/day ≈ 1.1e-5 deg/day. Explains most of Sun lat speed −5.74e-7 → −6.53e-6 at J2000 (with D13).
+- **API:** `swe_calc[_ut]` + SPEED without J2000/EQUATORIAL (all bodies through `app_pos_rest`, incl. TRUEPOS, Sun, Moon, nodes via app_pos_rest), `swe_fixstar[2][_ut]`, `swe_calc_pctr`.
+- **Attribution:** UNDOCUMENTED.
+- **Note:** the nutation term depends on C's `swed.nutv` cache being exactly t − NUT_SPEED_INTV; stateless port computes nutation at t − 1e-4 directly.
+
+### D4 — Moon light-time: second pass with barycentric observer distance
+- **Where:** `app_pos_etc_moon` 4198–4258.
+- **Change:** SE2: one pass, `dt = |xxm|/c` (geocentric/topocentric Moon at teval). SE3: loop `ilt = 0..1`; pass 0 as before; pass 1 `dt = |xx(t-dt0) - xobs(teval)|/c` where both are barycentric, then refetch Moon/Earth at `t = teval - dt`.
+- **Effect:** Moon apparent positions shift up to ~2 mas (Earth's barycentric motion during dt projects onto the line of sight; observed 0.86 mas at JD 2451545 J2000 NONUT). Speeds follow.
+- **API:** `swe_calc[_ut]` SE_MOON apparent (all frames), everything consuming the apparent Moon (eclipses, rise/set, pheno, nod_aps osculating).
+- **Attribution:** UNDOCUMENTED.
+
+### D5 — Moon light-time: correct for rounding of `t = teval - dt`
+- **Where:** `app_pos_etc_moon` 4239–4248 (each pass); `swe_calc_pctr` 8183–8189 (ipl == SE_MOON only).
+- **Change:** after evaluating at the rounded `t`, `xx[i] -= ((t - teval) + dt) * (moon.x[3+i] + earth.x[3+i])` (pctr: `((t - tjd) + dt) * xx[3+i]`).
+- **Effect:** ≤ 0.3 mas Moon position.
+- **API:** as D4; `swe_calc_pctr` with ipl Moon.
+- **Attribution:** UNDOCUMENTED.
+
+### D6 — Moon apparent speed: factor `1 - d(dt)/dt`
+- **Where:** `app_pos_etc_moon` 4265–4281.
+- **Change:** with SPEED, `r = xx - xobs`, `rv = r̂·(xx' - xobs')`, `vr = r̂·xx'`, `dtdot = rv / (c_AU/day + vr)`; `xx[3..5] *= 1 - dtdot` (before subtracting the observer).
+- **Effect:** Moon apparent speed relative change ~3e-6 → ≤ ~4e-5 deg/day lon speed.
+- **API:** `swe_calc[_ut]` SE_MOON + SPEED apparent.
+- **Attribution:** UNDOCUMENTED.
+
+### D7 — Heliocentric aberration (Sun's barycentric velocity)
+- **Where:** `plaus_iflag` 6190–6206; `app_pos_etc_plan` 2585–2591 (xobs = bary Sun), 2702–2712 (JPL: fetch bary Sun at t for SPEED), 2741–2745 (xobs2 = xsun); `app_pos_etc_sun` 4087–4093 (heliocentric Earth: `swi_aberr_light(xx, psdp->x)`); `app_pos_etc_moon` (xobs/xobs2 = bary Sun; aberration branch 4292–4305).
+- **Change:** SE2 forced `NOABERR|NOGDEFL` for HELCTR/BARYCTR. SE3 forces only NOGDEFL; NOABERR stays off for HELCTR when ipl ∈ {Moon, Mercury–Pluto, Earth, Chiron–Vesta, > SE_AST_OFFSET}. Observer for aberration = barycentric Sun (position + velocity); speed term via D2 with Sun velocity at t vs t−dt. Light-time unchanged. Not for Sun, nodes/apsides, fictitious, planetary moons (9xxx), COB ids.
+- **Effect:** heliocentric apparent positions ≤ ~0.01" (≈3e-6 deg). Returned iflag no longer contains SEFLG_NOABERR for these bodies.
+- **API:** `swe_calc[_ut]` + SEFLG_HELCTR (without TRUEPOS/NOABERR); return flags.
+- **Attribution:** (f).
+
+### D8 — SEFLG_SPEED3 path
+- **Where:** `swecalc_1` 496 and 509–512; `calc_speed` 6086–6098.
+- **Change:** (1) TrueNode/OscuApogee step `NODE_CALC_INTV_MOSH` (0.1) → `NODE_CALC_INTV` (1e-4). (2) divisor `dt` → `((tjd+dt) - (tjd-dt))/2` (the step actually representable). (3) `calc_speed`: SE2 `a = (x2+x0)/2 - x1; v = (2a + b)/dt` (derivative at x2); SE3 `v = b/dt` (central difference at x1), `b = (x2 - x0)/2`.
+- **Effect:** SPEED3 speeds only. (3) up to 1.3e-3 deg/day topocentric Moon; (2) ≤ 9e-6 relative for Moon (≈1e-4 deg/day), ≤ 5e-6 relative for planets.
+- **API:** `swe_calc[_ut]` + SEFLG_SPEED3.
+- **Attribution:** UNDOCUMENTED.
+
+### D9 — Topocentric observer on the true pole / apparent sidereal time
+- **Where:** `swi_get_observer` 7377–7385 and 7427–7438.
+- **Change:** callers always pass SEFLG_NONUT, so SE2 used mean obliquity and `nut = 0` (mean sidereal time, mean equator). SE3: `epsm = swi_epsiln(tjd)`, `swi_nutation(tjd, iflag & ~NONUT)`, `eps = epsm + deps`, `nut = dpsi` always; `sidt = swe_sidtime0(tjd_ut, eps, nut)` (apparent); after building xobs (pos+speed), rotate true equator → mean equator of date by `R_x(eps)`, `R_z(nut)`, `R_x(-epsm)` (explicit 3-step, both pos and speed). SE2's `swi_coortrf2(-snut)`+`swi_nutate(backward)` path is gone.
+- **Effect:** observer misplaced by up to the nutation (9") in SE2 → topocentric Moon up to 0.16", planets far less; all topo speeds.
+- **API:** everything with SEFLG_TOPOCTR (`swe_calc`, `swe_fixstar*` topo, eclipses/occultations local, `swe_pheno` topo, rise/set via topo calc, heliacal).
+- **Attribution:** UNDOCUMENTED.
+
+### D10 — Topocentric observer: frame bias
+- **Where:** `swi_get_observer` 7444–7448.
+- **Change:** new `if (!(iflag & SEFLG_ICRS) && swi_get_denum(SEI_EARTH, iflag) >= 403) swi_bias(xobs, tjd, iflag|SEFLG_SPEED, TRUE)` after precessing to J2000 (SE2 neglected bias).
+- **Effect:** ≤ 0.7 m observer; topocentric Moon ≤ 0.4 mas.
+- **API:** as D9.
+- **Attribution:** UNDOCUMENTED.
+
+### D11 — Earth ellipsoid WGS84
+- **Where:** `sweph.h:268–269`; used by `swi_get_observer` 7362–7363.
+- **Change:** `EARTH_RADIUS` 6378136.6 → 6378137.0; `EARTH_OBLATENESS` 1/298.25642 → 1/298.257223563.
+- **Effect:** observer 0.40–0.46 m farther from the centre; topocentric Moon ~0.2 mas. Also feeds D36 (eclipses) and D47 (heliacal uses its own constant).
+- **API:** as D9.
+- **Attribution:** UNDOCUMENTED (mentioned in docs, not in §29.3).
+
+---
+
+## 2. Precession / nutation (swephlib.c, sweph.c)
+
+### D12 — New default precession `SEMOD_PREC_VONDRAK_OWEN` (12)
+- **Where:** `swephexp.h` `SEMOD_NPREC 12`, `SEMOD_PREC_VONDRAK_OWEN 12`, `SEMOD_PREC_DEFAULT[_SHORT] = 12`; `sweph.h:73–74` `J0000 = 1721059.5`, `J4000 = 3182029.5`; `swi_epsiln` 976–1015 (+ helpers `epsiln_vondrak_2011` 883, `blend_weight` 888–894, `jplhora_dofs` 896–915); `swi_precess` 1419–1453; `set_astro_models` `AMODELS_SE_3_00 "6,12,12,4,3,0,0,4"` 4374, 4406–4407; name string 4502.
+- **Change:** model 12 = Owen 1990 for `J <= J0000 - 73050` or `J > J4000 + 73050`; Vondrák 2011 for `J0000 < J <= J4000`; in the two 200-yr bands a linear blend `w = (J-J1)/(J2-J1)`, bands `[J0000-73050, J0000]` and `[J4000, J4000+73050]`: for J < J2000 `(1-w)*Owen + w*Vondrák`, else `(1-w)*Vondrák + w*Owen`. Obliquity: blend of `epsiln_owen_1986*DEGTORAD` and Vondrák eps; JPLHOR_APPROX eps offset applied after the blend. Precession: blend of the two rotated vectors R1 (Owen) and R2 (Vondrák), not of the angles. Model 9 (VONDRAK_2011) still selectable and identical to SE2.
+- **Effect:** none for 0 < year ≤ 4000. Outside: ecliptic longitude up to 237" (−12000), −1.9" (−1000), 12" (+5000) (table in §29.3 (b)); also obliquity → houses, sidereal time long-term branch (sidtime at JD 625000.5 ~8e-11 h observed), ayanamsa.
+- **API:** every non-J2000 position, `swe_houses*`, `swe_sidtime*`, `swe_get_ayanamsa*`, `swe_set_astro_models` ("SE3.00").
+- **Attribution:** (b).
+
+### D13 — `swi_precess_speed` rewritten (numerical rotation rate)
+- **Where:** `swephlib.c` 1456–1483 (moved from SE2 `sweph.c:3794–3828`).
+- **Change:** SE2: rotate speed with `swi_precess`, then in ecliptic-of-date polar coords add the precession-in-longitude rate only (`ldp_peps(t+1) - ldp_peps(t)` for model 9, else Montenbruck `50.290966+0.0222226T` "/yr), back to equatorial with `swed.oec`/`oec2000`. SE3: rotate speed with `swi_precess(xx+3, t, dir)`; take the already-precessed position back (`x0 = precess(xx, back)`), then `xx[3+i] += (precess(x0, t+1, dir) - precess(x0, t-1, dir))[i] / 2`.
+- **Effect:** includes the motion of the ecliptic and fits any model (incl. D12 blend); speeds in date frames change ≤ ~4e-7 deg/day (latitude speed mostly). Also used by `swi_get_observer`, nodes, nod_aps, pctr, fixed stars.
+- **API:** all SPEED outputs not in J2000 frame.
+- **Attribution:** UNDOCUMENTED.
+
+### D14 — `swi_approx_jplhor` end-of-table branch (SE3 bug)
+- **Where:** `swi_approx_jplhor` 2224–2230.
+- **Change:** SE2 `else if (t >= NDCOR_RA_JPL - 1) dofs = dcor_ra_jpl[50]`. SE3 `else if (t >= NDCOR_RA_JPL)`, so for 50 ≤ t < 51 (≈2012–2013) it interpolates with `dcor_ra_jpl[51]` — out of bounds (array has 51 entries). Undefined behaviour.
+- **Effect:** SEFLG_JPLHOR_APPROX RA offset in 2012–2013 only; garbage-dependent.
+- **API:** `swe_calc` + JPLEPH + JPLHOR_APPROX.
+- **Attribution:** UNDOCUMENTED. **Do not port**; keep SE2 behaviour and exclude that window from golden comparison.
+
+### D15 — Cache invalidation on JPLHOR flag / model change (stateful)
+- **Where:** `swi_check_ecliptic` 6104–6111, `swi_check_nutation` 6135–6141 (`hor_save`); `swe_set_interpolate_nut` 3730–3734; `swe_set_astro_models` 4443–4450.
+- **Change:** obliquity/nutation caches reset when `iflag & (JPLHOR|JPLHOR_APPROX)` differs from the previous call or models change.
+- **Effect:** removes the C-only obliquity/nutation leak from a prior JPLHOR `swe_calc` into `swe_nod_aps` (stateless tolerance #4, `nod_aps_after_calc`, swisseph-rs/207, /209). Against SE3 golden data the emulation should go.
+- **API:** `swe_nod_aps[_ut]` after `swe_calc` with JPLHOR*.
+- **Attribution:** UNDOCUMENTED.
+
+### D16 — `swe_set_astro_models` tidal-acceleration reset (stateful)
+- **Where:** `swe_set_astro_models` 4377–4391, 4440–4441.
+- **Change:** a tid_acc set by a pre-2.00 model string is reset to automatic on the next call; "SE3.00"/"" selects `AMODELS_SE_3_00`.
+- **Effect:** stateful only; check Rust `EphemerisConfig` mapping for version strings ≥ 3.00.
+- **API:** `swe_set_astro_models`.
+- **Attribution:** UNDOCUMENTED.
+
+### D17 — `SE_SIDBIT_PREC_ORIG` restore (stateful)
+- **Where:** `swe_set_sid_mode` 2987–2999; `swe_close` 1208.
+- **Change:** models replaced by PREC_ORIG are restored by the next `swe_set_sid_mode` without the bit (SE2 kept them for the process).
+- **Effect:** stateful only; Rust already per-config — verify, no task if so.
+- **Attribution:** UNDOCUMENTED.
+
+---
+
+## 3. Delta T / time (swephlib.c, swedate.c, sweph.c)
+
+### D18 — Delta T table end and recent values
+- **Where:** `swephlib.c` 2446 `TABEND 2033 → 2027`; `dt[]` 2510–2514.
+- **Change:** 2023.0 `69.2093 → 69.2039` (data correction); 2026.0 `69.05 → 69.1099`; 2027.0 `69.14 → 69.3067` (IERS Bulletin A); predicted 2028–2033 rows removed; after 2027 the existing polynomial transition takes over.
+- **Effect:** ΔT up to +0.19 s 2027–2029, −0.28…−0.01 s 2031–2132, ~5e-3 s around 2023. Feeds every `_ut` function; e.g. `swe_time_equ`/`swe_lat_to_lmt` ~8e-9 day at JD 2488069.5.
+- **API:** `swe_deltat[_ex]` and all `*_ut`.
+- **Attribution:** (j) (+ UNDOCUMENTED 2023 value).
+
+### D19 — `swe_deltat.txt` found before the ephemeris path is set
+- **Where:** `init_dt` 3233–3248; `swi_choose_ephe_path` (sweph.c 1286–1304, factored out of `swe_set_ephe_path`).
+- **Change:** if `!ephe_path_is_set`, search in the path `swe_set_ephe_path(NULL)` would choose (env SE_EPHE_PATH, then default).
+- **Effect:** only with a user `swe_deltat.txt`.
+- **Attribution:** (k).
+
+### D20 — ΔT tidal acceleration selection
+- **Where:** `calc_deltat` 2584–2585; `swi_get_tid_acc` 3359–3393 (SE2 MOSEPH branch → DE404 removed).
+- **Change:** denum taken from the SWIEPH file also when `epheflag == 0`; `SEFLG_MOSEPH` no longer selects `SE_TIDAL_DE404` (it now equals SWIEPH).
+- **Effect:** `swe_deltat_ex(t, 0|MOSEPH)` uses DE441 tid acc instead of DE404/default: seconds at −3000, ~0 after 1955.
+- **API:** `swe_deltat_ex`, `swe_calc_ut` etc. with MOSEPH.
+- **Attribution:** UNDOCUMENTED (MOSEPH part follows (a)).
+
+### D21 — `swe_calc_ut` flag handling
+- **Where:** `swe_calc_ut` 571–580.
+- **Change:** no `plaus_iflag(iflag, ipl, tjd_ut)` pre-call (swe_calc still runs it with tjd_et); ΔT via `swe_deltat_ex(tjd_ut, epheflag)`.
+- **Effect:** none on values except date-dependent `plaus_iflag` checks now evaluated at TT instead of UT (≤ ΔT shift of JPLHOR cut-offs).
+- **Attribution:** UNDOCUMENTED. Probably no task.
+
+### D22 — Leap-second file removed
+- **Where:** `swedate.c` SE2 `init_leapsec` removed; `swe_utc_to_jd` 366, `swe_jdet_to_utc` 448 use `NLEAP_SECONDS`.
+- **Change:** `seleapsec.txt` no longer read.
+- **Effect:** only if such a file existed.
+- **Attribution:** (e).
+
+### D23 — UTC after the last leap second is TAI − 37 s (no UT1 switch)
+- **Where:** `swe_utc_to_jd` (SE2 426–437 removed), `swe_jdet_to_utc` (SE2 547–562 removed); `swe_jdut1_to_utc` via jdet.
+- **Change:** SE2 treated input/output as UT1 when `ΔT − nleap − 32.184 ≥ 1 s` (future dates); SE3 always applies the table (37 s).
+- **Effect:** for dates where ΔT ≥ 70.184 s: SE2 vs SE3 differ by `ΔT − 69.184 s` (grows to minutes after ~2100). Round trip now consistent.
+- **API:** `swe_utc_to_jd`, `swe_jdet_to_utc`, `swe_jdut1_to_utc`.
+- **Attribution:** UNDOCUMENTED (rationale = (e)).
+
+---
+
+## 4. Nodes / apsides / mean elements (swemmoon.c, sweph.c, swecl.c)
+
+### D24 — Mean node / mean apogee corrections: DE-dependent tables
+- **Where:** `swemmoon.c` tables `mean_node_corr_de441` 575, `mean_node_corr_de431` 616, `mean_apsis_corr_de441` 663, `mean_apsis_corr_de431` 707; `corr_mean_node(J, iflag)` 1081–1111; `corr_mean_apog(J, iflag)` 1153–1185; `swi_mean_node/apog(J, iflag, …)` 1118, 1193; `swi_mean_lunar_elements(tjd, iflag, …)` 1352; callers `swecalc` 819–862 (pass `epheflag`), `swe_nod_aps` 5152.
+- **Change:** SE2: one table (DE431-derived, zeros for 0–3000 CE), grid `J0 = -3063616.5` (1 Jan −13100 greg), `dayscty = 36524.25`, always applied in [JPL_DE431_START, END]. SE3: `denum = swi_get_denum(SEI_MOON, iflag)`; `denum < 430 → 0`; returns 0 for `2086307.5 < J < 2816807.5` (1000–3000 jul); grid `J0 = -3063717.5` (−13100 jul), `dayscty = 36525`; table DE441 (denum ≥ 440) or new DE431 (430–439, values differ from SE2's); at the band edges `dcor1 = 0` if `J0+(i+1)*cty == T1`, `dcor0 = 0` if `J0+i*cty == T2`; linear interpolation as before.
+- **Effect:** 0 for 1000–3000 CE; 0–1000 CE now nonzero (≤ ~1e-3 deg node); remote epochs up to ~1.5 deg (node), several deg (apogee). DE < 430 files: correction removed entirely.
+- **API:** `swe_calc` SE_MEAN_NODE / SE_MEAN_APOG (+ speed via MEAN_NODE_SPEED_INTV), `swe_nod_aps` Moon mean, anything using `swi_mean_lunar_elements`.
+- **Attribution:** (a).
+
+### D25 — `swe_nod_aps` mean perihelion latitude speed
+- **Where:** `swe_nod_aps` 5195.
+- **Change:** new `xpe[4] -= xpe[1]` after `xpe[3] = degnorm(xpe[3] - xpe[0])`. SE2 returned the aux latitude (a position at t+1 cty step) as latitude speed.
+- **Effect:** mean perihelion/aphelion latitude speed wrong by roughly the latitude itself (degrees/day scale) in SE2.
+- **API:** `swe_nod_aps[_ut]` SE_NODBIT_MEAN (or method 0), planets and Moon, SPEED.
+- **Attribution:** UNDOCUMENTED.
+
+### D26 — `swe_nod_aps`: obliquity of date with SEFLG_J2000
+- **Where:** `swe_nod_aps` 5447–5451.
+- **Change:** ecliptic-of-date → equator uses `swed.oec` (obliquity at tjd) always; SE2 used `oe` = `oec2000` when SEFLG_J2000.
+- **Effect:** J2000 output latitudes off by `(eps(t) − eps(J2000))·sin(lon)` ≈ 0.47"/yr from 2000.
+- **API:** `swe_nod_aps[_ut]` + SEFLG_J2000 (mean and osculating).
+- **Attribution:** UNDOCUMENTED.
+
+### D27 — `swe_nod_aps` osculating: no double frame bias
+- **Where:** `swe_nod_aps` 5283–5285.
+- **Change:** `swi_plan_for_osc_elem(iflg0 | SEFLG_ICRS, t, xpos[i])` (xpos already J2000 from swe_calc).
+- **Effect:** 0.01–0.02" osculating nodes/apsides.
+- **API:** `swe_nod_aps[_ut]` SE_NODBIT_OSCU*/FOPOINT.
+- **Attribution:** UNDOCUMENTED.
+
+### D28 — `swe_nod_aps`: NONUT for J2000 / SIDEREAL
+- **Where:** `swe_nod_aps` 5114–5117.
+- **Change:** `if (iflag & (SEFLG_J2000|SEFLG_SIDEREAL)) iflag |= SEFLG_NONUT` (as plaus_iflag).
+- **Effect:** removes nutation (≤ 17") from those outputs where SE2 applied it.
+- **API:** `swe_nod_aps[_ut]` + J2000 or SIDEREAL.
+- **Attribution:** UNDOCUMENTED.
+
+### D29 — True node / osculating apogee: equatorial speed obliquity rate
+- **Where:** `lunar_osc_elem` 5603–5604; `equ_speed_obliquity_rate` 2839–2849.
+- **Change:** after the equatorial cartesian (xreturn+18) is built, `x[4] -= deps*x[2]; x[5] += deps*x[1]` (deps as D3). Ecliptic output untouched.
+- **Effect:** SE_TRUE_NODE / SE_OSCU_APOG EQUATORIAL speeds ≤ 1.1e-5 deg/day.
+- **API:** `swe_calc` + EQUATORIAL + SPEED for those bodies.
+- **Attribution:** UNDOCUMENTED.
+
+### D30 — Interpolated apsides light-time on x
+- **Where:** `intp_apsides` 5733–5737.
+- **Change:** `for (i = 1; i < 3; i++) xx[i] -= dt*xx[i+3]` → `for (i = 0; i <= 2; i++)`.
+- **Effect:** SE_INTP_APOG/PERG apparent position, sub-mas–mas.
+- **API:** `swe_calc` SE_INTP_APOG/SE_INTP_PERG without TRUEPOS.
+- **Attribution:** UNDOCUMENTED.
+
+---
+
+## 5. Eclipses, occultations, phenomena, rise/transit (swecl.c)
+
+### D31 — `swi_vec_angle` (atan2) instead of `acos(dot_unit)`
+- **Where:** `swephlib.c` 460–469 (`atan2(|x×y|, x·y)`); swecl.c 1051, 2216, 2229, 2287, 2316, 2342, 2370, 2584, 2647, 2676, 2704, 2732, 3259, 3849, 4052, 4070.
+- **Effect:** angles near 0 lose 1e-8 rad steps; attributes ≤ 3.1e-7, times ≤ 4.7e-10 d in setest.
+- **API:** `swe_sol_eclipse_how/when_loc`, `swe_lun_occult_when_loc`, `swe_lun_eclipse_how`, `swe_pheno[_ut]` attr[0], attr[2], attr[5].
+- **Attribution:** (h).
+
+### D32 — Lunar umbra radius `MOON_UMBRA_FACTOR` (0.99916) for all umbral quantities
+- **Where:** swecl.c 89; `eclipse_where` 716–719, 749, 758, 858 (`rmoon_u`, `dmoon_u` in `sinf1`, `d0`, `dcore`); `eclipse_how` 1044–1070 (`rsminusrm`, `attr[1] = rmoon_u/rsun`); `eclipse_when_loc` 2251–2268 (`rmoon23`, type test `dctrmin >= |rsun − rmoon23|`); `occult_when_loc` 2612–2631 (same, `dc[1] = |rsun − rmoon23| − dctrmin`).
+- **Change:** SE2 applied 0.99916 only to 2nd/3rd local contacts; SE3 to core shadow, type, attr[1], and (by analogy) occultations.
+- **Effect:** type/core-shadow diameter/attr[1] (~8e-4 relative), totality times; type flips near annular/total limits.
+- **API:** `swe_sol_eclipse_where/how/when_loc/when_glob`, `swe_lun_occult_where/when_loc/when_glob`.
+- **Attribution:** UNDOCUMENTED.
+
+### D33 — attr[8] NASA magnitude
+- **Where:** `nasa_magnitude` 962–974; uses 590–593 (`swe_sol_eclipse_where`), 940–943 (`swe_sol_eclipse_how`), 1138 (`eclipse_how` partial), 2063–2066 (`swe_sol_eclipse_when_loc`).
+- **Change:** `attr[8] = attr[0] / (1 + (1−f)/f · attr[1]/2)`, f = 0.99916, for partial and for non-central total/annular (SE_ECL_NONCENTRAL); central total/annular keep `attr[1]`.
+- **Effect:** ≤ 5e-4 vs SE2 attr[8].
+- **Attribution:** UNDOCUMENTED.
+
+### D34 — `eclipse_where` geographic point on the ellipsoid
+- **Where:** `eclipse_where` 808–841 (SE2 `iter_where` loop / `niter` removed, 705–709, 841–854).
+- **Change:** SE2: second pass with latitude-dependent `earthobl` scale and latitude of the scaled point. SE3: scale z by 1/(1−f), intersect shadow axis with sphere `de` (or nearest point), rescale `xp[2] *= f1`, `lon = atan2(y,x)`, geodetic `lat = atan2(z, f1²·√(x²+y²))`.
+- **Effect:** place up to 45 km; central-line begin/end up to 13 s, penumbra contacts up to 16 s; an occultation previously missed now found.
+- **API:** `swe_sol_eclipse_where`, `swe_lun_occult_where`, `*_when_glob` (via where).
+- **Attribution:** UNDOCUMENTED.
+
+### D35 — Earth radius in eclipse geometry
+- **Where:** swecl.c 79 `DEARTH = 2·EARTH_RADIUS/AU` (was 2·6378140 m); 662 `de = EARTH_RADIUS/AUNIT`; 1202, 1596 `de = EARTH_RADIUS/1000`; flattening via D11.
+- **Effect:** lunar-eclipse umbra/penumbra radii (`lun_eclipse_how` 3274–3286) ~5e-7 relative; solar where/glob tiny.
+- **API:** `swe_lun_eclipse_how/when/when_loc`, `swe_sol_eclipse_*`, `swe_lun_occult_*`.
+- **Attribution:** UNDOCUMENTED.
+
+### D36 — Time of maximum: shadow-axis distance
+- **Where:** `shadow_axis_dist2` 4112–4129 (`|xm × (xs−xm)|² / |xs−xm|²`); `swe_sol_eclipse_when_glob` 1294–1314; `swe_lun_occult_when_glob` 1710–1731 (drad no longer needed).
+- **Change:** SE2 minimised `angle(sun,moon) − r_moon − r_sun` (apparent radii); SE3 minimises squared distance of geocentre from the shadow axis.
+- **Effect:** tret[0] up to 5 s (solar), 6 s (occultation) vs SE2.
+- **Attribution:** UNDOCUMENTED.
+
+### D37 — `ifltype` normalisation in global searches
+- **Where:** `swe_sol_eclipse_when_glob` 1234–1252; `swe_lun_occult_when_glob` 1647–1663.
+- **Change:** if no type bit: CENTRAL → TOTAL|ANNULAR|ANNULAR_TOTAL (occult: TOTAL, +ANNULAR* only for Sun); NONCENTRAL → TOTAL|ANNULAR|PARTIAL. If neither CENTRAL nor NONCENTRAL: add both when any of TOTAL/ANNULAR/ANNULAR_TOTAL (any combination, not just single), and NONCENTRAL when PARTIAL. SE2 only handled the single-type `==` cases (combinations found nothing; occult always added both).
+- **Effect:** which eclipse is found for combined/partial masks; SE2 searched to ephemeris end in several cases.
+- **Attribution:** UNDOCUMENTED.
+
+### D38 — `occult_when_loc` maximum by centre distance
+- **Where:** `occult_when_loc` 2563–2567.
+- **Change:** `dc[i] = angle(xs,xm)` (SE2 subtracted apparent radii).
+- **Effect:** tret[0] ≤ 1.1 s.
+- **API:** `swe_lun_occult_when_loc`.
+- **Attribution:** UNDOCUMENTED.
+
+### D39 — `eclipse_when_loc` clears sunrise/sunset slots
+- **Where:** `eclipse_when_loc` 2408–2410.
+- **Change:** `tret[5] = tret[6] = 0` before the rise/set check (SE2 left caller values).
+- **API:** `swe_sol_eclipse_when_loc` tret[5], tret[6].
+- **Attribution:** UNDOCUMENTED.
+
+### D40 — Lunar eclipse maximum criterion
+- **Where:** `swe_lun_eclipse_when` 3459–3494.
+- **Change:** `dc[i] = 1 + dot_unit(xa, xb)` (selenocentric Sun/Earth centres) instead of `acos(...) − r_earth − r_sun`.
+- **Effect:** tret[0] ≤ 6 s.
+- **API:** `swe_lun_eclipse_when[_loc]`.
+- **Attribution:** UNDOCUMENTED.
+
+### D41 — Saturn ring tilt in `swe_pheno` magnitude
+- **Where:** `swe_pheno` 3961–3967.
+- **Change:** `if (sinB*sinB2 < 0) sinB = 0; else sinB = |sin((asin B + asin B2)/2)|` (SE2 always the mean).
+- **Effect:** Saturn magnitude ≤ 0.034 near ring-plane crossings.
+- **API:** `swe_pheno[_ut]` attr[4] for Saturn.
+- **Attribution:** UNDOCUMENTED.
+
+### D42 — `swe_rise_trans` fast-method latitude limits
+- **Where:** `swe_rise_trans` 4357 (and `get_sun_rad_plus_refr` comment 4181).
+- **Change:** `|lat| <= 60 || (Sun && |lat| <= 65)` → `<= 56 || (Sun && <= 63)`; beyond, the slow method.
+- **Effect:** rise/set times for 56–60° (63–65° Sun) up to 13 s; a missed moonset at 60°N.
+- **API:** `swe_rise_trans[_true_hor]`.
+- **Attribution:** UNDOCUMENTED.
+
+### D43 — Meridian transit iteration
+- **Where:** `calc_mer_trans` 4683–4732.
+- **Change:** iflag adds SEFLG_SPEED; step `t += mdd / (360.985647 − x[3])` (x[3] = RA speed) instead of `mdd / 361`; fixed stars now recomputed each iteration (`swe_fixstar(starname, te, …)`).
+- **Effect:** Moon transits ≤ 0.8 s; Polaris ≤ 1.8 s.
+- **API:** `swe_rise_trans` SE_CALC_MTRANS / SE_CALC_ITRANSIT.
+- **Attribution:** UNDOCUMENTED.
+
+---
+
+## 6. Houses (swehouse.c)
+
+### D44 — Horizon ('H') houses: east test for cusp 1
+- **Where:** `CalcH` case 'H' 1502–1520.
+- **Change:** SE2: only within polar circle (`|fi| >= 90 − ekl`, fi = transformed latitude) and `difdeg2n(ac, mc) < 0`: flip `ac`, `mc` and cusps 1–3, 10–12 by 180. SE3: `c1 = cusp[1]+180`, `ra = atan2(sin c1·cos e, cos c1)`, `ha = degnorm(th − 180 − ra)`; if `0 < ha < 180` flip cusps 1–3, 10–12; **`ac`/`mc` no longer flipped in this block** (the trailing `acmc < 0 → ac += 180` remains).
+- **Effect:** at the equator cusps 1–3, 11, 12 (and 10) differ by 180° for half of all ARMC (e.g. armc 215.7, lat 0); polar latitudes: ascmc[1] (MC) may differ by 180° vs SE2.
+- **API:** `swe_houses*` hsys 'H', `swe_house_pos` 'H'.
+- **Attribution:** UNDOCUMENTED.
+
+### D45 — Sidereal ECL_T0 / SSY_PLANE plane angle
+- **Where:** `ecl_t0_frame` 532, `ssypl_frame` 688.
+- **Change:** `dvpxe = swi_vec_angle(x, xvpx)` instead of `acos(dot_unit)`.
+- **Effect:** cusps ≤ 0.0004" near t0.
+- **API:** `swe_houses_ex*` with SE_SIDBIT_ECL_T0 / SE_SIDBIT_SSY_PLANE.
+- **Attribution:** (m).
+
+---
+
+## 7. Heliacal (swehel.c)
+
+### D46 — Earth radius `Ra`
+- **Where:** swehel.c 119 `Ra 6378136.6 → 6378137.0`; used 961–962 (airmass/scale-height), 1107 (Moon magnitude).
+- **Effect:** ~6e-8 relative in those terms; negligible but bit-changing. Topocentric inputs also via D9–D11.
+- **API:** `swe_heliacal_ut`, `swe_heliacal_pheno_ut`, `swe_vis_limit_mag`.
+- **Attribution:** UNDOCUMENTED.
+
+---
+
+## 8. Fixed stars (sweph.c)
+
+### D47 — Distance speed from geometric radial velocity
+- **Where:** `fixstar_calc_from_struct` 6681–6688 and 6777–6782; `swi_fixstar_calc_from_record` 7822–7829 and 7919–7924.
+- **Change:** `rdot = x·v/|x|` taken from the geometric position before deflection/aberration; at the end `x[3+i] += (rdot − x·v/|x|)·x[i]/|x|` (replace radial velocity component, cartesian, before polar conversion).
+- **Effect:** xx[5] only; SE2 noise up to 100 % of the value. Angular speeds unchanged.
+- **API:** `swe_fixstar[2][_ut]` + SPEED.
+- **Attribution:** (g).
+
+### D48 — `swe_fixstar` (record path) sidereal speed
+- **Where:** `swi_fixstar_calc_from_record` 7911–7915.
+- **Change:** `swi_get_ayanamsa_ex` → `swi_get_ayanamsa_with_speed`; `x[0] -= daya[0]`, **`x[3] -= daya[1]`** (SE2 left the tropical longitude speed). `swe_fixstar2` already did this in SE2.
+- **Effect:** sidereal longitude speed −ayanamsa rate (~1.4e-4 deg/day).
+- **API:** `swe_fixstar[_ut]` + SIDEREAL + SPEED (traditional sidereal mode).
+- **Attribution:** (c).
+
+### D49 — Built-in Galactic Centre record in ICRS
+- **Where:** `get_builtin_star` 6925–6926.
+- **Change:** epoch field `2000` → `ICRS` for "Gal. Center,SgrA*".
+- **Effect:** 34 mas when the star comes from the built-in record (no `sefstars.txt` entry used).
+- **API:** `swe_fixstar*` "SgrA*"/"Gal. Center", galactic-centre ayanamshas when built-in.
+- **Attribution:** UNDOCUMENTED.
+
+(Fixed-star ecliptic speeds also get D3.)
+
+---
+
+## 9. Utilities (swephlib.c)
+
+### D50 — `swe_cs2degstr` rounds instead of truncating, wraps negatives
+- **Where:** `swe_cs2degstr` 4082–4103.
+- **Change:** SE2 `t = t/100 % (30*3600)` (truncate). SE3 `tr = floor((t+50)/100)` (floor division for negatives); if `tr` hits a multiple of 30° from below (`tr % 108000 == 0 && tr*100 > t`) fall back to `floor(t/100)` (no roll into the next sign); `t = tr mod 108000`, negatives wrapped into [0, 30°).
+- **Effect:** 150 cs → SE2 `" 0°00'01"`, SE3 `" 0°00'02"`; 29°59'59.50 stays 29°59'59; −1° → 29°00'00 (SE2 garbage).
+- **Attribution:** UNDOCUMENTED.
+
+### D51 — `swe_cs2timestr` negative wrap
+- **Where:** `swe_cs2timestr` 4022–4031.
+- **Change:** `t += 50`, floor division by 100 for negatives, `t %= 86400`, `if t < 0: t += 86400` (SE2 `((t+50)/100) % 86400`, C truncation).
+- **Effect:** only t < 0 (SE2 printed non-digits).
+- **Attribution:** UNDOCUMENTED.
+
+---
+
+## 10. File handling / Moshier removal (sweph.c, sweph.h, swephexp.h, swemmoon.c)
+
+### D52 — Moshier removed; `SEFLG_MOSEPH == SEFLG_SWIEPH`
+- **Where:** `swephexp.h` 188; `SEFLG_EPHMASK` = JPL|SWIEPH everywhere; `swemplan.c`/`swi_moshmoon*` removed (swemmoon.c keeps only mean elements and `swi_intp_apsides` series).
+- **Disappearing behaviour:** (1) explicit Moshier calcs (now SWIEPH, need files or built-ins); (2) every fallback to Moshier when a SWIEPH/JPL file is missing or beyond range (planets, Moon, sun-bary, lunar_osc_elem, asteroids `do_asteroid`, fictitious `do_fict_plan`, Moon light-time beyond JPL range) → ERR; (3) "barycentric Moshier not supported" error; (4) `niter = 0` light-time for Moshier and Moshier-speed recomputation in `app_pos_etc_plan`; (5) Moshier heliocentric (xobs = 0, no topo parallax) branches in fixstars/observer; (6) `NODE_CALC_INTV_MOSH` (0.1 d) for TrueNode/OscuApogee (stateless tolerance #3 becomes moot) and SPEED3 (D8); (7) `SE_TIDAL_MOSEPH`/DE404 tid acc (D20); (8) `swi_get_denum` 403 for MOSEPH; (9) `swe_nod_aps` MOSEPH branches (swecl 5413–5520: heliocentric/barycentric-Sun and `ellipse_is_bary` handling now always taken); (10) return flag never contains bit 4.
+- **API:** all with SEFLG_MOSEPH or without files.
+- **Attribution:** (a).
+
+### D53 — No JPL → Swiss Eph fallback
+- **Where:** `swecalc` Moon 677–679; `main_planet` 1519–1521; `main_planet_bary` 1583–1593; `lunar_osc_elem` 5407–5409.
+- **Change:** JPL `NOT_AVAILABLE` (file missing) or `BEYOND_EPH_LIMITS` → ERR. SE2: NOT_AVAILABLE → retry SWIEPH ("trying Swiss Eph"), BEYOND → Moshier. Exception: barycentric Sun still falls back to SWIEPH (715–736).
+- **API:** `swe_calc*` + SEFLG_JPLEPH without a usable JPL file/date.
+- **Attribution:** UNDOCUMENTED.
+
+### D54 — Built-in ephemeris 1200–2400 CE
+- **Where:** sweph.c `swi_fopen_embedded` / `my_fmemopen` 2410–2464; open path 2096–2103, 2159–2166; `ephe_file_exists` 1139–1153 (sweph.c).
+- **Change:** `sepl_12.se3`, `sepl_18.se3` compiled in; used when not on disk; count as "existing" for the previous-file rule.
+- **Effect:** no-file calcs succeed in 1200–2400 instead of falling back to Moshier.
+- **Attribution:** (a).
+
+### D55 — File layout: `.se3` planet files carry Moon and main asteroids
+- **Where:** `sweph.h` `SE1_FILE_SUFFIX`, SEI_FILE_MOON/MAIN_AST "no longer used"; `swi_gen_filename` (swephlib.c 3773–3841) (Moon/main asteroids → `sepl`, suffix `.se3` for sepl, `.se1` for asteroids/planetary moons); `ifno = SEI_FILE_PLANET` for Moon (682, 1641, 1748, 4230) and main asteroids (1004, 2538); `swe_set_ephe_path` 1328–1336 takes denum from the planet file; error naming 2226–2239.
+- **Effect:** `.se1` sepl/semo/seas files are not read; data source becomes DE441 `.se3`.
+- **Attribution:** (a).
+
+### D56 — Ceres–Vesta date range and per-body coverage checks
+- **Where:** `sweph.h` `MAINAST_START -1127891.5`, `MAINAST_END 4789096.5`; `swecalc` 1022–1030; `sweph()` 2256–2272 (body must be in the open file, else NOT_AVAILABLE); `get_new_segment` 4494–4505 (`tjd > pdp->tfend` → NOT_AVAILABLE).
+- **Change:** Ceres/Pallas/Juno/Vesta error outside −7800..8400; a body missing from the file or ending before the file end errors instead of using stale constants.
+- **API:** `swe_calc*` SE_CERES..SE_VESTA, asteroids.
+- **Attribution:** (a) (range), UNDOCUMENTED (checks).
+
+### D57 — Read error closes everything (stateful)
+- **Where:** `read_const` / `sweph` error paths 4626, 5017.
+- **Change:** `fclose(fptr); free_planets()` → `swe_close()`.
+- **Attribution:** UNDOCUMENTED. Probably no Rust task.
+
+### D58 — Default ephemeris path
+- **Where:** `swephexp.h` 405 `".:/home/ephe/" → ".:/home/ephe/:ephe/"`; `#if MSDOS` → `#ifdef _WIN32`.
+- **Effect:** extra search dir when no path set.
+- **Attribution:** UNDOCUMENTED.
+
+---
+
+## 11. JPL (swejpl.c)
+
+No semantic change. JPL-related deltas live in sweph.c/swephlib.c: D14 (JPLHOR_APPROX RA table bug), D15 (JPLHOR cache reset), D53 (no fallback).
+
+---
+
+## Summary
+
+| id | subsystem | §29.3 | affected API | magnitude |
+|---|---|---|---|---|
+| D1 | pipeline speed | UNDOCUMENTED | `swe_calc` SPEED apparent, `swe_calc_pctr` | 1e-7–1e-6 °/d |
+| D2 | pipeline speed | UNDOCUMENTED | `swe_calc` SPEED apparent | dist speed ≤ 1.8e-6·r/d |
+| D3 | pipeline speed | UNDOCUMENTED | `swe_calc`/`fixstar`/`pctr` SPEED, ecliptic of date | ≤ 1.1e-5 °/d |
+| D4 | Moon light-time | UNDOCUMENTED | Moon apparent (+ eclipses etc.) | ≤ ~2 mas |
+| D5 | Moon light-time | UNDOCUMENTED | Moon apparent, `swe_calc_pctr` Moon | ≤ 0.3 mas |
+| D6 | Moon speed | UNDOCUMENTED | Moon SPEED apparent | ≤ 4e-5 °/d |
+| D7 | heliocentric aberr. | (f) | `swe_calc` HELCTR + return flags | ≤ 0.01" |
+| D8 | SPEED3 | UNDOCUMENTED | `swe_calc` SPEED3 | ≤ 1.3e-3 °/d |
+| D9 | topocentric | UNDOCUMENTED | all TOPOCTR | Moon ≤ 0.16" |
+| D10 | topocentric | UNDOCUMENTED | all TOPOCTR | Moon ≤ 0.4 mas |
+| D11 | topocentric (WGS84) | UNDOCUMENTED | all TOPOCTR | Moon ~0.2 mas |
+| D12 | precession | (b) | all date-frame positions, houses, sidtime, ayanamsa | 0 in 0–4000 CE; ≤ 237" |
+| D13 | precession speed | UNDOCUMENTED | all SPEED in date frames | ≤ 4e-7 °/d |
+| D14 | JPLHOR_APPROX | UNDOCUMENTED (SE3 bug) | `swe_calc` JPLHOR_APPROX 2012–13 | UB — do not port |
+| D15 | cache (stateful) | UNDOCUMENTED | `swe_nod_aps` after JPLHOR calc | retire tolerance #4 |
+| D16 | astro models (stateful) | UNDOCUMENTED | `swe_set_astro_models` | config |
+| D17 | sid mode (stateful) | UNDOCUMENTED | `swe_set_sid_mode` PREC_ORIG | config |
+| D18 | Delta T table | (j) | `swe_deltat*`, all `_ut` | ≤ 0.28 s |
+| D19 | Delta T file | (k) | `swe_deltat*` with user file | file only |
+| D20 | Delta T tid acc | UNDOCUMENTED | `swe_deltat_ex` 0/MOSEPH | s at −3000 |
+| D21 | `swe_calc_ut` flags | UNDOCUMENTED | `swe_calc_ut` | none (edge) |
+| D22 | leap-second file | (e) | UTC functions | file only |
+| D23 | UTC after table | UNDOCUMENTED | `swe_utc_to_jd`, `swe_jdet_to_utc`, `swe_jdut1_to_utc` | ΔT−69.184 s (future) |
+| D24 | mean node/apogee | (a) | MEAN_NODE/MEAN_APOG, `swe_nod_aps` Moon mean | 0 in 1000–3000; ~1° remote |
+| D25 | `swe_nod_aps` mean | UNDOCUMENTED | nod_aps mean perihelion lat speed | ° scale |
+| D26 | `swe_nod_aps` J2000 | UNDOCUMENTED | nod_aps + J2000 | 0.47"/yr from 2000 |
+| D27 | `swe_nod_aps` osc | UNDOCUMENTED | nod_aps osculating | 0.01–0.02" |
+| D28 | `swe_nod_aps` flags | UNDOCUMENTED | nod_aps + J2000/SIDEREAL | ≤ 17" |
+| D29 | true node speed | UNDOCUMENTED | TRUE_NODE/OSCU_APOG EQUATORIAL SPEED | ≤ 1.1e-5 °/d |
+| D30 | intp apsides | UNDOCUMENTED | INTP_APOG/PERG apparent | ≲ mas |
+| D31 | eclipses/pheno | (h) | eclipse/occult how/when_loc, `swe_pheno` | attr ≤ 3e-7, t ≤ 4.7e-10 d |
+| D32 | solar eclipse umbra | UNDOCUMENTED | sol eclipse / occult where, how, when_* | type, attr[1], totality |
+| D33 | solar eclipse attr[8] | UNDOCUMENTED | sol eclipse where/how/when_loc attr[8] | ≤ 5e-4 |
+| D34 | eclipse_where | UNDOCUMENTED | `swe_sol_eclipse_where`, `swe_lun_occult_where`, glob | ≤ 45 km, ≤ 16 s |
+| D35 | Earth radius (eclipses) | UNDOCUMENTED | lunar/solar eclipse, occult | ~5e-7 rel |
+| D36 | glob maximum | UNDOCUMENTED | `swe_sol_eclipse_when_glob`, `swe_lun_occult_when_glob` | ≤ 6 s |
+| D37 | glob ifltype | UNDOCUMENTED | same | which event found |
+| D38 | occult local max | UNDOCUMENTED | `swe_lun_occult_when_loc` | ≤ 1.1 s |
+| D39 | eclipse local tret | UNDOCUMENTED | `swe_sol_eclipse_when_loc` tret[5,6] | 0 vs stale |
+| D40 | lunar eclipse max | UNDOCUMENTED | `swe_lun_eclipse_when[_loc]` | ≤ 6 s |
+| D41 | pheno Saturn | UNDOCUMENTED | `swe_pheno` Saturn attr[4] | ≤ 0.034 mag |
+| D42 | rise/set | UNDOCUMENTED | `swe_rise_trans` 56–65° lat | ≤ 13 s |
+| D43 | transit | UNDOCUMENTED | `swe_rise_trans` MTRANS/ITRANSIT | ≤ 1.8 s |
+| D44 | houses 'H' | UNDOCUMENTED | `swe_houses*` 'H', `swe_house_pos` | 180° flips |
+| D45 | sidereal houses | (m) | houses ECL_T0/SSY_PLANE | ≤ 0.0004" |
+| D46 | heliacal | UNDOCUMENTED | `swe_heliacal*`, `swe_vis_limit_mag` | ~6e-8 rel |
+| D47 | fixed star dist speed | (g) | `swe_fixstar*` xx[5] | ≤ 100 % of value |
+| D48 | fixed star sidereal | (c) | `swe_fixstar[_ut]` SIDEREAL SPEED | ~1.4e-4 °/d |
+| D49 | fixed star SgrA* | UNDOCUMENTED | built-in Gal. Center | 34 mas |
+| D50 | `swe_cs2degstr` | UNDOCUMENTED | `swe_cs2degstr` | rounding ±1" |
+| D51 | `swe_cs2timestr` | UNDOCUMENTED | `swe_cs2timestr` t<0 | format |
+| D52 | Moshier removal | (a) | SEFLG_MOSEPH, all fallbacks | behaviour |
+| D53 | JPL fallback | UNDOCUMENTED | SEFLG_JPLEPH w/o file | ERR vs SWIEPH |
+| D54 | built-in ephemeris | (a) | no-file calcs 1200–2400 | behaviour |
+| D55 | file layout | (a) | ephemeris file I/O | data source |
+| D56 | main asteroid range | (a) / UNDOCUMENTED | SE_CERES..SE_VESTA, asteroids | ERR outside |
+| D57 | read error (stateful) | UNDOCUMENTED | file errors | none |
+| D58 | default path | UNDOCUMENTED | path search | config |
