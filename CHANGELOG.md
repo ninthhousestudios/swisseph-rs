@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Breaking (SE3 §29.3 j, e):** the built-in delta T table ends at 2027.0 with the IERS
+  Bulletin A value (69.3067 s) instead of the 2026-2033 USNO predictions; 2023.0 is corrected
+  to 69.2039 s and 2026.0 is 69.1099 s. Delta T changes by up to +0.19 s in 2027-2029 and by
+  -0.28 to -0.01 s in 2031-2132, which shifts every `*_ut` result. The leap-second table is
+  fixed: `EphemerisConfig::extra_leap_seconds` and `leap_seconds_file` are removed, as are the
+  matching `SweConfig` fields in `swisseph-ffi` (SE3 no longer reads `seleapsec.txt`).
+  `DeltaTTable::parse`/`load` take the built-in base table. (swisseph-rs/226)
+
 - **SE3 §29.3 h, m:** angles between two directions in eclipses, occultations, `pheno`
   (phase angle, elongation, Moon parallax) and the ECL_T0/SSY_PLANE sidereal houses use
   `atan2(|x × y|, x · y)` instead of `acos` of the dot product, which had steps of ~1 mas near

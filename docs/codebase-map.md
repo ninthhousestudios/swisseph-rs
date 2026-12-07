@@ -49,7 +49,7 @@ src/
 │   │                       swisseph-rs/124), 6 delta-T models (StephensonEtc2020 default since C 2.10.04; its <1962 branch precedes the 2016 branch, with a 1000-day blend into the tables), Bessel interpolation, future extrapolation, tidal correction
 │   ├── table.rs        — DeltaTTable: C init_dt port; swe_deltat.txt/sedeltat.txt parsed in Ephemeris::new
 │   │                       into EphemerisConfig.delta_t_table (overrides/extends DT, sets tabsiz/tabend) (swisseph-rs/215)
-│   └── data.rs         — static tables: DT (414 entries 1620–2033), DT97 (43), DT2 (27), DTCF16 (54×6 spline), DTCF20 (58×6 spline, JD-indexed)
+│   └── data.rs         — static tables: DT (408 entries 1620–2027, SE3), DT_SE2 (414, 1620–2033, `Se2Semantics::deltat_table_2033`), DT97 (43), DT2 (27), DTCF16 (54×6 spline), DTCF20 (58×6 spline, JD-indexed)
 ├── nutation/
 │   ├── mod.rs          — router + 5 algorithms: IAU 1980, Herring 1987, IAU 2000A/B, Woolard
 │   └── data.rs         — generated nutation term tables (IAU 2000A, 2000B, 1980)
@@ -692,6 +692,9 @@ tests/
 │                          speeds only, NOABERR, TRUEPOS, ICRS) + calc_pctr HELCTR; compares
 │                          flags_used to C retflag. Moon and ecliptic-of-date speeds wait for 230/229.
 │                          Config: ephe_se3_install_dir()
+│   ├── deltat_se3.rs  — SE3 delta T table + fixed leap seconds (swisseph-rs/226, D18/D22,
+│                          gen_deltat_se3.c, se3 oracle): 6 models × 411 epochs 2015–2200
+│                          + utc_to_jd/jdet_to_utc/jdut1_to_utc to 2026, all bit-exact
 │   ├── vec_angle.rs   — SE3 swi_vec_angle (swisseph-rs/225, D31/D45, gen_vec_angle.c, se3
 │                          oracle): 768 ECL_T0/SSY_PLANE sidereal houses near the Lahiri t0
 │                          (bit-exact incl. speeds; houses_acos_misses_se3 proves sensitivity)

@@ -154,12 +154,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** 2023.0 `69.2093 → 69.2039` (data correction); 2026.0 `69.05 → 69.1099`; 2027.0 `69.14 → 69.3067` (IERS Bulletin A); predicted 2028–2033 rows removed; after 2027 the existing polynomial transition takes over.
 - **Effect:** ΔT up to +0.19 s 2027–2029, −0.28…−0.01 s 2031–2132, ~5e-3 s around 2023. Feeds every `_ut` function; e.g. `swe_time_equ`/`swe_lat_to_lmt` ~8e-9 day at JD 2488069.5.
 - **API:** `swe_deltat[_ex]` and all `*_ut`.
+- **Port:** `deltat::data::DT` (408 entries, 1620–2027); SE2's table is `DT_SE2` behind `Se2Semantics::deltat_table_2033` (set by `se2_config()`); `DeltaTTable::parse` overlays a file on either base, with room for 100 more years. Verified in `tests/golden/deltat_se3.rs` (`gen_deltat_se3.c`, se3): all six models, 2015–2040 every 0.1 yr and 2040–2200 yearly, bit-exact; the deltat files half and sidereal_time flipped to se3 (swisseph-rs/226).
 - **Attribution:** (j) (+ UNDOCUMENTED 2023 value).
 
 ### D19 — `swe_deltat.txt` found before the ephemeris path is set
 - **Where:** `init_dt` 3233–3248; `swi_choose_ephe_path` (sweph.c 1286–1304, factored out of `swe_set_ephe_path`).
 - **Change:** if `!ephe_path_is_set`, search in the path `swe_set_ephe_path(NULL)` would choose (env SE_EPHE_PATH, then default).
 - **Effect:** only with a user `swe_deltat.txt`.
+- **Port:** not applicable. The port reads the file once in `Ephemeris::new` from `EphemerisConfig::ephe_path`, so there is no call order that skips it, and it never reads the `SE_EPHE_PATH` environment variable (swisseph-rs/226).
 - **Attribution:** (k).
 
 ### D20 — ΔT tidal acceleration selection
@@ -179,6 +181,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `swedate.c` SE2 `init_leapsec` removed; `swe_utc_to_jd` 366, `swe_jdet_to_utc` 448 use `NLEAP_SECONDS`.
 - **Change:** `seleapsec.txt` no longer read.
 - **Effect:** only if such a file existed.
+- **Port:** `EphemerisConfig::extra_leap_seconds`/`leap_seconds_file` removed; `Ephemeris::leap_seconds()` is `date::LEAP_SECONDS` (27 entries, last 2016-12-31). `tests/golden/deltat_se3.rs`: `utc_to_jd`, `jdet_to_utc`, `jdut1_to_utc` at the 1972 and 2016 leap seconds, a rejected :60 and dates up to 2026 match SE3 bit-for-bit. The post-table UT1 switch is D23, swisseph-rs/238 (swisseph-rs/226).
 - **Attribution:** (e).
 
 ### D23 — UTC after the last leap second is TAI − 37 s (no UT1 switch)
