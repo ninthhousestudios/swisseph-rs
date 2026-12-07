@@ -9,7 +9,7 @@
 //! [`Ephemeris::calc_ut`](crate::Ephemeris::calc_ut).
 
 use crate::bias::frame_bias;
-use crate::config::EphemerisConfig;
+use crate::config::{EphemerisConfig, Se2Semantics};
 use crate::constants::*;
 use crate::corrections::{aberr_light, deflect_light, deflect_light_sun_retarded};
 use crate::error::Error;
@@ -133,6 +133,83 @@ fn aberr_speed_acc(xx: &mut [f64; 6], xobs_vel: &[f64; 3], xobs2_vel: &[f64; 3])
     }
     for i in 0..3 {
         xx[i + 3] += dv[i] - dvu * u[i];
+    }
+}
+
+/// The aberration speed term from the observer's velocity change during the light-time
+/// (`xobs` at t, `xobs2` at t-dt): SE3 [`aberr_speed_acc`] (D2), or under
+/// [`Se2Semantics::apparent_speeds`] SE 2.10.04's whole `dv`.
+fn aberr_speed_term(
+    xx: &mut [f64; 6],
+    xobs_vel: &[f64; 3],
+    xobs2_vel: &[f64; 3],
+    sem: Se2Semantics,
+) {
+    if sem.apparent_speeds {
+        for i in 0..3 {
+            xx[i + 3] += xobs_vel[i] - xobs2_vel[i];
+        }
+    } else {
+        aberr_speed_acc(xx, xobs_vel, xobs2_vel);
+    }
+}
+
+/// Back-extrapolation step of the change-of-light-time speed correction (C `xxsp`):
+/// [`LT_SPEED_INTV`], or 1 day under [`Se2Semantics::apparent_speeds`] (D1).
+fn lt_speed_intv(sem: Se2Semantics) -> f64 {
+    if sem.apparent_speeds {
+        1.0
+    } else {
+        LT_SPEED_INTV
+    }
+}
+
+/// The part of the daily motion that comes from the change of the light-time, per component:
+/// `(xx0 - xx - xxsp) / intv` with `xx0` the extrapolation base, `xx = xx0 - dt * xx0'` the
+/// light-time position and `xxsp` the true-minus-apparent offset at t - intv (C
+/// `app_pos_etc_plan`, `app_pos_etc_plan_osc`, `swe_calc_pctr`). The SE 2.10.04 step of 1 day
+/// needs no division.
+fn lt_speed_correction(xx0: f64, xx: f64, xxsp: f64, sem: Se2Semantics) -> f64 {
+    if sem.apparent_speeds {
+        xx0 - xx - xxsp
+    } else {
+        (xx0 - xx - xxsp) / LT_SPEED_INTV
+    }
+}
+
+/// SE3 `ecl_speed_obliquity_rate` (sweph.c:2825-2837, D3): rate of the obliquity of the
+/// ecliptic of date in radians/day, mean (`eps(teps ± 1)`) plus, with nutation, the rate of the
+/// nutation in obliquity (backward difference over [`NUT_SPEED_INTV`]; `nut` is the nutation
+/// at the nutation epoch and the one `NUT_SPEED_INTV` before it, ignored under NONUT). The ecliptic speed gets `x[4] += deps * x[2]`,
+/// `x[5] -= deps * x[1]`. `None` when there is no rate to add: no SPEED, SEFLG_J2000 (fixed
+/// ecliptic), or [`Se2Semantics::apparent_speeds`].
+pub(crate) fn ecl_obliquity_rate(
+    teps: f64,
+    flags: CalcFlags,
+    models: &AstroModels,
+    nut: Option<(&NutationType, &NutationType)>,
+    sem: Se2Semantics,
+) -> Option<f64> {
+    if sem.apparent_speeds || !flags.contains(CalcFlags::SPEED) || flags.contains(CalcFlags::J2000)
+    {
+        return None;
+    }
+    let mut deps =
+        (obliquity(teps + 1.0, flags, models).eps - obliquity(teps - 1.0, flags, models).eps) / 2.0;
+    if !flags.contains(CalcFlags::NONUT)
+        && let Some((n, nv)) = nut
+    {
+        deps += (n.deps - nv.deps) / NUT_SPEED_INTV;
+    }
+    Some(deps)
+}
+
+/// Adds the obliquity rate `deps` ([`ecl_obliquity_rate`]) to an ecliptic-of-date cartesian
+/// speed.
+pub(crate) fn add_ecl_obliquity_rate(x: &mut [f64; 6], deps: Option<f64>) {
+    if let Some(deps) = deps {
+        x[4] += deps * x[2];
+        x[5] -= deps * x[1];
     }
 }
 
@@ -329,12 +406,15 @@ pub(crate) fn topo_offset(
     }
 }
 
-fn precess_and_ephem(
+/// Precession J2000 → date (unless SEFLG_J2000) of the J2000 equatorial `xx`, then
+/// [`app_pos_rest`] with the obliquity and nutation of `jd` (C `app_pos_etc_*` tail).
+fn precess_and_rest(
     xx: &mut [f64; 6],
     jd: f64,
     flags: CalcFlags,
     models: &AstroModels,
-) -> (Epsilon, NutationType, Option<NutationType>) {
+    sem: Se2Semantics,
+) -> [f64; 24] {
     if !flags.contains(CalcFlags::J2000) {
         let mut pos3 = [xx[0], xx[1], xx[2]];
         precess(
@@ -348,7 +428,7 @@ fn precess_and_ephem(
         xx[1] = pos3[1];
         xx[2] = pos3[2];
         if flags.contains(CalcFlags::SPEED) {
-            precess_speed(xx, jd, flags, models, PrecessionDirection::J2000ToDate);
+            precess_speed(xx, jd, flags, models, PrecessionDirection::J2000ToDate, sem);
         }
         let eps = obliquity(jd, flags, models);
         let nut_val = nutation(jd, flags, models);
@@ -357,17 +437,64 @@ fn precess_and_ephem(
         } else {
             None
         };
-        (eps, nut_val, nutv)
+        let eps_rate = ecl_obliquity_rate(
+            jd,
+            flags,
+            models,
+            nutv.as_ref().map(|nv| (&nut_val, nv)),
+            sem,
+        );
+        app_pos_rest(xx, flags, &eps, &nut_val, nutv.as_ref(), eps_rate)
     } else {
-        (
-            obliquity(J2000, flags, models),
-            nutation(jd, flags, models),
-            None,
-        )
+        let eps = obliquity(J2000, flags, models);
+        let nut_val = nutation(jd, flags, models);
+        app_pos_rest(xx, flags, &eps, &nut_val, None, None)
     }
 }
 
+/// C `swi_precess_speed`: precesses the speed of `xx` (equatorial cartesian, AU and AU/day)
+/// whose position has already been precessed by [`precess`] with the same `jd`/`direction`.
+/// SE3 (swephlib.c:1456-1483, D13): rotate the speed like the position and add the numerical
+/// rate of the rotation, from the position precessed at `jd ± 1`; this fits every precession
+/// model and includes the motion of the ecliptic. Under [`Se2Semantics::apparent_speeds`]:
+/// SE 2.10.04's rate of the precession in longitude only ([`precess_speed_se2`]).
 pub(crate) fn precess_speed(
+    xx: &mut [f64; 6],
+    jd: f64,
+    flags: CalcFlags,
+    models: &AstroModels,
+    direction: PrecessionDirection,
+    sem: Se2Semantics,
+) {
+    if sem.apparent_speeds {
+        precess_speed_se2(xx, jd, flags, models, direction);
+        return;
+    }
+    let back = match direction {
+        PrecessionDirection::J2000ToDate => PrecessionDirection::DateToJ2000,
+        PrecessionDirection::DateToJ2000 => PrecessionDirection::J2000ToDate,
+    };
+    let dt = 1.0;
+    // Rotation of the speed vector.
+    let mut vel3 = [xx[3], xx[4], xx[5]];
+    precess(&mut vel3, jd, flags, models, direction);
+    // The position in the frame before the precession.
+    let mut x0 = [xx[0], xx[1], xx[2]];
+    precess(&mut x0, jd, flags, models, back);
+    // Rate of the rotation.
+    let mut xp = x0;
+    let mut xm = x0;
+    precess(&mut xp, jd + dt, flags, models, direction);
+    precess(&mut xm, jd - dt, flags, models, direction);
+    for i in 0..3 {
+        xx[3 + i] = vel3[i] + (xp[i] - xm[i]) / (2.0 * dt);
+    }
+}
+
+/// SE 2.10.04 `swi_precess_speed` (sweph.c:3794-3828): rotate the speed, then add the rate of
+/// the precession in longitude in ecliptic polar coordinates (Vondrák `ldp_peps` for the
+/// Vondrák models, else the Montenbruck rate).
+fn precess_speed_se2(
     xx: &mut [f64; 6],
     jd: f64,
     flags: CalcFlags,
@@ -402,9 +529,8 @@ pub(crate) fn precess_speed(
     // Cartesian → polar
     ecl = cartesian_to_polar_with_speed(ecl);
 
-    // Add precession rate to ecliptic longitude speed
-    // VondrakOwen shares the Vondrák rate here until the SE3 numerical-rate rewrite
-    // (D13, swisseph-rs/229) replaces this whole function.
+    // Add precession rate to ecliptic longitude speed. VondrakOwen (an SE3 model) shares the
+    // Vondrák rate: SE 2.10.04 has no VondrakOwen to follow.
     if matches!(
         models.prec_longterm,
         PrecessionModel::Vondrak2011 | PrecessionModel::VondrakOwen
@@ -522,8 +648,9 @@ pub(crate) fn app_pos_rest(
     eps: &Epsilon,
     nut: &NutationType,
     nutv: Option<&NutationType>,
+    eps_rate: Option<f64>,
 ) -> [f64; 24] {
-    app_pos_rest_split_eps(xx, flags, eps, eps, nut, nutv)
+    app_pos_rest_split_eps(xx, flags, eps, eps, nut, nutv, eps_rate)
 }
 
 /// [`app_pos_rest`] with the nutation-matrix obliquity (`eps_nut`) decoupled
@@ -531,6 +658,7 @@ pub(crate) fn app_pos_rest(
 /// from `swed.oec` when nutation is computed, and rotates to the ecliptic with
 /// whatever `swed.oec` holds later; swe_calc_pctr lets the two drift apart
 /// (swisseph-rs/201). Every other pipeline passes the same `Epsilon` twice.
+/// `eps_rate` is the SE3 obliquity rate added to the ecliptic speed ([`ecl_obliquity_rate`]).
 pub(crate) fn app_pos_rest_split_eps(
     xx: &mut [f64; 6],
     flags: CalcFlags,
@@ -538,6 +666,7 @@ pub(crate) fn app_pos_rest_split_eps(
     eps: &Epsilon,
     nut: &NutationType,
     nutv: Option<&NutationType>,
+    eps_rate: Option<f64>,
 ) -> [f64; 24] {
     let mut xreturn = [0.0; 24];
     let has_speed = flags.contains(CalcFlags::SPEED);
@@ -575,6 +704,9 @@ pub(crate) fn app_pos_rest_split_eps(
             xx[4] = vel3[1];
             xx[5] = vel3[2];
         }
+    }
+    if has_speed {
+        add_ecl_obliquity_rate(xx, eps_rate);
     }
     xreturn[6..12].copy_from_slice(xx);
 
@@ -621,6 +753,7 @@ fn finish_helctr(
     jd: f64,
     flags: CalcFlags,
     models: &AstroModels,
+    sem: Se2Semantics,
 ) -> ([f64; 24], [f64; 6]) {
     if !flags.contains(CalcFlags::SPEED) {
         xx[3] = 0.0;
@@ -631,11 +764,7 @@ fn finish_helctr(
         frame_bias(&mut xx, jd, flags, models, FrameTransform::GcrsToJ2000);
     }
     let x2000 = xx;
-    let (eps, nut_val, nutv) = precess_and_ephem(&mut xx, jd, flags, models);
-    (
-        app_pos_rest(&mut xx, flags, &eps, &nut_val, nutv.as_ref()),
-        x2000,
-    )
+    (precess_and_rest(&mut xx, jd, flags, models, sem), x2000)
 }
 
 /// Internal: computes `body`'s apparent position (24-slot `xreturn` plus J2000
@@ -669,7 +798,7 @@ pub fn calc_planet(
                 xx[i] = planet_helio[i] - dt * planet_helio[i + 3];
             }
         }
-        return Ok(finish_helctr(xx, jd, flags, models));
+        return Ok(finish_helctr(xx, jd, flags, models, config.se2_semantics));
     }
 
     // Observer: geocenter, or geocenter + topocentric offset (§1 "xobs replaces
@@ -705,18 +834,20 @@ pub fn calc_planet(
             }
             // xxsp: change-of-dt speed correction. Light-time changes as the
             // planet moves, affecting apparent speed. Correction =
-            // (dt - dt_prev) * planet_helio_vel, where dt_prev is light-time
-            // at t-1 day.
+            // (dt - dt_prev) * planet_helio_vel / intv, where dt_prev is light-time
+            // at t - intv (LT_SPEED_INTV, SE3 D1; 1 day in SE2). SE3 has no Moshier;
+            // this applies its step to the Moshier niter=0 form (swisseph-rs/229).
+            let intv = lt_speed_intv(config.se2_semantics);
             let geo_prev = [
-                planet_helio[0] - xobs[0] - (planet_helio[3] - xobs[3]),
-                planet_helio[1] - xobs[1] - (planet_helio[4] - xobs[4]),
-                planet_helio[2] - xobs[2] - (planet_helio[5] - xobs[5]),
+                planet_helio[0] - xobs[0] - intv * (planet_helio[3] - xobs[3]),
+                planet_helio[1] - xobs[1] - intv * (planet_helio[4] - xobs[4]),
+                planet_helio[2] - xobs[2] - intv * (planet_helio[5] - xobs[5]),
             ];
             let dist_prev =
                 (geo_prev[0].powi(2) + geo_prev[1].powi(2) + geo_prev[2].powi(2)).sqrt();
             let dt_sp = dist_prev * AUNIT / CLIGHT / 86400.0;
             for i in 0..3 {
-                xx[i + 3] -= (dt - dt_sp) * planet_helio[i + 3];
+                xx[i + 3] -= (dt - dt_sp) * planet_helio[i + 3] / intv;
             }
         }
     }
@@ -758,9 +889,17 @@ pub fn calc_planet(
         if flags.contains(CalcFlags::SPEED) {
             let earth_vel_t = earth_helio_velocity_at(jd - dt, eps_j2000, models);
             let offset_ret = topo_offset(jd - dt, flags, config, models);
-            for i in 0..3 {
-                xx[i + 3] += xobs[i + 3] - (earth_vel_t[i] + offset_ret[i + 3]);
-            }
+            let xobs2_vel = [
+                earth_vel_t[0] + offset_ret[3],
+                earth_vel_t[1] + offset_ret[4],
+                earth_vel_t[2] + offset_ret[5],
+            ];
+            aberr_speed_term(
+                &mut xx,
+                &[xobs[3], xobs[4], xobs[5]],
+                &xobs2_vel,
+                config.se2_semantics,
+            );
         }
     }
 
@@ -777,10 +916,8 @@ pub fn calc_planet(
 
     // Precession + ephemeris data
     let x2000 = xx;
-    let (eps, nut_val, nutv) = precess_and_ephem(&mut xx, jd, flags, models);
-
     Ok((
-        app_pos_rest(&mut xx, flags, &eps, &nut_val, nutv.as_ref()),
+        precess_and_rest(&mut xx, jd, flags, models, config.se2_semantics),
         x2000,
     ))
 }
@@ -866,10 +1003,8 @@ pub fn calc_sun(
 
     // Precession + ephemeris data
     let x2000 = xx;
-    let (eps, nut_val, nutv) = precess_and_ephem(&mut xx, jd, flags, models);
-
     Ok((
-        app_pos_rest(&mut xx, flags, &eps, &nut_val, nutv.as_ref()),
+        precess_and_rest(&mut xx, jd, flags, models, config.se2_semantics),
         x2000,
     ))
 }
@@ -908,7 +1043,7 @@ pub fn calc_moon(
                 xx[i] = moon_helio[i] - dt * moon_helio[i + 3];
             }
         }
-        return Ok(finish_helctr(xx, jd, flags, models));
+        return Ok(finish_helctr(xx, jd, flags, models, config.se2_semantics));
     }
 
     let offset = topo_offset(jd, flags, config, models);
@@ -966,10 +1101,8 @@ pub fn calc_moon(
 
     // Precession + ephemeris data
     let x2000 = xx;
-    let (eps, nut_val, nutv) = precess_and_ephem(&mut xx, jd, flags, models);
-
     Ok((
-        app_pos_rest(&mut xx, flags, &eps, &nut_val, nutv.as_ref()),
+        precess_and_rest(&mut xx, jd, flags, models, config.se2_semantics),
         x2000,
     ))
 }
@@ -1075,11 +1208,12 @@ fn mean_element_pipeline(
     jd: f64,
     flags: CalcFlags,
     models: &AstroModels,
+    sem: Se2Semantics,
 ) -> OscOutput {
     // Ecliptic polar → ecliptic cartesian (with speed)
     let cart = polar_to_cartesian_with_speed(*xx);
     *xx = cart;
-    ecl_of_date_pipeline(xx, jd, flags, models, true)
+    ecl_of_date_pipeline(xx, jd, flags, models, true, sem)
 }
 
 /// Output stage shared by the mean elements (`app_pos_etc_mean`) and the
@@ -1095,6 +1229,7 @@ fn ecl_of_date_pipeline(
     flags: CalcFlags,
     models: &AstroModels,
     guard_j2000: bool,
+    sem: Se2Semantics,
 ) -> OscOutput {
     // Ecliptic → equatorial: rotate by -obliquity of date
     let eps_date = obliquity(jd, flags, models);
@@ -1134,7 +1269,14 @@ fn ecl_of_date_pipeline(
             );
             x[0..3].copy_from_slice(&pos3);
             if flags.contains(CalcFlags::SPEED) {
-                precess_speed(&mut x, jd, flags, models, PrecessionDirection::DateToJ2000);
+                precess_speed(
+                    &mut x,
+                    jd,
+                    flags,
+                    models,
+                    PrecessionDirection::DateToJ2000,
+                    sem,
+                );
             }
         }
         x
@@ -1156,7 +1298,7 @@ fn ecl_of_date_pipeline(
         xx[1] = pos3[1];
         xx[2] = pos3[2];
         if flags.contains(CalcFlags::SPEED) {
-            precess_speed(xx, jd, flags, models, PrecessionDirection::DateToJ2000);
+            precess_speed(xx, jd, flags, models, PrecessionDirection::DateToJ2000, sem);
         }
         obliquity(J2000, flags, models)
     } else {
@@ -1170,8 +1312,15 @@ fn ecl_of_date_pipeline(
         None
     };
 
+    let eps_rate = ecl_obliquity_rate(
+        jd,
+        flags,
+        models,
+        nutv.as_ref().map(|nv| (&nut_val, nv)),
+        sem,
+    );
     (
-        app_pos_rest(xx, flags, &eps, &nut_val, nutv.as_ref()),
+        app_pos_rest(xx, flags, &eps, &nut_val, nutv.as_ref(), eps_rate),
         x2000,
     )
 }
@@ -1188,7 +1337,12 @@ pub fn mean_lunar_elements(tjd: f64) -> (f64, f64, f64, f64) {
 /// Internal: computes the mean lunar node's apparent position for `SE_MEAN_NODE`,
 /// running the shared mean-element pipeline (ecliptic-to-equatorial rotation,
 /// optional sidereal/J2000 precession, nutation) on top of the raw mean-node ephemeris.
-pub fn calc_mean_node(jd: f64, flags: CalcFlags, models: &AstroModels) -> Result<OscOutput, Error> {
+pub fn calc_mean_node(
+    jd: f64,
+    flags: CalcFlags,
+    models: &AstroModels,
+    sem: Se2Semantics,
+) -> Result<OscOutput, Error> {
     let pos = crate::moshier::moon::mean_node(jd)?;
     let pos_prev = crate::moshier::moon::mean_node(jd - MEAN_NODE_SPEED_INTV)?;
 
@@ -1200,7 +1354,7 @@ pub fn calc_mean_node(jd: f64, flags: CalcFlags, models: &AstroModels) -> Result
     xx[4] = 0.0;
     xx[5] = 0.0;
 
-    let (mut xreturn, x2000) = mean_element_pipeline(&mut xx, jd, flags, models);
+    let (mut xreturn, x2000) = mean_element_pipeline(&mut xx, jd, flags, models, sem);
 
     if !flags.contains(CalcFlags::SIDEREAL) && !flags.contains(CalcFlags::J2000) {
         xreturn[1] = 0.0;
@@ -1220,6 +1374,7 @@ pub fn calc_mean_apogee(
     jd: f64,
     flags: CalcFlags,
     models: &AstroModels,
+    sem: Se2Semantics,
 ) -> Result<OscOutput, Error> {
     let pos = crate::moshier::moon::mean_apogee(jd)?;
     let pos_prev = crate::moshier::moon::mean_apogee(jd - MEAN_NODE_SPEED_INTV)?;
@@ -1232,7 +1387,7 @@ pub fn calc_mean_apogee(
     xx[4] = diff_radians(pos[1], pos_prev[1]) / MEAN_NODE_SPEED_INTV;
     xx[5] = 0.0;
 
-    let (mut xreturn, x2000) = mean_element_pipeline(&mut xx, jd, flags, models);
+    let (mut xreturn, x2000) = mean_element_pipeline(&mut xx, jd, flags, models, sem);
 
     xreturn[5] = 0.0;
 
@@ -1246,7 +1401,13 @@ pub fn calc_mean_apogee(
 /// C quirks kept: the sample epochs accumulate `t += 0.1` from `jd - 0.1`; the
 /// speed is a plain central difference in the mean-ecliptic-of-date polar frame;
 /// the light-time loop starts at `i = 1`, correcting only y and z.
-pub fn calc_intp_apsis(jd: f64, apogee: bool, flags: CalcFlags, models: &AstroModels) -> OscOutput {
+pub fn calc_intp_apsis(
+    jd: f64,
+    apogee: bool,
+    flags: CalcFlags,
+    models: &AstroModels,
+    sem: Se2Semantics,
+) -> OscOutput {
     const SPEED_INTV: f64 = 0.1;
     let has_speed = flags.contains(CalcFlags::SPEED);
     let mut xpos = [[0.0; 3]; 3];
@@ -1277,7 +1438,7 @@ pub fn calc_intp_apsis(jd: f64, apogee: bool, flags: CalcFlags, models: &AstroMo
     } else {
         flags
     };
-    let (mut xr, x2000) = ecl_of_date_pipeline(&mut xx, jd, frame_flags, models, false);
+    let (mut xr, x2000) = ecl_of_date_pipeline(&mut xx, jd, frame_flags, models, false, sem);
     xr[0] = crate::math::normalize_degrees(xr[0]);
     xr[12] = crate::math::normalize_degrees(xr[12]);
     (xr, x2000)
@@ -1414,6 +1575,7 @@ fn osc_output_frame(
     oe: &Epsilon,
     tjd: f64,
     models: &AstroModels,
+    sem: Se2Semantics,
 ) -> OscOutput {
     let has_speed = flags.contains(CalcFlags::SPEED);
     let mut xr = [0.0; 24];
@@ -1474,7 +1636,14 @@ fn osc_output_frame(
         );
         x[0..3].copy_from_slice(&pos3);
         if has_speed {
-            precess_speed(&mut x, tjd, flags, models, PrecessionDirection::DateToJ2000);
+            precess_speed(
+                &mut x,
+                tjd,
+                flags,
+                models,
+                PrecessionDirection::DateToJ2000,
+                sem,
+            );
         }
         x
     } else {
@@ -1505,6 +1674,7 @@ fn osc_output_frame(
                 flags,
                 models,
                 PrecessionDirection::DateToJ2000,
+                sem,
             );
         }
         xr[18..24].copy_from_slice(&x6);
@@ -1553,6 +1723,7 @@ pub(crate) fn lunar_osc_elem(
     raw_samples: &[[f64; 6]; 3],
     istart: usize,
     speed_intv: f64,
+    sem: Se2Semantics,
 ) -> (OscOutput, OscOutput) {
     let has_speed = flags.contains(CalcFlags::SPEED);
     let plan_flags = flags | CalcFlags::SPEED; // C always passes iflag|SEFLG_SPEED
@@ -1660,8 +1831,8 @@ pub(crate) fn lunar_osc_elem(
     // D.4: output frame for both bodies. oe = obliquity of date.
     let oe = obliquity(tjd, flags, models);
     (
-        osc_output_frame(&node, flags, &oe, tjd, models),
-        osc_output_frame(&apog, flags, &oe, tjd, models),
+        osc_output_frame(&node, flags, &oe, tjd, models, sem),
+        osc_output_frame(&apog, flags, &oe, tjd, models, sem),
     )
 }
 
@@ -2000,7 +2171,7 @@ fn apparent_planet<P: PositionProvider>(
             // velocity at t vs t-dt.
             helctr_aberration(&mut xx, &pos.sun_bary, &pos_ret.sun_bary, flags);
         }
-        return Ok(finish_helctr(xx, jd, flags, models));
+        return Ok(finish_helctr(xx, jd, flags, models, config.se2_semantics));
     }
 
     // Barycentric (Swiss/JPL): planet_bary directly, light-time retarded with niter=1.
@@ -2021,7 +2192,7 @@ fn apparent_planet<P: PositionProvider>(
             let pos_ret = p.positions(body, jd - dt, true)?;
             xx = pos_ret.planet_bary;
         }
-        return Ok(finish_helctr(xx, jd, flags, models));
+        return Ok(finish_helctr(xx, jd, flags, models, config.se2_semantics));
     }
 
     // Observer: barycentric Earth, or Earth + topocentric offset (§1 "xobs
@@ -2049,15 +2220,20 @@ fn apparent_planet<P: PositionProvider>(
     if !flags.contains(CalcFlags::TRUEPOS) {
         let xxsv = pos.planet_bary;
 
-        // Speed correction: compute light-time at t-1 day
-        let mut xxsp = [xxsv[0] - xxsv[3], xxsv[1] - xxsv[4], xxsv[2] - xxsv[5]];
+        // Speed correction: compute light-time at t - LT_SPEED_INTV (SE3 D1; 1 day in SE2)
+        let intv = lt_speed_intv(config.se2_semantics);
+        let mut xxsp = [
+            xxsv[0] - intv * xxsv[3],
+            xxsv[1] - intv * xxsv[4],
+            xxsv[2] - intv * xxsv[5],
+        ];
         let xxsv_sp = xxsp;
 
         for _ in 0..=1 {
             let dx = [
-                xxsp[0] - (xobs[0] - xobs[3]),
-                xxsp[1] - (xobs[1] - xobs[4]),
-                xxsp[2] - (xobs[2] - xobs[5]),
+                xxsp[0] - (xobs[0] - intv * xobs[3]),
+                xxsp[1] - (xobs[1] - intv * xobs[4]),
+                xxsp[2] - (xobs[2] - intv * xobs[5]),
             ];
             let dist_sp = (dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2]).sqrt();
             let dt_sp = dist_sp * AUNIT / CLIGHT / 86400.0;
@@ -2078,9 +2254,11 @@ fn apparent_planet<P: PositionProvider>(
                 xx[i] = xxsv[i] - dt * xxsv[i + 3] - xobs[i];
             }
         }
-        // Change-of-dt correction = Δ@t - Δ@(t-1)
+        // Change-of-dt correction = (Δ@t - Δ@(t-intv)) / intv, in C's form
+        // `xx0 - (xx0 - dt * xx0') - xxsp`.
         for i in 0..3 {
-            xxsp[i] = dt * xxsv[i + 3] - xxsp[i];
+            let xx_bary = xxsv[i] - dt * xxsv[i + 3];
+            xxsp[i] = lt_speed_correction(xxsv[i], xx_bary, xxsp[i], config.se2_semantics);
         }
 
         // Re-evaluate planet at retarded time t' = t - dt; file selection is
@@ -2126,9 +2304,12 @@ fn apparent_planet<P: PositionProvider>(
             for i in 0..6 {
                 xobs2[i] += offset_ret[i];
             }
-            for i in 0..3 {
-                xx[i + 3] += xobs[i + 3] - xobs2[i + 3];
-            }
+            aberr_speed_term(
+                &mut xx,
+                &[xobs[3], xobs[4], xobs[5]],
+                &[xobs2[3], xobs2[4], xobs2[5]],
+                config.se2_semantics,
+            );
         }
     }
 
@@ -2143,9 +2324,8 @@ fn apparent_planet<P: PositionProvider>(
     }
 
     let x2000 = xx;
-    let (eps, nut_val, nutv) = precess_and_ephem(&mut xx, jd, flags, models);
     Ok((
-        app_pos_rest(&mut xx, flags, &eps, &nut_val, nutv.as_ref()),
+        precess_and_rest(&mut xx, jd, flags, models, config.se2_semantics),
         x2000,
     ))
 }
@@ -2192,7 +2372,7 @@ fn apparent_sun<P: PositionProvider>(
                 xx[i] -= dt * xx[i + 3];
             }
         }
-        return Ok(finish_helctr(xx, jd, flags, models));
+        return Ok(finish_helctr(xx, jd, flags, models, config.se2_semantics));
     }
 
     // Frame construction (sweph.c:3944-3950):
@@ -2281,9 +2461,8 @@ fn apparent_sun<P: PositionProvider>(
     }
 
     let x2000 = xx;
-    let (eps, nut_val, nutv) = precess_and_ephem(&mut xx, jd, flags, models);
     Ok((
-        app_pos_rest(&mut xx, flags, &eps, &nut_val, nutv.as_ref()),
+        precess_and_rest(&mut xx, jd, flags, models, config.se2_semantics),
         x2000,
     ))
 }
@@ -2383,7 +2562,7 @@ fn apparent_moon<P: PositionProvider>(
             // xobs2 = Sun at t-dt (sweph.c:4183-4186, 4248-4250, 4291-4305).
             helctr_aberration(&mut xx, &pos.sun_bary, &ret.sun_bary, flags);
         }
-        return Ok(finish_helctr(xx, jd, flags, models));
+        return Ok(finish_helctr(xx, jd, flags, models, config.se2_semantics));
     }
 
     // Barycentric Moon (Swiss/JPL): moon_geo + earth_bary. No sun_bary subtraction — C's
@@ -2404,7 +2583,7 @@ fn apparent_moon<P: PositionProvider>(
             let dt = dist * AUNIT / CLIGHT / 86400.0;
             xx = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?.moon_bary;
         }
-        return Ok(finish_helctr(xx, jd, flags, models));
+        return Ok(finish_helctr(xx, jd, flags, models, config.se2_semantics));
     }
 
     // Observer, evaluated once at the current (un-retarded) epoch.
@@ -2452,9 +2631,12 @@ fn apparent_moon<P: PositionProvider>(
     if !flags.contains(CalcFlags::TRUEPOS) && !flags.contains(CalcFlags::NOABERR) {
         aberr_light(&mut xx, &[xobs[3], xobs[4], xobs[5]], need_speed);
         if need_speed {
-            for i in 0..3 {
-                xx[i + 3] += xobs[i + 3] - xobs2[i + 3];
-            }
+            aberr_speed_term(
+                &mut xx,
+                &[xobs[3], xobs[4], xobs[5]],
+                &[xobs2[3], xobs2[4], xobs2[5]],
+                config.se2_semantics,
+            );
         }
     }
 
@@ -2469,9 +2651,8 @@ fn apparent_moon<P: PositionProvider>(
     }
 
     let x2000 = xx;
-    let (eps, nut_val, nutv) = precess_and_ephem(&mut xx, jd, flags, models);
     Ok((
-        app_pos_rest(&mut xx, flags, &eps, &nut_val, nutv.as_ref()),
+        precess_and_rest(&mut xx, jd, flags, models, config.se2_semantics),
         x2000,
     ))
 }
@@ -2667,21 +2848,23 @@ pub(crate) fn pctr_light_time(
     xx0: &[f64; 6],
     xxctr: &[f64; 6],
     has_speed: bool,
+    sem: Se2Semantics,
 ) -> (f64, f64, [f64; 3]) {
     let niter = 1;
     let mut xxsp = [0.0; 3];
+    let intv = lt_speed_intv(sem);
 
     // §3a: SPEED pre-pass — "change of dt" correction seed
     if has_speed {
         let mut xxsv = [0.0; 3];
         for i in 0..3 {
-            xxsv[i] = xx0[i] - xx0[i + 3];
+            xxsv[i] = xx0[i] - intv * xx0[i + 3];
             xxsp[i] = xxsv[i];
         }
         for _ in 0..=niter {
             let mut dx = [0.0; 3];
             for i in 0..3 {
-                dx[i] = xxsp[i] - (xxctr[i] - xxctr[i + 3]);
+                dx[i] = xxsp[i] - (xxctr[i] - intv * xxctr[i + 3]);
             }
             let dist = (dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2]).sqrt();
             let dt_sp = dist * AUNIT / CLIGHT / 86400.0;
@@ -2713,7 +2896,7 @@ pub(crate) fn pctr_light_time(
     // §3c: Finalize speed correction
     if has_speed {
         for i in 0..3 {
-            xxsp[i] = xx0[i] - xx_pos[i] - xxsp[i];
+            xxsp[i] = lt_speed_correction(xx0[i], xx_pos[i], xxsp[i], sem);
         }
     }
 
@@ -2742,6 +2925,7 @@ pub(crate) fn pctr_pipeline(
     eps: &Epsilon,
     nut: &NutationType,
     models: &AstroModels,
+    sem: Se2Semantics,
 ) -> ([f64; 24], [f64; 6]) {
     let has_speed = flags.contains(CalcFlags::SPEED);
 
@@ -2821,6 +3005,7 @@ pub(crate) fn pctr_pipeline(
                 flags,
                 models,
                 PrecessionDirection::J2000ToDate,
+                sem,
             );
         }
     }
@@ -2830,9 +3015,11 @@ pub(crate) fn pctr_pipeline(
     } else {
         None
     };
+    // C's `oe` is swed.oec, last set at the retarded time `t` (see the caller).
+    let eps_rate = ecl_obliquity_rate(t, flags, models, nutv.as_ref().map(|nv| (nut, nv)), sem);
 
     (
-        app_pos_rest_split_eps(&mut xx, flags, eps_nut, eps, nut, nutv.as_ref()),
+        app_pos_rest_split_eps(&mut xx, flags, eps_nut, eps, nut, nutv.as_ref(), eps_rate),
         x2000,
     )
 }
@@ -3202,18 +3389,31 @@ fn apparent_fictitious<P: PositionProvider>(
     let mut xobs2 = [0.0; 6];
     if !flags.contains(CalcFlags::TRUEPOS) {
         // Speed pre-pass: estimate dt at t-1 (sweph.c:3428-3453)
+        // SE3 bug D59 (swisseph-rs/241): under HELCTR the pass at t - intv below takes the
+        // barycentric distance and the pass at t the heliocentric one; LT_SPEED_INTV divides that
+        // mismatch by 0.001 day instead of 1 (Vulcan lon speed off by 0.7 deg/day). Keep the
+        // 2.10.04 step there until 241 decides.
+        let lt_sem = if flags.contains(CalcFlags::HELCTR) {
+            Se2Semantics {
+                apparent_speeds: true,
+                ..config.se2_semantics
+            }
+        } else {
+            config.se2_semantics
+        };
+        let intv = lt_speed_intv(lt_sem);
         if need_speed {
             let xxsv_sp = [
-                pdp_x[0] - pdp_x[3],
-                pdp_x[1] - pdp_x[4],
-                pdp_x[2] - pdp_x[5],
+                pdp_x[0] - intv * pdp_x[3],
+                pdp_x[1] - intv * pdp_x[4],
+                pdp_x[2] - intv * pdp_x[5],
             ];
             let mut xxsp_tmp = xxsv_sp;
             for _ in 0..=1 {
                 let mut dx = xxsp_tmp;
                 if is_geo {
                     for i in 0..3 {
-                        dx[i] -= xobs[i] - xobs[i + 3];
+                        dx[i] -= xobs[i] - intv * xobs[i + 3];
                     }
                 }
                 let dist = (dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2]).sqrt();
@@ -3247,7 +3447,7 @@ fn apparent_fictitious<P: PositionProvider>(
         // Speed refinement: re-evaluate at t-dt (sweph.c:3472-3492)
         if need_speed {
             for i in 0..3 {
-                xxsp[i] = pdp_x[i] - xx[i] - xxsp[i];
+                xxsp[i] = lt_speed_correction(pdp_x[i], xx[i], xxsp[i], lt_sem);
             }
             let t = jd - dt;
             let pos_ret = p.positions(Body::Sun, t, true)?;
@@ -3306,9 +3506,12 @@ fn apparent_fictitious<P: PositionProvider>(
     if !flags.contains(CalcFlags::TRUEPOS) && !flags.contains(CalcFlags::NOABERR) {
         aberr_light(&mut xx, &[xobs[3], xobs[4], xobs[5]], need_speed);
         if need_speed {
-            for i in 0..3 {
-                xx[i + 3] += xobs[i + 3] - xobs2[i + 3];
-            }
+            aberr_speed_term(
+                &mut xx,
+                &[xobs[3], xobs[4], xobs[5]],
+                &[xobs2[3], xobs2[4], xobs2[5]],
+                config.se2_semantics,
+            );
         }
     }
 
@@ -3322,9 +3525,8 @@ fn apparent_fictitious<P: PositionProvider>(
     // for fictitious bodies (unlike the general app_pos_etc_plan at sweph.c:2758).
 
     let x2000 = xx;
-    let (eps, nut_val, nutv) = precess_and_ephem(&mut xx, jd, flags, models);
     Ok((
-        app_pos_rest(&mut xx, flags, &eps, &nut_val, nutv.as_ref()),
+        precess_and_rest(&mut xx, jd, flags, models, config.se2_semantics),
         x2000,
     ))
 }

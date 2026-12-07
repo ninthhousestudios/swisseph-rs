@@ -74,6 +74,7 @@ pub(crate) fn get_observer(
         flags,
         models,
         PrecessionDirection::DateToJ2000,
+        config.se2_semantics,
     );
 
     xobs

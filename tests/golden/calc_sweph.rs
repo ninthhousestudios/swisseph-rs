@@ -41,7 +41,7 @@ fn golden_calc_sweph() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
         ephe_path: Some(crate::ephe_dir()),
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .unwrap();
     let cases = load();

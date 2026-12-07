@@ -38,6 +38,7 @@ mod mean_elements;
 mod moshier_backend;
 mod moshier_moon;
 mod moshier_planet;
+mod moshier_se3_speeds;
 mod nodaps;
 mod nutation;
 mod obliquity_bias;
@@ -94,6 +95,7 @@ fn se2_config() -> EphemerisConfig {
             fixstar_numeric_dist_speed: true,
             acos_angles: true,
             deltat_table_2033: true,
+            apparent_speeds: true,
         },
         ..EphemerisConfig::default()
     }
@@ -155,10 +157,16 @@ fn files_config(generator: &str) -> EphemerisConfig {
             ephe_path: Some(ephe_dir()),
             ..se2_config()
         },
-        Oracle::Se3 => EphemerisConfig {
-            ephe_path: Some(ephe_se3_install_dir()),
-            ..EphemerisConfig::default()
-        },
+        Oracle::Se3 => se3_config(),
+    }
+}
+
+/// `EphemerisConfig::default()` (SE3 models and semantics) reading [`ephe_se3_install_dir`]:
+/// the config for se3-oracle suites. Callers set `ephemeris_source` (and anything else).
+fn se3_config() -> EphemerisConfig {
+    EphemerisConfig {
+        ephe_path: Some(ephe_se3_install_dir()),
+        ..EphemerisConfig::default()
     }
 }
 

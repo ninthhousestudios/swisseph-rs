@@ -85,10 +85,8 @@ fn golden_fixstar_dist_speed() {
                 ));
             }
         };
-        // Date frames carry the D3 obliquity-rate and D13 precession-speed changes
-        // (swisseph-rs/229) in their angular speeds; J2000 frames do not.
-        let angular_speeds_comparable =
-            flags.contains(CalcFlags::J2000) && !flags.contains(CalcFlags::SIDEREAL);
+        // Sidereal longitude speeds subtract the ayanamsa rate in SE3 (D48, swisseph-rs/237).
+        let angular_speeds_comparable = !flags.contains(CalcFlags::SIDEREAL);
         if flags.contains(CalcFlags::XYZ) {
             let dist = (c.output[0].powi(2) + c.output[1].powi(2) + c.output[2].powi(2)).sqrt();
             for k in 0..3 {

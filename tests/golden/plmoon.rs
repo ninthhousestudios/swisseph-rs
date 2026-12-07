@@ -299,7 +299,7 @@ fn golden_plmoon_moseph() {
         ephemeris_source: EphemerisSource::Moshier,
         ephe_path: Some(crate::ephe_dir()),
         planet_moon_numbers: vec![9401, 9501, 9599, 9699, 9901],
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .unwrap();
 
@@ -369,7 +369,7 @@ fn golden_plmoon_quirks() {
     let data = load_moseph();
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .unwrap();
 

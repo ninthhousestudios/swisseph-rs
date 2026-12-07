@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/233,229 (SE3: mean peri/aphe lat speed D25, osculating positions D27, speeds D1/D13) */
+/* golden-oracle-files: se2 pending swisseph-rs/233 (SE3: mean peri/aphe lat speed D25, osculating positions D27; the speed terms of 229 are not separable until 233 lands) */
 /*
  * Generates golden reference data for swe_nod_aps: mean (swisseph-rs/85,
  * PNOC 4) and osculating (swisseph-rs/86, PNOC 5) branches.

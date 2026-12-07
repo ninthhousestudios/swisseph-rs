@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/233,229 (SE3: EQUATORIAL speeds D29, ECL_T0/SSY_PLANE sidereal speeds D13) */
+/* golden-oracle-files: se2 pending swisseph-rs/233 (SE3: EQUATORIAL speeds D29, which also feed the ECL_T0/SSY_PLANE sidereal speeds through x2000) */
 /*
  * Generates golden reference data for the osculating lunar node (SE_TRUE_NODE)
  * and osculating apogee / "true Lilith" (SE_OSCU_APOG) through swe_calc

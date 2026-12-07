@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use swisseph::{CalcFlags, Ephemeris, EphemerisConfig};
+use swisseph::{CalcFlags, Ephemeris};
 
 #[derive(Deserialize)]
 struct CalcCase {
@@ -42,7 +42,7 @@ pub(super) fn body_from_c_id(id: i32) -> swisseph::Body {
 
 #[test]
 fn golden_calc() {
-    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    let eph = Ephemeris::new(crate::se2_config()).unwrap();
     let cases = load();
     assert!(
         cases.len() >= 1000,

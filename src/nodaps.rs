@@ -25,6 +25,7 @@ use crate::bias::frame_bias;
 use crate::calc::{
     app_pos_rest, extract_output, plan_for_osc_elem, plan_for_osc_elem_with, precess_speed,
 };
+use crate::config::Se2Semantics;
 use crate::constants::{
     AST_OFFSET, AUNIT, CLIGHT, DEGTORAD, EARTH_MOON_MRAT, GEOGCONST, HELGRAVCONST, IPL_TO_ELEM,
     J2000, MOON_MEAN_DIST, MOON_MEAN_ECC, MOON_MEAN_INCL, NODE_CALC_INTV, NPLANETS, NUT_SPEED_INTV,
@@ -768,6 +769,7 @@ pub(crate) fn transform_nodaps_output(
             models,
             PrecessionDirection::DateToJ2000,
             has_speed,
+            eph.config().se2_semantics,
         );
 
         // --- to barycenter ---
@@ -841,6 +843,7 @@ pub(crate) fn transform_nodaps_output(
                 models,
                 PrecessionDirection::J2000ToDate,
                 has_speed,
+                eph.config().se2_semantics,
             );
             oe // obliquity of date
         } else {
@@ -848,7 +851,7 @@ pub(crate) fn transform_nodaps_output(
         };
 
         // --- app_pos_rest tail: nutation, equ save, ecliptic, polar, degrees ---
-        let mut xreturn = app_pos_rest(xp, flags, &eps_tail, &nut_val, nutv.as_ref());
+        let mut xreturn = app_pos_rest(xp, flags, &eps_tail, &nut_val, nutv.as_ref(), None);
 
         // --- sidereal projection (ECL_T0 / SSY_PLANE rigorous, or ayanamsa) ---
         if flags.contains(CalcFlags::SIDEREAL) {
@@ -872,12 +875,13 @@ fn precess_vec(
     models: &AstroModels,
     direction: PrecessionDirection,
     has_speed: bool,
+    sem: Se2Semantics,
 ) {
     let mut pos3 = [xp[0], xp[1], xp[2]];
     precess(&mut pos3, tjd, flags, models, direction);
     xp[0..3].copy_from_slice(&pos3);
     if has_speed {
-        precess_speed(xp, tjd, flags, models, direction);
+        precess_speed(xp, tjd, flags, models, direction, sem);
     }
 }
 

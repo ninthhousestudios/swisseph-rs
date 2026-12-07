@@ -53,7 +53,7 @@ fn jpl_moshier_fallback_matches_c() {
         ephe_path: Some(crate::ephe_dir()),
         jpl_filename: Some("de200.eph".into()),
         planet_moon_numbers: vec![9501],
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .expect("de200.eph required in ephe/");
 

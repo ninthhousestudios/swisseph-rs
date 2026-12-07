@@ -289,6 +289,9 @@ pub const MOON_SPEED_INTV: f64 = 0.00005;
 pub const DEFL_SPEED_INTV: f64 = 0.0000005;
 /// Central-difference interval for nutation speed computation (days).
 pub const NUT_SPEED_INTV: f64 = 0.0001;
+/// Back-extrapolation step for the change-of-light-time part of apparent speeds (days).
+/// SE3 `sweph.h` `LT_SPEED_INTV`; SE 2.10.04 used 1 day (D1, swisseph-rs/229).
+pub const LT_SPEED_INTV: f64 = 0.001;
 /// Central-difference interval for mean node/apogee speed computation (days).
 pub const MEAN_NODE_SPEED_INTV: f64 = 0.001;
 /// Central-difference interval for the osculating node/apogee with the JPL/Swiss

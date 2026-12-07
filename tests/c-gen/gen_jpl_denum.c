@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/229 */
+/* golden-oracle: se3 */
 /*
  * Golden data for C's denum < 403 frame-bias gate on the non-swe_calc paths
  * (swisseph-rs/185), using de200.eph (denum 200, already FK5/J2000).

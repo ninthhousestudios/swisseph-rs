@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/229,231 */
+/* golden-oracle: se2 pending swisseph-rs/230,231 (SE3: Moon light-time D4-D6, SPEED3 D8; non-Moon, non-SPEED3 cases match SE3 since 229) */
 /*
  * Golden data for .se1 file selection at every 600-year file boundary
  * (sepl/semo/seas), swisseph-rs/168.

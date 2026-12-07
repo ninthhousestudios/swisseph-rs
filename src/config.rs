@@ -105,6 +105,13 @@ pub struct Se2Semantics {
     /// for 2026–2033 (and 69.2093 s for 2023.0), instead of SE3's table ending with the IERS
     /// value for 2027.0 (SE3 §29.3 j, swisseph-rs/226).
     pub deltat_table_2033: bool,
+    /// SE 2.10.04 apparent speeds (swisseph-rs/229): the change-of-light-time part from a
+    /// 1-day back-extrapolation instead of [`LT_SPEED_INTV`](crate::constants::LT_SPEED_INTV)
+    /// (D1); the whole observer-velocity change during the light-time added to the aberrated
+    /// speed instead of its part perpendicular to the line of sight (D2); no obliquity rate in
+    /// ecliptic-of-date speeds (D3); and the precession speed from the rate of precession in
+    /// longitude instead of the numerical rate of the full rotation (D13).
+    pub apparent_speeds: bool,
 }
 
 impl Se2Semantics {

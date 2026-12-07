@@ -1427,7 +1427,8 @@ impl Ephemeris {
             // earth_bary/sun_bary values are unused — zero placeholders.
             (jd_tt, 0.0, [0.0; 3], xx0, xxctr, [0.0; 6], [0.0; 6])
         } else {
-            let (t, dt, xxsp) = crate::calc::pctr_light_time(jd_tt, &xx0, &xxctr, has_speed);
+            let (t, dt, xxsp) =
+                crate::calc::pctr_light_time(jd_tt, &xx0, &xxctr, has_speed, config.se2_semantics);
 
             // §3d: Re-evaluate both bodies at retarded time
             let (xx_t, eb_t, sb_t) = self.pctr_bary_state(t, body, source)?;
@@ -1468,8 +1469,22 @@ impl Ephemeris {
         // §4–§9: Planetocentric subtraction, deflection, aberration, bias, precess, output
         // Note: §4 subtracts xxctr (center at tjd, NOT xxctr2 at t) — see c-ref-pctr §4.
         let (mut xreturn, x2000) = crate::calc::pctr_pipeline(
-            &xx, &xxctr, &xxctr2, &xxsp, t, dt_defl, jd_tt, nut_epoch, &eb_defl, &sb_defl, flags,
-            &eps_nut, &eps, &nut_val, models,
+            &xx,
+            &xxctr,
+            &xxctr2,
+            &xxsp,
+            t,
+            dt_defl,
+            jd_tt,
+            nut_epoch,
+            &eb_defl,
+            &sb_defl,
+            flags,
+            &eps_nut,
+            &eps,
+            &nut_val,
+            models,
+            config.se2_semantics,
         );
 
         // §9 sidereal tail
@@ -2204,8 +2219,12 @@ impl Ephemeris {
             // SSY_PLANE rigorous branches (see `mean_element_pipeline`); all-zero for
             // non-sidereal calls, which `apply_sidereal` never reads.
             let (xr, x2000) = match body {
-                Body::MeanNode => crate::calc::calc_mean_node(jd_tt, flags, models)?,
-                Body::MeanApogee => crate::calc::calc_mean_apogee(jd_tt, flags, models)?,
+                Body::MeanNode => {
+                    crate::calc::calc_mean_node(jd_tt, flags, models, config.se2_semantics)?
+                }
+                Body::MeanApogee => {
+                    crate::calc::calc_mean_apogee(jd_tt, flags, models, config.se2_semantics)?
+                }
                 _ => unreachable!(),
             };
             return Ok((xr, x2000, flags));
@@ -2227,8 +2246,13 @@ impl Ephemeris {
                     crate::date::jd_and_date(MOSHLUEPH_END),
                 )));
             }
-            let (xr, x2000) =
-                crate::calc::calc_intp_apsis(jd_tt, body == Body::IntpApogee, flags, models);
+            let (xr, x2000) = crate::calc::calc_intp_apsis(
+                jd_tt,
+                body == Body::IntpApogee,
+                flags,
+                models,
+                config.se2_semantics,
+            );
             return Ok((xr, x2000, flags));
         }
 
@@ -2249,6 +2273,7 @@ impl Ephemeris {
                 &samples,
                 istart,
                 speed_intv,
+                config.se2_semantics,
             );
             // `x2000` carries the J2000 equatorial vector for the SIDEREAL ECL_T0 /
             // SSY_PLANE rigorous branches; `apply_sidereal` consumes it (all-zero
@@ -3562,7 +3587,7 @@ impl Ephemeris {
         source: EphemerisSource,
     ) -> Result<[f64; 6], Error> {
         use crate::bias::{fk4_fk5, frame_bias, icrs2fk5};
-        use crate::calc::{nutate, precess_speed};
+        use crate::calc::{add_ecl_obliquity_rate, ecl_obliquity_rate, nutate, precess_speed};
         use crate::constants::*;
         use crate::corrections::{aberr_light, deflect_light};
         use crate::math::{
@@ -3750,7 +3775,14 @@ impl Ephemeris {
             x[0] = pos3[0];
             x[1] = pos3[1];
             x[2] = pos3[2];
-            precess_speed(&mut x, jd, iflag, models, PrecessionDirection::J2000ToDate);
+            precess_speed(
+                &mut x,
+                jd,
+                iflag,
+                models,
+                PrecessionDirection::J2000ToDate,
+                config.se2_semantics,
+            );
             obliquity(jd, iflag, models)
         } else {
             obliquity(J2000, iflag, models)
@@ -3762,7 +3794,7 @@ impl Ephemeris {
             let nv = nutation(jd, iflag, models);
             let nutv = nutation(jd - NUT_SPEED_INTV, iflag, models);
             nutate(&mut x, &eps_date, &nv, Some(&nutv), true, false);
-            Some(nv)
+            Some((nv, nutv))
         } else {
             None
         };
@@ -3777,7 +3809,7 @@ impl Ephemeris {
             x[3] = vel3[0];
             x[4] = vel3[1];
             x[5] = vel3[2];
-            if let Some(ref nv) = nut_val {
+            if let Some((ref nv, _)) = nut_val {
                 let snut = nv.deps.sin();
                 let cnut = nv.deps.cos();
                 let pos3 = rotate_x_sincos([x[0], x[1], x[2]], snut, cnut);
@@ -3788,6 +3820,17 @@ impl Ephemeris {
                 x[3] = vel3[0];
                 x[4] = vel3[1];
                 x[5] = vel3[2];
+            }
+            // SE3 D3: rate of the obliquity of date (sweph.c:6742-6743, 7885-7886).
+            if iflag.contains(CalcFlags::SPEED) {
+                let rate = ecl_obliquity_rate(
+                    jd,
+                    iflag,
+                    models,
+                    nut_val.as_ref().map(|(nv, nutv)| (nv, nutv)),
+                    config.se2_semantics,
+                );
+                add_ecl_obliquity_rate(&mut x, rate);
             }
         }
 

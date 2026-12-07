@@ -491,7 +491,7 @@ fn make_eph() -> Ephemeris {
             latitude: 30.1,
             altitude: 30.0,
         }),
-        ..Default::default()
+        ..crate::se2_config()
     };
     Ephemeris::new(config).unwrap()
 }

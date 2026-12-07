@@ -53,7 +53,7 @@ fn golden_speed3_edge() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
         ephe_path: Some(super::partial_install::subset_dir()),
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .expect("partial Swiss install loads");
     let path = super::golden_data_path("speed3_edge.json");

@@ -82,7 +82,7 @@ fn golden_partial_install() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
         ephe_path: Some(subset_dir()),
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .expect("partial Swiss install loads");
     let path = super::golden_data_path("partial_install.json");
@@ -98,7 +98,7 @@ fn golden_partial_install() {
 
     let moshier = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .expect("Moshier ephemeris");
     let ephmask = (CalcFlags::MOSEPH | CalcFlags::SWIEPH | CalcFlags::JPLEPH).bits();

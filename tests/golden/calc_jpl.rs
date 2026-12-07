@@ -51,7 +51,7 @@ fn golden_calc_jpl() {
         ephemeris_source: EphemerisSource::Jpl,
         ephe_path: Some(crate::ephe_dir()),
         jpl_filename: Some("de441.eph".to_string()),
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .unwrap();
 

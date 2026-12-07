@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/229,241 (SE3: geocentric speeds D1; HELCTR speeds D59) */
+/* golden-oracle-files: se2 pending swisseph-rs/241 (SE3: fictitious HELCTR speeds D59, kept at the 2.10.04 step until 241 decides; geocentric speeds match SE3 since 229) */
 /*
  * Generates golden reference data for fictitious planets (swe_calc, ipl 40–58).
  * Battery: 12 bodies × 4 epochs × 6 flag combos ≈ 288 cases (minus C errors).

@@ -48,7 +48,7 @@ fn load() -> GoldenData {
 }
 
 fn make_eph() -> Ephemeris {
-    Ephemeris::new(EphemerisConfig::default()).expect("Ephemeris::new")
+    Ephemeris::new(crate::se2_config()).expect("Ephemeris::new")
 }
 
 const TIME_EPS: f64 = 1e-6;
@@ -190,7 +190,7 @@ fn mooncross_de441_semo_convergence() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
         ephe_path: Some(crate::ephe_dir()),
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .expect("Ephemeris::new");
     let x2cross = 353.29103440827396;

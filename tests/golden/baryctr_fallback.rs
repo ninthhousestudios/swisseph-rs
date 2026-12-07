@@ -13,7 +13,7 @@
 //! Generator: `tests/c-gen/gen_baryctr_fallback.c` (empty ephemeris dir).
 
 use serde::Deserialize;
-use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, Error, NodApsMethod};
+use swisseph::{Body, CalcFlags, Ephemeris, EphemerisSource, Error, NodApsMethod};
 
 #[derive(Deserialize)]
 struct Case {
@@ -36,7 +36,7 @@ fn baryctr_fallback_matches_c() {
     // A Moshier-configured `Ephemeris` with no files, so `flags` alone
     // carries the Swiss/JPL request, as C's do (a Swiss config with an empty
     // dir is covered by partial_files.rs).
-    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    let eph = Ephemeris::new(crate::se2_config()).unwrap();
 
     let mut failures = Vec::new();
     for c in &cases {
@@ -102,7 +102,7 @@ fn baryctr_fallback_matches_c() {
 /// requested Moshier: the gate fires (the `unwrap_or(config)` half of the fix).
 #[test]
 fn baryctr_moshier_config_default_is_gated() {
-    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    let eph = Ephemeris::new(crate::se2_config()).unwrap();
     assert_eq!(eph.config().ephemeris_source, EphemerisSource::Moshier);
     for body in [Body::MeanNode, Body::IntpApogee, Body::Mars] {
         match eph.calc(2451545.0, body, CalcFlags::BARYCTR | CalcFlags::SPEED) {
@@ -138,7 +138,7 @@ fn nodaps_oscu_bar_fallback_matches_c() {
         &std::fs::read_to_string(super::golden_data_path("nodaps_bar_fallback.json")).unwrap(),
     )
     .unwrap();
-    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    let eph = Ephemeris::new(crate::se2_config()).unwrap();
 
     let mut failures = Vec::new();
     for c in &cases {
@@ -208,7 +208,7 @@ fn pctr_fallback_matches_c() {
         &std::fs::read_to_string(super::golden_data_path("pctr_fallback.json")).unwrap(),
     )
     .unwrap();
-    let eph = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    let eph = Ephemeris::new(crate::se2_config()).unwrap();
 
     let mut failures = Vec::new();
     for c in &cases {

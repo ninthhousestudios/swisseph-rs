@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use swisseph::config::EphemerisConfig;
 use swisseph::context::Ephemeris;
 use swisseph::flags::CalcFlags;
 use swisseph::types::Body;
@@ -65,7 +64,7 @@ fn body_from_str(s: &str) -> Body {
 }
 
 fn eph_for_index(index: i32) -> Ephemeris {
-    let mut cfg = EphemerisConfig::default();
+    let mut cfg = crate::se2_config();
     cfg.set_sidereal_mode(index, 0.0, 0.0);
     Ephemeris::new(cfg).expect("Ephemeris::new")
 }
@@ -111,7 +110,7 @@ fn golden_ayanamsa_calc_equatorial_tropical() {
 
     for (i, c) in data.equ.iter().enumerate() {
         let eph_sid = eph_for_index(1); // Lahiri
-        let eph_trop = Ephemeris::new(EphemerisConfig::default()).expect("Ephemeris::new");
+        let eph_trop = Ephemeris::new(crate::se2_config()).expect("Ephemeris::new");
 
         let sid = eph_sid
             .calc(c.tjd, Body::Sun, sid_flags)
@@ -160,7 +159,7 @@ fn golden_ayanamsa_calc_ecl_t0() {
     let flags = CalcFlags::MOSEPH | CalcFlags::SIDEREAL | CalcFlags::SPEED;
 
     for (i, c) in data.ecl_t0.iter().enumerate() {
-        let mut cfg = EphemerisConfig::default();
+        let mut cfg = crate::se2_config();
         cfg.set_sidereal_mode(c.index, 0.0, 0.0);
         let eph = Ephemeris::new(cfg).expect("Ephemeris::new");
         let body = body_from_str(&c.body);
@@ -190,7 +189,7 @@ fn golden_ayanamsa_calc_user_ecl_t0() {
     let data = load();
     let flags = CalcFlags::MOSEPH | CalcFlags::SIDEREAL | CalcFlags::SPEED;
 
-    let mut cfg = EphemerisConfig::default();
+    let mut cfg = crate::se2_config();
     cfg.set_sidereal_mode(255 | 256, 2451545.0, 25.0);
     let eph = Ephemeris::new(cfg).expect("Ephemeris::new");
 
@@ -252,7 +251,7 @@ fn golden_ayanamsa_calc_ssy_plane() {
     let data = load();
     let flags = CalcFlags::MOSEPH | CalcFlags::SIDEREAL | CalcFlags::SPEED;
 
-    let mut cfg = EphemerisConfig::default();
+    let mut cfg = crate::se2_config();
     cfg.set_sidereal_mode(1 | 512, 0.0, 0.0);
     let eph = Ephemeris::new(cfg).expect("Ephemeris::new");
 
