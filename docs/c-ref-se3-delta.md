@@ -444,6 +444,13 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Effect:** extra search dir when no path set.
 - **Attribution:** UNDOCUMENTED.
 
+### D59 — Fictitious HELCTR light-time speed: mixed distances, amplified by D1 (SE3 bug)
+- **Where:** `app_pos_etc_plan_osc` 3516–3553 (2.10.04: 3683–3720).
+- **Change:** none in the code structure. The t−ε pass skips `xobs` for HELCTR (barycentric distance), the pass at t subtracts `xobs` = Sun (heliocentric distance). Both versions have the mismatch; D1 divides the resulting `xxsp` error by 0.001 d instead of 1 d, so it grows 1000×. `app_pos_etc_plan` (planets) uses one distance in both passes and is unaffected.
+- **Effect:** fictitious bodies with HELCTR|SPEED, speeds only: Vulcan lon speed 19.947 → 19.221 °/d at J2000 (TRUEPOS 19.947 in both), Uranians ~1e-4 °/d. Found by the swisseph-rs/240 split (fictitious Swiss half), not by the source diff.
+- **API:** `swe_calc[_ut]` SE_FICT_OFFSET.. + HELCTR + SPEED (no TRUEPOS).
+- **Attribution:** UNDOCUMENTED (SE3 bug). Port decision in swisseph-rs/241.
+
 ---
 
 ## 11. JPL (swejpl.c)
@@ -514,3 +521,4 @@ No semantic change. JPL-related deltas live in sweph.c/swephlib.c: D14 (JPLHOR_A
 | D56 | main asteroid range | (a) / UNDOCUMENTED | SE_CERES..SE_VESTA, asteroids | ERR outside |
 | D57 | read error (stateful) | UNDOCUMENTED | file errors | none |
 | D58 | default path | UNDOCUMENTED | path search | config |
+| D59 | fictitious HELCTR speed | UNDOCUMENTED (SE3 bug) | `swe_calc` fictitious HELCTR SPEED | ≤ 0.74 °/d — decide in 241 |

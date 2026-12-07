@@ -22,16 +22,14 @@ struct GoldenData {
     pctr: Vec<PctrCase>,
 }
 
+/// Split generator (swisseph-rs/240): the MOSEPH reject case from se2 (`pctr.json`), Swiss
+/// cases from the `golden-oracle-files` oracle (`pctr_files.json`).
 fn load() -> GoldenData {
-    let path = super::golden_data_path("pctr.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split_sections!("pctr", GoldenData; pctr)
 }
 
 fn eph_moshier() -> Ephemeris {
-    Ephemeris::new(EphemerisConfig::default()).expect("Ephemeris::new moshier")
+    Ephemeris::new(crate::se2_config()).expect("Ephemeris::new moshier")
 }
 
 /// Swiss ephemeris, optionally with a sidereal mode set. Built unconditionally
@@ -40,8 +38,7 @@ fn eph_moshier() -> Ephemeris {
 fn eph_sweph(sidereal: Option<(i32, f64, f64)>) -> Ephemeris {
     let mut config = EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..EphemerisConfig::default()
+        ..crate::files_config("pctr")
     };
     if let Some((sid_mode, t0, ayan)) = sidereal {
         config.set_sidereal_mode(sid_mode, t0, ayan);

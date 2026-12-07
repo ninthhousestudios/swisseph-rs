@@ -42,11 +42,10 @@ fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFla
     };
     cache.entry(source).or_insert_with(|| {
         let config = match source {
-            EphemerisSource::Moshier => EphemerisConfig::default(),
+            EphemerisSource::Moshier => crate::se2_config(),
             EphemerisSource::Swiss => EphemerisConfig {
                 ephemeris_source: EphemerisSource::Swiss,
-                ephe_path: Some(crate::ephe_dir()),
-                ..Default::default()
+                ..crate::files_config("orbit")
             },
             other => unreachable!("orbit golden data has only Moshier/Swiss cases: {other:?}"),
         };
@@ -54,12 +53,10 @@ fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFla
     })
 }
 
+/// Split generator (swisseph-rs/240): Moshier cases from se2 (`orbit.json`), Swiss cases
+/// from the `golden-oracle-files` oracle (`orbit_files.json`).
 fn load() -> GoldenData {
-    let path = super::golden_data_path("orbit.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split_sections!("orbit", GoldenData; elements, maxmin)
 }
 
 /// Slots 2..=9 (inclination, node, arg-peri, peri-lon, mean/true/eccentric

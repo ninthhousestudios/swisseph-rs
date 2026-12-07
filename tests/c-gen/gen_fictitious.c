@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/229,241 (SE3: geocentric speeds D1; HELCTR speeds D59) */
 /*
  * Generates golden reference data for fictitious planets (swe_calc, ipl 40–58).
  * Battery: 12 bodies × 4 epochs × 6 flag combos ≈ 288 cases (minus C errors).
@@ -13,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 static int bodies[] = {
     SE_CUPIDO, SE_HADES, SE_ZEUS, SE_KRONOS,
@@ -62,6 +64,7 @@ int main(void) {
     for (int ib = 0; ib < NBODIES; ib++) {
         for (int ie = 0; ie < NEPOCHS; ie++) {
             for (int ifl = 0; ifl < NFLAGS; ifl++) {
+                if (!gen_want(flag_combos[ifl].flag)) continue;
                 double xx[6];
                 memset(xx, 0, sizeof(xx));
                 memset(serr, 0, sizeof(serr));

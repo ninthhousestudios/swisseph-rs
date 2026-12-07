@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/229 (SE3: swe_calc_pctr speeds D1/D3/D13; positions <= 1.6e-10) */
 /*
  * Generates golden reference data for swe_calc_pctr (planet-centric
  * calculation: position of ipl as seen from iplctr).
@@ -25,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 static int first_item = 1;
 
@@ -84,6 +86,7 @@ static void emit_case(int ipl, int iplctr, double tjd, int iflag,
                       int sid_mode, double sid_t0, double sid_ayan) {
     char serr[256];
     double xx[6];
+    if (!gen_want(iflag)) return;
     memset(xx, 0, sizeof(xx));
     memset(serr, 0, sizeof(serr));
 

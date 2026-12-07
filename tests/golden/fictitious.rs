@@ -13,12 +13,10 @@ struct CalcCase {
     output: [f64; 6],
 }
 
+/// Split generator (swisseph-rs/240): Moshier rows from se2, Swiss/JPL rows from the
+/// `golden-oracle-files` oracle.
 fn load() -> Vec<CalcCase> {
-    let path = super::golden_data_path("fictitious.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split("fictitious")
 }
 
 #[test]
@@ -26,14 +24,13 @@ fn golden_fictitious() {
     let eph_moshier = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
         ephe_path: Some(crate::ephe_dir()),
-        ..EphemerisConfig::default()
+        ..crate::se2_config()
     })
     .unwrap();
 
     let eph_sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..EphemerisConfig::default()
+        ..crate::files_config("fictitious")
     })
     .unwrap();
 

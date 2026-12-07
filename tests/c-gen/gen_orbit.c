@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se3 */
 /*
  * Generates golden reference data for the orbital-elements module (PNOC 6):
  *   swe_get_orbital_elements  ("elements" key)
@@ -48,6 +49,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 static double epochs[] = {
     2451545.0, /* J2000.0 */
@@ -79,6 +81,7 @@ static void emit_elements(int body, const char *body_name, double jd, int flags,
 
 static void run_elements(double jd, int body, const char *body_name, int flags,
                          const char *flag_name) {
+    if (!gen_want(flags)) return;
     char serr[256];
     double dret[50];
     memset(dret, 0, sizeof(dret));
@@ -103,6 +106,7 @@ static void emit_maxmin(int body, const char *body_name, double jd, int flags,
 
 static void run_maxmin(double jd, int body, const char *body_name, int flags,
                        const char *flag_name) {
+    if (!gen_want(flags)) return;
     char serr[256];
     double dmax = 0, dmin = 0, dtrue = 0;
     int rc = swe_orbit_max_min_true_distance(jd, body, flags, &dmax, &dmin, &dtrue, serr);
