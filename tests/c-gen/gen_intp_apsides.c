@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/233,232 (SE3: light-time on x D30 ~1 mas, TOPOCTR D9-D11; far-epoch D12 already adopted) */
 /*
  * Generates golden reference data for the interpolated lunar apsides
  * SE_INTP_APOG (21) / SE_INTP_PERG (22) through swe_calc (intp_apsides +
@@ -24,6 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 #define TOPO_LON 10.0
 #define TOPO_LAT 50.0
@@ -117,6 +119,7 @@ static void run(int ib, double jd, int flags, const char *flag_name,
                 const char *eph_name, int sid_mode) {
     char serr[256];
     double xx[6];
+    if (!gen_want(flags)) return;
     serr[0] = '\0';
     memset(xx, 0, sizeof(xx));
     int rc = swe_calc(jd, bodies[ib], flags, xx, serr);

@@ -17,12 +17,11 @@ struct GoldenData {
     deltat: Vec<DeltaTCase>,
 }
 
+/// Split generator (swisseph-rs/240): the "moseph" pass (Moshier tidal acceleration) from
+/// se2 (`deltat.json`), the "default" pass from the `golden-oracle-files` oracle
+/// (`deltat_files.json`).
 fn load() -> GoldenData {
-    let path = super::golden_data_path("deltat.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split_sections!("deltat", GoldenData; deltat)
 }
 
 fn parse_model(name: &str) -> DeltaTModel {
@@ -45,13 +44,18 @@ fn config_for_model(model: DeltaTModel, tidal: &str) -> EphemerisConfig {
         "default" => Some(TIDAL_DEFAULT),
         _ => panic!("Unknown tidal mode: {tidal}"),
     };
+    let base = if tidal == "moseph" {
+        crate::se2_config()
+    } else {
+        crate::files_config("deltat")
+    };
     EphemerisConfig {
         tidal_acceleration,
         astro_models: AstroModels {
             delta_t: model,
-            ..AstroModels::default()
+            ..base.astro_models
         },
-        ..EphemerisConfig::default()
+        ..base
     }
 }
 

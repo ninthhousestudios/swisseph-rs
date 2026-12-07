@@ -1,8 +1,10 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/226,238 (SE3: delta T table/2027 value, tid acc for the -1 sentinel D20) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
 #include "swephexp.h"
+#include "golden_split.h"
 #include "swephlib.h"
 #include "sweph.h"
 
@@ -138,6 +140,8 @@ int main(void) {
     int pass;
     for (pass = 0; pass < 2; pass++) {
         int32 iflag = pass == 0 ? SEFLG_MOSEPH : -1;
+        /* Pass 0 is the Moshier half; pass 1 (no ephemeris) the files half. */
+        if (pass == 0 ? !gen_moshier() : !gen_files()) continue;
         const char *tidal = pass == 0 ? "moseph" : "default";
         for (m = 0; m < n_dt_models; m++) {
             set_deltat_model(dt_models[m].id);
