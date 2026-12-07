@@ -4,11 +4,12 @@
 //! Port of `swehouse.c`: house systems (`CalcH`) and the ARMC-based driver
 //! (`swe_houses_armc_ex2`). See `docs/c-ref-houses.md`.
 
+use crate::config::Se2Semantics;
 use crate::error::Error;
 use crate::flags::CalcFlags;
 use crate::math::{
     cartesian_to_polar, cartesian_to_polar_with_speed, cotrans, cotrans_with_speed, cross_prod,
-    diff_degrees, dot_prod_unit, normalize_degrees, normalize_radians, polar_to_cartesian,
+    diff_degrees, normalize_degrees, normalize_radians, polar_to_cartesian,
     polar_to_cartesian_with_speed, rotate_x,
 };
 use crate::types::{AstroModels, HouseSystem, PrecessionDirection};
@@ -2203,7 +2204,7 @@ fn rotate_to_true_equator(pos: [f64; 3], vel: [f64; 3], eps: f64, nutlo: [f64; 2
 /// (Cartesian position+velocity, true-equator-of-date frame), return the distance `dvpx` of the
 /// auxiliary vernal point from the vernal point of date (on the equator), the auxiliary
 /// obliquity `epsx`, and the raw (unsigned, un-offset) distance `dvpxe` on the sidereal plane.
-fn aux_frame(x: [f64; 6]) -> (f64, f64, f64) {
+fn aux_frame(x: [f64; 6], se2: Se2Semantics) -> (f64, f64, f64) {
     let xnorm = cross_prod([x[0], x[1], x[2]], [x[3], x[4], x[5]]);
     let rxy_sq = xnorm[0] * xnorm[0] + xnorm[1] * xnorm[1];
     let rxyz = (rxy_sq + xnorm[2] * xnorm[2]).sqrt();
@@ -2224,7 +2225,7 @@ fn aux_frame(x: [f64; 6]) -> (f64, f64, f64) {
 
     let x2 = cartesian_to_polar(xvpx);
     let dvpx = x2[0] * crate::constants::RADTODEG;
-    let dvpxe = acosd(dot_prod_unit([x[0], x[1], x[2]], xvpx));
+    let dvpxe = se2.vec_angle([x[0], x[1], x[2]], xvpx) * crate::constants::RADTODEG;
     (dvpx, epsx, dvpxe)
 }
 
@@ -2237,6 +2238,7 @@ fn ecl_t0_frame(
     nutlo: [f64; 2],
     t0: f64,
     models: &AstroModels,
+    se2: Se2Semantics,
 ) -> (f64, f64, f64) {
     let epst0 = crate::obliquity::obliquity(t0, CalcFlags::empty(), models).eps;
 
@@ -2265,14 +2267,20 @@ fn ecl_t0_frame(
     }
 
     let x = rotate_to_true_equator(pos, vel, eps, nutlo);
-    let (dvpx, epsx, dvpxe) = aux_frame(x);
+    let (dvpx, epsx, dvpxe) = aux_frame(x, se2);
     let dvpxe = if tjde < t0 { -dvpxe } else { dvpxe };
     (dvpx, epsx, dvpxe)
 }
 
 /// Frame of the SSY_PLANE mode at `tjde` (C 2.10.04 `ssypl_frame`): `(dvpx, epsx, dvpxe)`, with
 /// `dvpxe` measured from the sidereal zero point of 2000 on the solar-system plane.
-fn ssypl_frame(tjde: f64, eps: f64, nutlo: [f64; 2], models: &AstroModels) -> (f64, f64, f64) {
+fn ssypl_frame(
+    tjde: f64,
+    eps: f64,
+    nutlo: [f64; 2],
+    models: &AstroModels,
+    se2: Se2Semantics,
+) -> (f64, f64, f64) {
     use crate::constants::{J2000, RADTODEG, SSY_PLANE_INCL, SSY_PLANE_NODE, SSY_PLANE_NODE_E2000};
 
     let eps2000 = crate::obliquity::obliquity(J2000, CalcFlags::empty(), models).eps;
@@ -2301,7 +2309,7 @@ fn ssypl_frame(tjde: f64, eps: f64, nutlo: [f64; 2], models: &AstroModels) -> (f
 
     // To true equator of t (identical tail to ecl_t0).
     let x = rotate_to_true_equator(pos, vel, eps, nutlo);
-    let (dvpx, epsx, dvpxe) = aux_frame(x);
+    let (dvpx, epsx, dvpxe) = aux_frame(x, se2);
     // Always positive for dates after 5400 BC -- no tjde<t0 sign flip here, unlike ecl_t0.
     (dvpx, epsx, dvpxe - SSY_PLANE_NODE * RADTODEG)
 }
@@ -2349,10 +2357,17 @@ enum SiderealFrame {
 }
 
 impl SiderealFrame {
-    fn frame(self, tjde: f64, eps: f64, nutlo: [f64; 2], models: &AstroModels) -> (f64, f64, f64) {
+    fn frame(
+        self,
+        tjde: f64,
+        eps: f64,
+        nutlo: [f64; 2],
+        models: &AstroModels,
+        se2: Se2Semantics,
+    ) -> (f64, f64, f64) {
         match self {
-            SiderealFrame::EclT0 { t0 } => ecl_t0_frame(tjde, eps, nutlo, t0, models),
-            SiderealFrame::SsyPlane => ssypl_frame(tjde, eps, nutlo, models),
+            SiderealFrame::EclT0 { t0 } => ecl_t0_frame(tjde, eps, nutlo, t0, models, se2),
+            SiderealFrame::SsyPlane => ssypl_frame(tjde, eps, nutlo, models, se2),
         }
     }
 }
@@ -2363,6 +2378,10 @@ impl SiderealFrame {
 /// central differences over 0.2 day with that date's obliquity/nutation (as `houses_ex2`); in
 /// ECL_T0 mode, within 0.1 day of `t0` the difference is one-sided on `tjde`'s side because
 /// `dvpxe` changes sign there. 0° Aries cusps stand still; armc takes only the `fac` scaling.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "C sidereal_frame_speeds inputs plus the se2 switch"
+)]
 fn sidereal_frame_speeds(
     frame: SiderealFrame,
     tjde: f64,
@@ -2370,6 +2389,7 @@ fn sidereal_frame_speeds(
     hsys: HouseSystem,
     ito: usize,
     models: &AstroModels,
+    se2: Se2Semantics,
     result: &mut HouseResult,
 ) {
     use crate::constants::RADTODEG;
@@ -2390,7 +2410,7 @@ fn sidereal_frame_speeds(
         if nonut {
             nutlo = [0.0, 0.0];
         }
-        let (dvpx, _epsx, dvpxe) = frame.frame(t, epsm + nutlo[1], nutlo, models);
+        let (dvpx, _epsx, dvpxe) = frame.frame(t, epsm + nutlo[1], nutlo, models, se2);
         (dvpx, dvpxe)
     };
     let (dvpx0, dvpxe0) = sample(t1);
@@ -2423,8 +2443,9 @@ fn sidereal_houses_geom(
     ayan_t0: f64,
     x00: Option<f64>,
     models: &AstroModels,
+    se2: Se2Semantics,
 ) -> Result<HouseResult, Error> {
-    let (dvpx, epsx, dvpxe) = frame.frame(tjde, eps, nutlo, models);
+    let (dvpx, epsx, dvpxe) = frame.frame(tjde, eps, nutlo, models, se2);
     let armcx = normalize_degrees(armc - dvpx);
     let (result, failed) = houses_armc_ex(armcx, lat, epsx, hsys, sundec)?;
     // On failure only the twelve Porphyry cusps exist (C 2.10.04).
@@ -2437,7 +2458,7 @@ fn sidereal_houses_geom(
         Some(x00) => apply_sidereal_shift(result, hsys, ito, &[dvpxe, ayan_t0, x00]),
         None => apply_sidereal_shift(result, hsys, ito, &[dvpxe, ayan_t0]),
     };
-    sidereal_frame_speeds(frame, tjde, nonut, hsys, ito, models, &mut result);
+    sidereal_frame_speeds(frame, tjde, nonut, hsys, ito, models, se2, &mut result);
     Ok(result)
 }
 
@@ -2463,6 +2484,7 @@ pub fn sidereal_houses_ecl_t0(
     t0: f64,
     ayan_t0: f64,
     models: &AstroModels,
+    se2: Se2Semantics,
 ) -> Result<HouseResult, Error> {
     sidereal_houses_geom(
         SiderealFrame::EclT0 { t0 },
@@ -2477,6 +2499,7 @@ pub fn sidereal_houses_ecl_t0(
         ayan_t0,
         None,
         models,
+        se2,
     )
 }
 
@@ -2499,6 +2522,7 @@ pub fn sidereal_houses_ssypl(
     t0: f64,
     ayan_t0: f64,
     models: &AstroModels,
+    se2: Se2Semantics,
 ) -> Result<HouseResult, Error> {
     use crate::constants::{J2000, RADTODEG, SSY_PLANE_INCL, SSY_PLANE_NODE, SSY_PLANE_NODE_E2000};
 
@@ -2535,6 +2559,7 @@ pub fn sidereal_houses_ssypl(
         ayan_t0,
         Some(x00),
         models,
+        se2,
     )
 }
 

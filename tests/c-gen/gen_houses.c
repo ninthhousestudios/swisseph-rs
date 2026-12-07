@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/236,226,225 (SE3: H cusps D44, ut_wrapper 2100 delta T, ECL_T0/SSY_PLANE D45) */
+/* golden-oracle-files: se2 pending swisseph-rs/236,226 (SE3: H cusps D44, ut_wrapper 2100 delta T; ECL_T0/SSY_PLANE D45 landed in 225, off via se2_config) */
 /*
  * Generates golden reference data for swe_houses_armc_ex2 (house systems).
  *

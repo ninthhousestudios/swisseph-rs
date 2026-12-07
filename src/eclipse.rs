@@ -8,7 +8,7 @@
 
 use std::f64::consts::PI;
 
-use crate::config::{EphemerisConfig, TopoPosition};
+use crate::config::{EphemerisConfig, Se2Semantics, TopoPosition};
 use crate::constants::{
     AUNIT, DEARTH, DEGTORAD, DSUN, EARTH_OBLATENESS, J2000, LAPSE_RATE, PLANETARY_DIAMETERS,
     RADTODEG, REARTH, RMOON, RSUN,
@@ -512,7 +512,7 @@ pub(crate) fn eclipse_how(
     let rsminusrm = rsun - rmoon;
     let x1 = [xs[0] / ls[2], xs[1] / ls[2], xs[2] / ls[2]];
     let x2 = [xm[0] / lm[2], xm[1] / lm[2], xm[2] / lm[2]];
-    let dctr = dot_prod_unit(x1, x2).acos() * RADTODEG;
+    let dctr = eph.config().se2_semantics.vec_angle(x1, x2) * RADTODEG;
 
     let mut retc = EclipseFlags::empty();
     if dctr < rsminusrm {
@@ -1118,17 +1118,17 @@ pub struct SolarEclipseLocal {
 }
 
 /// Overlap-gap sample used throughout [`eclipse_when_loc`]'s convergence/contact refinement:
-/// `acos(dot_prod_unit(xs/|xs|, xm/|xm|)) * RADTODEG`, i.e. the angular separation between the
+/// `vec_angle(xs/|xs|, xm/|xm|) * RADTODEG`, i.e. the angular separation between the
 /// (already-topocentric) cartesian Sun/Moon position vectors `xs`/`xm`. Distances are computed
 /// manually via `sqrt(sum of squares)` rather than reusing a polar-array distance component,
 /// matching the C source's own `/*ls[2]*/`/`/*lm[2]*/` comments flagging this as deliberate
 /// (§6.2.1) -- port literally, do not "simplify" to a polar re-fetch.
-fn topo_angular_separation(xs: [f64; 3], xm: [f64; 3]) -> f64 {
+fn topo_angular_separation(se2: Se2Semantics, xs: [f64; 3], xm: [f64; 3]) -> f64 {
     let ds = (xs[0] * xs[0] + xs[1] * xs[1] + xs[2] * xs[2]).sqrt();
     let dm = (xm[0] * xm[0] + xm[1] * xm[1] + xm[2] * xm[2]).sqrt();
     let x1 = [xs[0] / ds, xs[1] / ds, xs[2] / ds];
     let x2 = [xm[0] / dm, xm[1] / dm, xm[2] / dm];
-    dot_prod_unit(x1, x2).acos() * RADTODEG
+    se2.vec_angle(x1, x2) * RADTODEG
 }
 
 /// Local eclipse search: find the next (or, if `backward`, previous) solar eclipse **visible
@@ -1200,7 +1200,11 @@ pub(crate) fn eclipse_when_loc(
                 let xm = eph
                     .calc_with_config(t, Body::Moon, iflag_cart, &topo_config)?
                     .data;
-                *dc_i = topo_angular_separation([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]);
+                *dc_i = topo_angular_separation(
+                    eph.config().se2_semantics,
+                    [xs[0], xs[1], xs[2]],
+                    [xm[0], xm[1], xm[2]],
+                );
                 t += dt;
             }
             let (dtint, _) = crate::math::find_maximum(dc[0], dc[1], dc[2], dt);
@@ -1222,7 +1226,11 @@ pub(crate) fn eclipse_when_loc(
         let lm = eph
             .calc_with_config(tjd, Body::Moon, iflag, &topo_config)?
             .data;
-        let dctr = dot_prod_unit([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]).acos() * RADTODEG;
+        let dctr = eph
+            .config()
+            .se2_semantics
+            .vec_angle([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]])
+            * RADTODEG;
         let rmoon = (RMOON / lm[2]).asin() * RADTODEG;
         let rsun = (RSUN / ls[2]).asin() * RADTODEG;
         let rsplusrm = rsun + rmoon;
@@ -1276,7 +1284,11 @@ pub(crate) fn eclipse_when_loc(
                 let mut rmoon = (RMOON / dm).asin() * RADTODEG;
                 rmoon *= 0.99916; // "gives better accuracy for 2nd/3rd contacts" (swecl.c)
                 let rsun = (RSUN / ds).asin() * RADTODEG;
-                let dctr_i = topo_angular_separation([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]);
+                let dctr_i = topo_angular_separation(
+                    eph.config().se2_semantics,
+                    [xs[0], xs[1], xs[2]],
+                    [xm[0], xm[1], xm[2]],
+                );
                 dc[i] = (rsun - rmoon).abs() - dctr_i;
             }
             if let Some((dt1, dt2)) = crate::math::find_zero(dc[0], dc[1], dc[2], twomin) {
@@ -1306,6 +1318,7 @@ pub(crate) fn eclipse_when_loc(
                             rmoon *= 0.99916;
                             let rsun = (RSUN / ds).asin() * RADTODEG;
                             let dctr_i = topo_angular_separation(
+                                eph.config().se2_semantics,
                                 [xs[0], xs[1], xs[2]],
                                 [xm[0], xm[1], xm[2]],
                             );
@@ -1342,7 +1355,11 @@ pub(crate) fn eclipse_when_loc(
                 let dm = (xm[0] * xm[0] + xm[1] * xm[1] + xm[2] * xm[2]).sqrt();
                 let rmoon = (RMOON / dm).asin() * RADTODEG;
                 let rsun = (RSUN / ds).asin() * RADTODEG;
-                let dctr_i = topo_angular_separation([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]);
+                let dctr_i = topo_angular_separation(
+                    eph.config().se2_semantics,
+                    [xs[0], xs[1], xs[2]],
+                    [xm[0], xm[1], xm[2]],
+                );
                 dc[i] = (rsun + rmoon) - dctr_i;
             }
             if let Some((dt1, dt2)) = crate::math::find_zero(dc[0], dc[1], dc[2], twohr) {
@@ -1371,6 +1388,7 @@ pub(crate) fn eclipse_when_loc(
                             let rmoon = (RMOON / dm).asin() * RADTODEG;
                             let rsun = (RSUN / ds).asin() * RADTODEG;
                             let dctr_i = topo_angular_separation(
+                                eph.config().se2_semantics,
                                 [xs[0], xs[1], xs[2]],
                                 [xm[0], xm[1], xm[2]],
                             );
@@ -1647,7 +1665,7 @@ pub(crate) fn lun_eclipse_how(
 
     let x1 = [rs0[0] / ds, rs0[1] / ds, rs0[2] / ds];
     let x2 = [rm0[0] / dm, rm0[1] / dm, rm0[2] / dm];
-    let dctr = dot_prod_unit(x1, x2).acos() * RADTODEG;
+    let dctr = eph.config().se2_semantics.vec_angle(x1, x2) * RADTODEG;
 
     // Change of origin: selenocentric frame (§2.2).
     let rs = [rs0[0] - rm0[0], rs0[1] - rm0[1], rs0[2] - rm0[2]];
@@ -2865,7 +2883,10 @@ pub(crate) fn occult_when_loc(
                 }
                 let rmoon = (RMOON / lm2[2]).asin() * RADTODEG;
                 let rsun = (body_radius / ls2[2]).asin() * RADTODEG;
-                *dc_i = dot_prod_unit([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]).acos()
+                *dc_i = eph
+                    .config()
+                    .se2_semantics
+                    .vec_angle([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]])
                     * RADTODEG
                     - (rmoon + rsun);
                 tt += dt;
@@ -2886,7 +2907,11 @@ pub(crate) fn occult_when_loc(
         let lm = eph
             .calc_with_config(tjd, Body::Moon, iflag, &topo_config)?
             .data;
-        let dctr = dot_prod_unit([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]).acos() * RADTODEG;
+        let dctr = eph
+            .config()
+            .se2_semantics
+            .vec_angle([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]])
+            * RADTODEG;
         let rmoon = (RMOON / lm[2]).asin() * RADTODEG;
         let rsun = (body_radius / ls[2]).asin() * RADTODEG;
         let rsplusrm = rsun + rmoon;
@@ -2938,7 +2963,11 @@ pub(crate) fn occult_when_loc(
                 let mut rmoon = (RMOON / dm).asin() * RADTODEG;
                 rmoon *= 0.99916; // "gives better accuracy for 2nd/3rd contacts" (swecl.c)
                 let rsun = (body_radius / ds).asin() * RADTODEG;
-                let dctr_i = topo_angular_separation([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]);
+                let dctr_i = topo_angular_separation(
+                    eph.config().se2_semantics,
+                    [xs[0], xs[1], xs[2]],
+                    [xm[0], xm[1], xm[2]],
+                );
                 dc[i] = (rsun - rmoon).abs() - dctr_i;
             }
             if let Some((dt1, dt2)) = crate::math::find_zero(dc[0], dc[1], dc[2], twomin) {
@@ -2978,6 +3007,7 @@ pub(crate) fn occult_when_loc(
                             rmoon *= 0.99916;
                             let rsun = (body_radius / ds).asin() * RADTODEG;
                             let dctr_i = topo_angular_separation(
+                                eph.config().se2_semantics,
                                 [xs[0], xs[1], xs[2]],
                                 [xm[0], xm[1], xm[2]],
                             );
@@ -3016,7 +3046,11 @@ pub(crate) fn occult_when_loc(
                 let dm = (xm[0] * xm[0] + xm[1] * xm[1] + xm[2] * xm[2]).sqrt();
                 let rmoon = (RMOON / dm).asin() * RADTODEG;
                 let rsun = (body_radius / ds).asin() * RADTODEG;
-                let dctr_i = topo_angular_separation([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]);
+                let dctr_i = topo_angular_separation(
+                    eph.config().se2_semantics,
+                    [xs[0], xs[1], xs[2]],
+                    [xm[0], xm[1], xm[2]],
+                );
                 dc[i] = (rsun + rmoon) - dctr_i;
             }
             if let Some((dt1, dt2)) = crate::math::find_zero(dc[0], dc[1], dc[2], twohr) {
@@ -3055,6 +3089,7 @@ pub(crate) fn occult_when_loc(
                             let rmoon = (RMOON / dm).asin() * RADTODEG;
                             let rsun = (body_radius / ds).asin() * RADTODEG;
                             let dctr_i = topo_angular_separation(
+                                eph.config().se2_semantics,
                                 [xs[0], xs[1], xs[2]],
                                 [xm[0], xm[1], xm[2]],
                             );

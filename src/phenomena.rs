@@ -16,7 +16,6 @@ use crate::constants::{
 use crate::context::Ephemeris;
 use crate::error::Error;
 use crate::flags::CalcFlags;
-use crate::math::dot_prod_unit;
 use crate::types::Body;
 
 /// Truncated Euler literal used by the Bowell H-G phase functions (swecl.c:3758, `EULER`). Kept
@@ -175,7 +174,10 @@ pub(crate) fn pheno_with_config(
             .calc_with_config(tjd_et - dt, ipl, iflagp | CalcFlags::XYZ, config)?
             .data;
         lbr2 = eph.calc_with_config(tjd_et - dt, ipl, iflagp, config)?.data;
-        attr[0] = dot_prod_unit([xx[0], xx[1], xx[2]], [xx2[0], xx2[1], xx2[2]]).acos() * RADTODEG;
+        attr[0] = config
+            .se2_semantics
+            .vec_angle([xx[0], xx[1], xx[2]], [xx2[0], xx2[1], xx2[2]])
+            * RADTODEG;
         attr[1] = (1.0 + (attr[0] * DEGTORAD).cos()) / 2.0;
     }
 
@@ -325,7 +327,9 @@ pub(crate) fn pheno_with_config(
         let sun_xyz = eph
             .calc_with_config(tjd_et, Body::Sun, iflag | CalcFlags::XYZ, config)?
             .data;
-        attr[2] = dot_prod_unit([xx[0], xx[1], xx[2]], [sun_xyz[0], sun_xyz[1], sun_xyz[2]]).acos()
+        attr[2] = config
+            .se2_semantics
+            .vec_angle([xx[0], xx[1], xx[2]], [sun_xyz[0], sun_xyz[1], sun_xyz[2]])
             * RADTODEG;
     }
 
@@ -355,12 +359,10 @@ pub(crate) fn pheno_with_config(
             let xm_geo = eph
                 .calc_with_config(tjd_et, Body::Moon, epheflag | CalcFlags::XYZ, config)?
                 .data;
-            attr[5] = dot_prod_unit(
+            attr[5] = config.se2_semantics.vec_angle(
                 [xm_topo[0], xm_topo[1], xm_topo[2]],
                 [xm_geo[0], xm_geo[1], xm_geo[2]],
-            )
-            .acos()
-                / DEGTORAD;
+            ) / DEGTORAD;
         }
     }
 

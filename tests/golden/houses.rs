@@ -222,7 +222,7 @@ fn files_config() -> EphemerisConfig {
     crate::files_config("houses")
 }
 
-fn parse_hsys(s: &str) -> HouseSystem {
+pub(super) fn parse_hsys(s: &str) -> HouseSystem {
     HouseSystem::try_from(s.as_bytes()[0])
         .unwrap_or_else(|e| panic!("Unknown house system {s}: {e}"))
 }

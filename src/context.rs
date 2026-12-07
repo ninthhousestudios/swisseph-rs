@@ -750,6 +750,7 @@ impl Ephemeris {
                     self.config.sidereal_t0,
                     self.config.sidereal_ayan_t0,
                     models,
+                    self.config.se2_semantics,
                 )?
             } else if bits.contains(SiderealBits::SSY_PLANE) {
                 crate::houses::sidereal_houses_ssypl(
@@ -764,6 +765,7 @@ impl Ephemeris {
                     self.config.sidereal_t0,
                     self.config.sidereal_ayan_t0,
                     models,
+                    self.config.se2_semantics,
                 )?
             } else {
                 let ayanamsa = self.get_ayanamsa_ex(tjde, flags)?;

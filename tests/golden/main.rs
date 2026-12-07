@@ -65,6 +65,7 @@ mod sweph_eval;
 mod tfend_edge;
 mod truenode;
 mod utilities;
+mod vec_angle;
 
 use std::path::PathBuf;
 
@@ -90,6 +91,7 @@ fn se2_config() -> EphemerisConfig {
         se2_semantics: swisseph::Se2Semantics {
             helctr_noaberr: true,
             fixstar_numeric_dist_speed: true,
+            acos_angles: true,
         },
         ..EphemerisConfig::default()
     }

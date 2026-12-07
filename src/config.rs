@@ -101,6 +101,22 @@ pub struct Se2Semantics {
     /// (rounding noise up to 100 % of the value) instead of the geometric radial velocity
     /// (SE3 §29.3 g, swisseph-rs/224).
     pub fixstar_numeric_dist_speed: bool,
+    /// Small angles between two directions (eclipses, occultations, `pheno`, ECL_T0/SSY_PLANE
+    /// sidereal houses) as `acos` of the dot product, with ~1 mas steps near 0, instead of
+    /// `atan2` (SE3 §29.3 h, m, swisseph-rs/225).
+    pub acos_angles: bool,
+}
+
+impl Se2Semantics {
+    /// Angle between `x` and `y` in radians: [`crate::math::vec_angle`], or under
+    /// [`Self::acos_angles`] SE 2.10.04's `acos(swi_dot_prod_unit(x, y))`.
+    pub(crate) fn vec_angle(self, x: [f64; 3], y: [f64; 3]) -> f64 {
+        if self.acos_angles {
+            crate::math::dot_prod_unit(x, y).acos()
+        } else {
+            crate::math::vec_angle(x, y)
+        }
+    }
 }
 
 impl Default for EphemerisConfig {

@@ -213,6 +213,17 @@ pub fn dot_prod_unit(x: [f64; 3], y: [f64; 3]) -> f64 {
     dop.clamp(-1.0, 1.0)
 }
 
+/// Angle between `x` and `y` in radians, `0..=pi`, accurate at all angles. Port of
+/// `swi_vec_angle` (SE3 swephlib.c:463): `atan2(|x × y|, x · y)`. Replaces
+/// `acos(dot_prod_unit(x, y))`, whose result steps by ~1.5e-8 rad near 0 because the cosine
+/// steps by 1.1e-16 near 1. Neither input needs to be a unit vector.
+pub fn vec_angle(x: [f64; 3], y: [f64; 3]) -> f64 {
+    let c = cross_prod(x, y);
+    (c[0] * c[0] + c[1] * c[1] + c[2] * c[2])
+        .sqrt()
+        .atan2(x[0] * y[0] + x[1] * y[1] + x[2] * y[2])
+}
+
 // ---------------------------------------------------------------------------
 // Coordinate transforms — basic
 // ---------------------------------------------------------------------------
