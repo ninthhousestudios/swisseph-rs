@@ -86,9 +86,67 @@ pub(crate) fn requested_source(flags: CalcFlags) -> Option<EphemerisSource> {
     }
 }
 
+/// Whether a heliocentric (`SEFLG_HELCTR`) position of `body` includes the aberration from the
+/// Sun's barycentric motion (SE3 §29.3 f, `plaus_iflag` sweph.c:6190-6206): the Moon,
+/// Mercury–Pluto, the Earth and the asteroids. Not the Sun, the lunar points or fictitious
+/// bodies. Planetary moons and centers of body (C ids 9xxx) DO aberrate, although the C comment
+/// excludes them: `swe_calc` maps them to the parent planet plus `SEFLG_CENTER_BODY`
+/// (sweph.c:437-440) before `swecalc` calls `plaus_iflag` (sweph.c:609), and the parent is always
+/// one of Mars–Pluto. The Moshier backend has no barycentric Sun, so [`plaus_iflag`] keeps
+/// forcing `NOABERR` there.
+fn helctr_aberrates(body: Body) -> bool {
+    matches!(
+        body,
+        Body::Moon
+            | Body::Mercury
+            | Body::Venus
+            | Body::Mars
+            | Body::Jupiter
+            | Body::Saturn
+            | Body::Uranus
+            | Body::Neptune
+            | Body::Pluto
+            | Body::Earth
+            | Body::Chiron
+            | Body::Pholus
+            | Body::Ceres
+            | Body::Pallas
+            | Body::Juno
+            | Body::Vesta
+            | Body::Asteroid(_)
+            | Body::PlanetMoon(_)
+    )
+}
+
+/// SE3 `aberr_speed_acc` (sweph.c:3736-3749): the speed of the aberration from the observer's
+/// velocity change during the light-time, `dv = xobs' - xobs2'`. Aberration turns the direction
+/// and keeps the distance, so only the part of `dv` perpendicular to the line of sight is added.
+fn aberr_speed_acc(xx: &mut [f64; 6], xobs_vel: &[f64; 3], xobs2_vel: &[f64; 3]) {
+    let r = (xx[0] * xx[0] + xx[1] * xx[1] + xx[2] * xx[2]).sqrt();
+    let mut u = [0.0; 3];
+    let mut dv = [0.0; 3];
+    let mut dvu = 0.0;
+    for i in 0..3 {
+        u[i] = xx[i] / r;
+        dv[i] = xobs_vel[i] - xobs2_vel[i];
+        dvu += dv[i] * u[i];
+    }
+    for i in 0..3 {
+        xx[i + 3] += dv[i] - dvu * u[i];
+    }
+}
+
 /// Internal: sanitizes and normalizes the caller-supplied `CalcFlags` (plausibilization),
-/// resolving mutually exclusive bits and stamping in the resolved ephemeris `source`.
-pub fn plaus_iflag(mut flags: CalcFlags, source: EphemerisSource) -> CalcFlags {
+/// resolving mutually exclusive bits for the resolved ephemeris `config.ephemeris_source`.
+///
+/// `body` is C's `ipl` (`None` = C's `-1`, used by the fixed-star and utility callers).
+/// It only decides whether `SEFLG_HELCTR` keeps aberration, see [`helctr_aberrates`].
+pub fn plaus_iflag(
+    mut flags: CalcFlags,
+    config: &EphemerisConfig,
+    body: Option<Body>,
+) -> CalcFlags {
+    let source = config.ephemeris_source;
     if flags.contains(CalcFlags::DPSIDEPS_1980) && flags.contains(CalcFlags::JPLHOR_APPROX) {
         flags.remove(CalcFlags::JPLHOR_APPROX);
     }
@@ -99,7 +157,14 @@ pub fn plaus_iflag(mut flags: CalcFlags, source: EphemerisSource) -> CalcFlags {
         flags.remove(CalcFlags::HELCTR);
     }
     if flags.intersects(CalcFlags::HELCTR | CalcFlags::BARYCTR) {
-        flags.insert(CalcFlags::NOABERR | CalcFlags::NOGDEFL);
+        flags.insert(CalcFlags::NOGDEFL);
+        let aberrates = flags.contains(CalcFlags::HELCTR)
+            && !config.se2_semantics.helctr_noaberr
+            && source != EphemerisSource::Moshier
+            && body.is_some_and(helctr_aberrates);
+        if !aberrates {
+            flags.insert(CalcFlags::NOABERR);
+        }
     }
     if flags.contains(CalcFlags::J2000) {
         flags.insert(CalcFlags::NONUT);
@@ -520,9 +585,10 @@ pub(crate) fn app_pos_rest_split_eps(
 }
 
 /// Common tail for every `SEFLG_HELCTR` path: `xx` is the heliocentric position (light-time
-/// corrected, in the ICRS/J2000-equatorial frame — no aberration/deflection, which plaus_iflag
-/// forced off, and no geocenter conversion). Applies the shared bias → precession/nutation →
-/// `app_pos_rest` finish, exactly like the geocentric paths' tail. Zeroes velocity when SPEED is
+/// corrected, in the ICRS/J2000-equatorial frame — no deflection, which plaus_iflag forces
+/// off, no geocenter conversion; the caller has applied the SE3 heliocentric aberration).
+/// Applies the shared bias → precession/nutation → `app_pos_rest` finish, exactly like the
+/// geocentric paths' tail. Zeroes velocity when SPEED is
 /// off. Returns `(xreturn[24], x2000[6])`.
 fn finish_helctr(
     mut xx: [f64; 6],
@@ -1875,7 +1941,7 @@ fn apparent_planet<P: PositionProvider>(
 
     // Heliocentric (Swiss/JPL): heliocentric = planet_bary - sun_bary, light-time retarded with
     // niter=1 (two analytic passes to converge dt, then re-evaluate the ephemeris at t-dt —
-    // sweph.c:2648-2696). No aberration/deflection/geocenter conversion.
+    // sweph.c:2648-2696). No deflection or geocenter conversion; SE3 aberration below.
     if flags.contains(CalcFlags::HELCTR) {
         let mut planet_helio = [0.0; 6];
         for (i, ph) in planet_helio.iter_mut().enumerate() {
@@ -1902,6 +1968,26 @@ fn apparent_planet<P: PositionProvider>(
             let pos_ret = p.positions(body, jd - dt, true)?;
             for (i, x) in xx.iter_mut().enumerate() {
                 *x = pos_ret.planet_bary[i] - pos.sun_bary[i];
+            }
+            // SE3 §29.3 f: the observer is the center of the Sun, moving around the
+            // barycenter (sweph.c:2585-2591, 2741-2745, 2780-2792). Speed term from the Sun's
+            // velocity at t vs t-dt.
+            if !flags.contains(CalcFlags::NOABERR) {
+                if !need_speed {
+                    xx[3] = 0.0;
+                    xx[4] = 0.0;
+                    xx[5] = 0.0;
+                }
+                let sun_vel = [pos.sun_bary[3], pos.sun_bary[4], pos.sun_bary[5]];
+                aberr_light(&mut xx, &sun_vel, need_speed);
+                if need_speed {
+                    let sun_vel_ret = [
+                        pos_ret.sun_bary[3],
+                        pos_ret.sun_bary[4],
+                        pos_ret.sun_bary[5],
+                    ];
+                    aberr_speed_acc(&mut xx, &sun_vel, &sun_vel_ret);
+                }
             }
         }
         return Ok(finish_helctr(xx, jd, flags, models));
@@ -2162,9 +2248,16 @@ fn apparent_sun<P: PositionProvider>(
 
     // No deflection for Sun (or Earth through this path)
 
-    // Aberration (skipped for HELCTR/BARYCTR via plaus_iflag's NOABERR)
+    // Aberration (BARYCTR: off via plaus_iflag's NOABERR). The heliocentric Earth (SE3 §29.3 f,
+    // sweph.c:4087-4093) aberrates with the Sun's barycentric velocity at t, not the Earth's;
+    // no retarded-observer speed term, as for the geocentric Sun.
     if !flags.contains(CalcFlags::TRUEPOS) && !flags.contains(CalcFlags::NOABERR) {
-        aberr_light(&mut xx, &[xobs[3], xobs[4], xobs[5]], need_speed);
+        let obs_vel = if flags.contains(CalcFlags::HELCTR) {
+            [pos.sun_bary[3], pos.sun_bary[4], pos.sun_bary[5]]
+        } else {
+            [xobs[3], xobs[4], xobs[5]]
+        };
+        aberr_light(&mut xx, &obs_vel, need_speed);
     }
 
     if !need_speed {
@@ -2192,13 +2285,17 @@ fn apparent_sun<P: PositionProvider>(
 /// Moshier stand-in for a missing Moon file, C's `switch (pdp->iephe)` takes
 /// the MOSEPH branch instead: the barycentric Moon and the Earth are linearly
 /// extrapolated from their `jd` states, speeds unchanged (swisseph-rs/206).
+///
+/// Returns `(moon_bary, earth_bary, sun_bary)` at `jd - dt`. The Sun (C `xs`, the heliocentric
+/// observer for the aberration speed term) is not computed on the Moshier branch; C leaves `xs`
+/// unset there, so the un-retarded `jd` Sun stands in.
 fn retarded_moon_earth<P: PositionProvider>(
     p: &P,
     jd: f64,
     dt: f64,
     moon_geo: &[f64; 6],
     pos: &SwephPositions,
-) -> Result<([f64; 6], [f64; 6]), Error> {
+) -> Result<([f64; 6], [f64; 6], [f64; 6]), Error> {
     let mut moon_bary = [0.0; 6];
     if p.moon_from_moshier(jd) {
         let mut earth_bary = pos.earth_bary;
@@ -2209,14 +2306,14 @@ fn retarded_moon_earth<P: PositionProvider>(
             moon_bary[i] -= dt * moon_bary[i + 3];
             earth_bary[i] = pos.earth_bary[i] - dt * pos.earth_bary[i + 3];
         }
-        return Ok((moon_bary, earth_bary));
+        return Ok((moon_bary, earth_bary, pos.sun_bary));
     }
     let pos_ret = p.positions(Body::Earth, jd - dt, true)?;
     let moon_geo_ret = p.moon_geo(jd - dt, true)?;
     for i in 0..6 {
         moon_bary[i] = moon_geo_ret[i] + pos_ret.earth_bary[i];
     }
-    Ok((moon_bary, pos_ret.earth_bary))
+    Ok((moon_bary, pos_ret.earth_bary, pos_ret.sun_bary))
 }
 
 #[cfg_attr(
@@ -2240,7 +2337,7 @@ fn apparent_moon<P: PositionProvider>(
     // Light-time dt is computed ONCE from this heliocentric distance (sweph.c:4138-4152, `xxm`),
     // then the ephemeris is re-evaluated at t-dt to barycentric moon(t-dt) = moon_geo(t-dt) +
     // earth_bary(t-dt), minus the ORIGINAL-epoch Sun (xobs = SUNBARY(teval), cached across the
-    // NO_SAVE re-eval — sweph.c:4168-4206). No deflection/aberration.
+    // NO_SAVE re-eval — sweph.c:4168-4206). No deflection; SE3 aberration below.
     if flags.contains(CalcFlags::HELCTR) {
         let moon_geo = p.moon_geo(jd, true)?;
         let mut moon_helio = [0.0; 6];
@@ -2254,9 +2351,24 @@ fn apparent_moon<P: PositionProvider>(
                 + moon_helio[2] * moon_helio[2])
                 .sqrt();
             let dt = dist * AUNIT / CLIGHT / 86400.0;
-            let (moon_bary_ret, _) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
+            let (moon_bary_ret, _, sun_bary_ret) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
             for i in 0..6 {
                 xx[i] = moon_bary_ret[i] - pos.sun_bary[i];
+            }
+            // SE3 §29.3 f: aberration of the Sun's barycentric motion, xobs = Sun at t,
+            // xobs2 = Sun at t-dt (sweph.c:4183-4186, 4248-4250, 4291-4305).
+            if !flags.contains(CalcFlags::NOABERR) {
+                if !need_speed {
+                    xx[3] = 0.0;
+                    xx[4] = 0.0;
+                    xx[5] = 0.0;
+                }
+                let sun_vel = [pos.sun_bary[3], pos.sun_bary[4], pos.sun_bary[5]];
+                aberr_light(&mut xx, &sun_vel, need_speed);
+                if need_speed {
+                    let sun_vel_ret = [sun_bary_ret[3], sun_bary_ret[4], sun_bary_ret[5]];
+                    aberr_speed_acc(&mut xx, &sun_vel, &sun_vel_ret);
+                }
             }
         }
         return Ok(finish_helctr(xx, jd, flags, models));
@@ -2278,7 +2390,7 @@ fn apparent_moon<P: PositionProvider>(
                 + moon_bary[2] * moon_bary[2])
                 .sqrt();
             let dt = dist * AUNIT / CLIGHT / 86400.0;
-            (xx, _) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
+            (xx, _, _) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
         }
         return Ok(finish_helctr(xx, jd, flags, models));
     }
@@ -2303,7 +2415,7 @@ fn apparent_moon<P: PositionProvider>(
     if !flags.contains(CalcFlags::TRUEPOS) {
         let dist = (xx[0] * xx[0] + xx[1] * xx[1] + xx[2] * xx[2]).sqrt();
         let dt = dist * AUNIT / CLIGHT / 86400.0;
-        let (moon_bary_ret, earth_bary_ret) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
+        let (moon_bary_ret, earth_bary_ret, _) = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
         let offset_ret = topo_offset(jd - dt, flags, config, models);
         xobs2 = earth_bary_ret;
         for i in 0..6 {
@@ -3270,32 +3382,90 @@ mod tests {
     use crate::flags::CalcFlags;
     use crate::types::EphemerisSource;
 
+    fn src_config(source: EphemerisSource) -> EphemerisConfig {
+        EphemerisConfig {
+            ephemeris_source: source,
+            ..EphemerisConfig::default()
+        }
+    }
+
+    /// SE3 §29.3 f (swisseph-rs/223): HELCTR keeps aberration for the Moon, Mercury–Pluto,
+    /// Earth and asteroids on Swiss/JPL; everything else, BARYCTR, Moshier and the SE2
+    /// switch force NOABERR. NOGDEFL is always forced.
+    #[test]
+    fn plaus_iflag_helctr_aberration() {
+        let h = CalcFlags::HELCTR | CalcFlags::SPEED;
+        let swiss = src_config(EphemerisSource::Swiss);
+        let noaberr = |f: CalcFlags, c: &EphemerisConfig, b: Option<Body>| {
+            let r = plaus_iflag(f, c, b);
+            assert!(r.contains(CalcFlags::NOGDEFL));
+            r.contains(CalcFlags::NOABERR)
+        };
+        for b in [
+            Body::Moon,
+            Body::Mercury,
+            Body::Pluto,
+            Body::Earth,
+            Body::Chiron,
+            Body::Vesta,
+        ] {
+            assert!(!noaberr(h, &swiss, Some(b)), "{b:?}");
+            assert!(
+                !noaberr(h, &src_config(EphemerisSource::Jpl), Some(b)),
+                "{b:?}"
+            );
+            assert!(
+                noaberr(h, &src_config(EphemerisSource::Moshier), Some(b)),
+                "{b:?}"
+            );
+            assert!(noaberr(CalcFlags::BARYCTR, &swiss, Some(b)), "{b:?}");
+            assert!(noaberr(h | CalcFlags::NOABERR, &swiss, Some(b)), "{b:?}");
+        }
+        for b in [
+            Body::Sun,
+            Body::MeanNode,
+            Body::TrueNode,
+            Body::OscuApogee,
+            Body::IntpApogee,
+        ] {
+            assert!(noaberr(h, &swiss, Some(b)), "{b:?}");
+        }
+        assert!(noaberr(h, &swiss, None));
+        let se2 = EphemerisConfig {
+            se2_semantics: crate::config::Se2Semantics {
+                helctr_noaberr: true,
+            },
+            ..swiss
+        };
+        assert!(noaberr(h, &se2, Some(Body::Mars)));
+    }
+
     /// Horizons modes survive only on the JPL source, and SEFLG_JPLHOR falls back to
     /// SEFLG_JPLHOR_APPROX there because no EOP file is loaded (sweph.c:6390-6426).
     #[test]
     fn plaus_iflag_horizons_modes() {
         let hor = CalcFlags::DPSIDEPS_1980 | CalcFlags::JPLHOR_APPROX;
         for src in [EphemerisSource::Swiss, EphemerisSource::Moshier] {
-            assert!(!plaus_iflag(CalcFlags::DPSIDEPS_1980, src).intersects(hor));
-            assert!(!plaus_iflag(CalcFlags::JPLHOR_APPROX, src).intersects(hor));
+            assert!(!plaus_iflag(CalcFlags::DPSIDEPS_1980, &src_config(src), None).intersects(hor));
+            assert!(!plaus_iflag(CalcFlags::JPLHOR_APPROX, &src_config(src), None).intersects(hor));
         }
         for f in [CalcFlags::DPSIDEPS_1980, CalcFlags::JPLHOR_APPROX, hor] {
             assert_eq!(
-                plaus_iflag(f, EphemerisSource::Jpl) & hor,
+                plaus_iflag(f, &src_config(EphemerisSource::Jpl), None) & hor,
                 CalcFlags::JPLHOR_APPROX
             );
         }
         let sid = CalcFlags::SIDEREAL | CalcFlags::JPLHOR_APPROX;
-        assert!(!plaus_iflag(sid, EphemerisSource::Jpl).intersects(hor));
+        assert!(!plaus_iflag(sid, &src_config(EphemerisSource::Jpl), None).intersects(hor));
         // C tests the requested bit, before the missing JPL file's fallback
         // (swisseph-rs/202): the Swiss fallback keeps JPLHOR_APPROX.
         let jpl = CalcFlags::JPLEPH | CalcFlags::DPSIDEPS_1980;
         assert_eq!(
-            plaus_iflag(jpl, EphemerisSource::Swiss) & (hor | EPHMASK),
+            plaus_iflag(jpl, &src_config(EphemerisSource::Swiss), None) & (hor | EPHMASK),
             CalcFlags::JPLHOR_APPROX | CalcFlags::SWIEPH
         );
         let swi = CalcFlags::SWIEPH | CalcFlags::JPLHOR_APPROX;
-        assert!(!plaus_iflag(swi, EphemerisSource::Jpl).intersects(hor));
+        assert!(!plaus_iflag(swi, &src_config(EphemerisSource::Jpl), None).intersects(hor));
     }
 
     #[test]

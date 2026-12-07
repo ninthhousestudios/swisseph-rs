@@ -139,6 +139,8 @@ pub mod sweph_file;
 pub mod topocentric;
 
 pub use azalt::{AzAltDir, HorDir, RefracDir};
+#[doc(hidden)]
+pub use config::Se2Semantics;
 pub use config::{EphemerisConfig, TopoPosition};
 pub use context::{CalcResult, Ephemeris};
 pub use crossings::MoonCrossing;

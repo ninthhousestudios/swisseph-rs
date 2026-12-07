@@ -149,6 +149,17 @@ VondrakOwen, swisseph-rs/222), so an se2-oracle suite builds its config from `se
 goes back to the defaults. Before 0 CE and after 4000 CE the two precession defaults differ by up
 to ~237".
 
+**se2 suites pin 2.10.04 semantics too (`Se2Semantics`).** An SE3 change that is a semantic rule
+rather than a model choice gets a transitional switch in the `#[doc(hidden)]`
+`EphemerisConfig::se2_semantics` (`swisseph::Se2Semantics`, all `false` = SE3). `se2_config()`
+turns every switch on, so se2-pinned suites that touch the changed path keep passing after the
+SE3 task lands. The landing task proves the SE3 side in its own se3 suite, restricted to cases no
+other pending task affects (e.g. `gen_helctr_aberr.c` for 223). Switches so far:
+`helctr_noaberr` (swisseph-rs/223: SE2 forced `NOABERR` for every `HELCTR` body). They go away
+with the last se2 pin (swisseph-rs/228). A pinned suite must use `se2_config()`, not
+`EphemerisConfig::default()`. A suite built from the defaults silently gets SE3 semantics
+against se2 data. asteroid and plmoon did that until 223.
+
 ### Triage of the SE3 regeneration (2026-12-07)
 
 Method: each generator was run against SE3 and its JSON swapped in alone, then the golden tests

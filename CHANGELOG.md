@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Breaking (SE3 §29.3 f):** `SEFLG_HELCTR` positions of the Moon, Mercury–Pluto, the Earth,
+  the asteroids, planetary moons and centers of body include the aberration from the Sun's
+  barycentric motion (up to ~0.01″) on the Swiss and JPL backends. `flags_used` no longer
+  contains `SEFLG_NOABERR` for them. Add `SEFLG_NOABERR` for the old astrometric result.
+  `calc_pctr` with `HELCTR` also keeps aberration now. The Moshier backend has no barycentric
+  Sun, so its heliocentric positions are unchanged. (swisseph-rs/223)
+
 - New opt-in `embedded-ephe` feature (implies `swisseph-files`): the C SE3 built-in ephemeris,
   `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE), compiled in from the new `swisseph-se3-data`
   crate. On-disk files take precedence per 600-year block and file family; `EphemerisConfig`

@@ -81,6 +81,22 @@ pub struct EphemerisConfig {
     /// `CalcFlags::CENTER_BODY` on Jupiter..Pluto (which resolves to the 9n99
     /// COB id) require the id listed here — stateless design, no lazy file opening.
     pub planet_moon_numbers: Vec<i32>,
+    /// Transitional SE 2.10.04 semantics, see [`Se2Semantics`]. Not part of the stable API.
+    #[doc(hidden)]
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub se2_semantics: Se2Semantics,
+}
+
+/// Transitional switches restoring SE 2.10.04 semantics for SE3 changes the port has adopted
+/// (swisseph-rs/228 arc). Golden suites still pinned to the 2.10.04 C oracle set them so they
+/// keep passing while the SE3 tasks land one by one; removed with the last se2 pin
+/// (swisseph-rs/228). All `false` = SE3. Not part of the stable API.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Se2Semantics {
+    /// `SEFLG_HELCTR` forces `SEFLG_NOABERR` for every body: no aberration from the Sun's
+    /// barycentric motion (SE3 §29.3 f, swisseph-rs/223).
+    pub helctr_noaberr: bool,
 }
 
 impl Default for EphemerisConfig {
@@ -103,6 +119,7 @@ impl Default for EphemerisConfig {
             leap_seconds_file: None,
             asteroid_numbers: Vec::new(),
             planet_moon_numbers: Vec::new(),
+            se2_semantics: Se2Semantics::default(),
         }
     }
 }

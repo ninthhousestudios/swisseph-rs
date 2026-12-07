@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/223,229,230 (SE3: HELCTR positions 3e-6 deg §29.3 f; speeds D1/D3/D13; BARYCTR Moon position D4) */
+/* golden-oracle-files: se2 pending swisseph-rs/229,230 (SE3: speeds D1/D3/D13; Moon position D4. HELCTR aberration §29.3 f landed in 223, off here via se2_config; checked against se3 in gen_helctr_aberr) */
 /*
  * Generates golden reference data for the heliocentric calc pipeline
  * (swe_calc with SEFLG_HELCTR) across all three backends in one file.

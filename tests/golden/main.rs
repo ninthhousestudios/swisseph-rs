@@ -21,6 +21,7 @@ mod fixstar;
 mod fixstar_aya_boundary;
 mod fixstar_ayanamsa;
 mod fixstar_lookup;
+mod helctr_aberr;
 mod heliacal;
 mod heliacal_internals;
 mod houses;
@@ -80,10 +81,14 @@ fn se2_astro_models() -> AstroModels {
     }
 }
 
-/// `EphemerisConfig::default()` with [`se2_astro_models`]: the config for se2-oracle suites.
+/// `EphemerisConfig::default()` with [`se2_astro_models`] and the transitional SE2 semantics
+/// switches ([`swisseph::Se2Semantics`]): the config for se2-oracle suites.
 fn se2_config() -> EphemerisConfig {
     EphemerisConfig {
         astro_models: se2_astro_models(),
+        se2_semantics: swisseph::Se2Semantics {
+            helctr_noaberr: true,
+        },
         ..EphemerisConfig::default()
     }
 }

@@ -101,7 +101,8 @@ fn golden_plmoon() {
         ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
         planet_moon_numbers: all_plmoon_ids(),
-        ..EphemerisConfig::default()
+        // se2 oracle (gen_plmoon.c golden-oracle line).
+        ..crate::se2_config()
     })
     .unwrap();
 
@@ -110,7 +111,8 @@ fn golden_plmoon() {
         ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
         planet_moon_numbers: all_plmoon_ids(),
-        ..EphemerisConfig::default()
+        // se2 oracle (gen_plmoon.c golden-oracle line).
+        ..crate::se2_config()
     })
     .expect("JPL ephemeris required (de441.eph in ephe/)");
 

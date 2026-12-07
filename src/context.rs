@@ -476,7 +476,7 @@ impl Ephemeris {
         // no files does not trip it (swisseph-rs/211).
         let requested = crate::calc::requested_source(flags).unwrap_or(config.ephemeris_source);
         let config = self.effective_config(flags, config);
-        let mut flags = crate::calc::plaus_iflag(flags, config.ephemeris_source);
+        let mut flags = crate::calc::plaus_iflag(flags, &config, Some(body));
         // Bodies without a Horizons mode (sweph.c:6398-6404).
         if matches!(
             body,
@@ -1253,7 +1253,7 @@ impl Ephemeris {
                 "topocentric requires topographic position".to_string(),
             ));
         }
-        let prior = after_calc.then(|| crate::calc::plaus_iflag(flags, eff.ephemeris_source));
+        let prior = after_calc.then(|| crate::calc::plaus_iflag(flags, &eff, Some(body)));
         crate::nodaps::nod_aps(self, tjd_et, body, flags, method, prior)
     }
 
@@ -1397,7 +1397,7 @@ impl Ephemeris {
             crate::calc::requested_source(flags).unwrap_or(self.config.ephemeris_source);
         let config = self.effective_config(flags, &self.config);
         let source = config.ephemeris_source;
-        let flags = crate::calc::plaus_iflag(flags, source);
+        let flags = crate::calc::plaus_iflag(flags, &config, Some(body));
 
         // C's swe_calc_pctr calls swe_calc with SEFLG_BARYCTR and the REQUESTED
         // ephemeris bits, so only a requested Moshier trips the gate
@@ -3298,7 +3298,7 @@ impl Ephemeris {
         // UT-domain swe_fixstar2_ut DOES plausibilize its retflag; that divergence is
         // mirrored in fixstar2_ut, not here (swisseph-rs/165).
         let orig_flags = flags;
-        let flags = crate::calc::plaus_iflag(flags, config.ephemeris_source);
+        let flags = crate::calc::plaus_iflag(flags, &config, None);
         let resolved = if let Some(s) = crate::stars::builtin_star(star) {
             s
         } else {
@@ -3331,7 +3331,7 @@ impl Ephemeris {
         // swe_fixstar2 which echoes the raw input. Mirror that here so flags_used
         // reports the effective retflag -- the resolved ephemeris bit and NONUT
         // for sidereal -- matching calc_ut for the same input. (swisseph-rs/165)
-        result.flags_used = crate::calc::plaus_iflag(flags, config.ephemeris_source);
+        result.flags_used = crate::calc::plaus_iflag(flags, &config, None);
         Ok((name, result))
     }
 
