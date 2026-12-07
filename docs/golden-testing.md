@@ -121,7 +121,8 @@ an empty array.
 `SE_EPHE_PATH=swisseph-rs/ephe:swisseph3/ephe`, so planets come from `.se3` (or the built-in
 1200–2400 data) and stars/seorbel/asteroid files come from `swisseph-rs/ephe` first. Rust tests
 of an se3 suite read the same files from `ephe/se3/` (copy `../swisseph3/ephe/sepl*.se3` there;
-`ephe_se3_dir()` in `tests/golden/main.rs`). The `.se3` data matches the DE441 `.se1` rebuilds
+`ephe_se3_dir()` in `tests/golden/main.rs`); `se3_config()` is the default config reading them
+through `ephe_se3_install_dir()`. The `.se3` data matches the DE441 `.se1` rebuilds
 in `ephe/` except for the following, measured in `tests/golden/se3.rs` (swisseph-rs/220):
 - The Moon lives in `sepl_*.se3`, whose start is the nominal 600-year boundary, while
   `semo_*.se1` starts ~9 days earlier. So the first-day file rule picks a different file for the
@@ -138,7 +139,10 @@ Because `SE_EPHE_PATH` overrides every `swe_set_ephe_path()`, a se3 generator ma
 **No-oracle combinations.** Moshier combined with an SE3-only pipeline change has no C oracle.
 Examples: Moshier + `VondrakOwen` precession, Moshier + the SE3 apparent-speed terms. These are
 verified compositionally: the Moshier raw backend against 2.10.04, and the pipeline against SE3
-on Swiss files. Each adoption task records which semantics the Moshier path keeps.
+on Swiss files. Each adoption task records which semantics the Moshier path keeps. The SE3
+apparent-speed terms (swisseph-rs/229) are shared by Moshier; `moshier_se3_speeds.rs` checks
+that the SE2→SE3 change of every speed component is the same on Moshier as on Swiss (≤ 5e-8
+°/day, against changes of 3e-6–1.5e-5).
 
 **Do not port SE3 bug D14.** `swi_approx_jplhor` reads past `dcor_ra_jpl` for ~2012–2013 under
 `JPLHOR_APPROX`. Exclude that window from any SE3 golden comparison.
@@ -159,10 +163,14 @@ other pending task affects (e.g. `gen_helctr_aberr.c` for 223). Switches so far:
 `fixstar_numeric_dist_speed` (swisseph-rs/224: SE2 fixed-star distance speed from numerical
 differences, se3 suite `gen_fixstar_dist_speed.c`); `acos_angles` (swisseph-rs/225: SE2 small
 angles as `acos` of the dot product, se3 suite `gen_vec_angle.c`); `deltat_table_2033`
-(swisseph-rs/226: SE2 delta T table to 2033, se3 suite `gen_deltat_se3.c`). They go away
+(swisseph-rs/226: SE2 delta T table to 2033, se3 suite `gen_deltat_se3.c`); `apparent_speeds`
+(swisseph-rs/229: SE2 light-time speed step, aberration speed, no obliquity rate, longitude-only
+precession speed; se3 suites jpl_denum, asteroid_numbered, fixstar_dist_speed). They go away
 with the last se2 pin (swisseph-rs/228). A pinned suite must use `se2_config()`, not
 `EphemerisConfig::default()`. A suite built from the defaults silently gets SE3 semantics
-against se2 data. asteroid and plmoon did that until 223, jpl_denum and partial_files until 224.
+against se2 data. asteroid and plmoon did that until 223, jpl_denum and partial_files until 224, ten more
+suites (calc, ayanamsa_calc, crossings, calc_sweph, …) and the Moshier tests of asteroid and
+plmoon until 229.
 
 ### Triage of the SE3 regeneration (2026-12-07)
 
@@ -173,17 +181,26 @@ UNDOCUMENTED in §29.3).
 | Outcome | Suites |
 |---|---|
 | se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
-| se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) |
-| se2 pending | asteroid, asteroid_numbered (229, 223) · plmoon (229) · calc_sweph, calc_jpl (229, 230) · jpl_denum (229) · azalt (232) · file_boundary (229, 231) · fixstar_aya_boundary (229) · jpl_moon_edge (230) · heliacal_internals (230, 232) · utilities (238) |
+| se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) |
+| se2 pending | asteroid, plmoon (232) · calc_sweph, calc_jpl (230, 231) · azalt (232) · file_boundary (230, 231) · fixstar_aya_boundary (230, 231) · jpl_moon_edge (230) · heliacal_internals (230, 232) · utilities (238) |
 | se2 moshier | 14 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, fixstar_ayanamsa, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
 | split, files half se3 | riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) |
-| split, files half se2 pending | truenode (233, 229) · calc_helctr (223, 229, 230) · nodaps (233, 229) · eclipse (234) · houses (236) · pheno (235) · fixstar (237, 229) · calc_topo (232, 229, 230) · heliacal (232, 230) · pctr (229) · fictitious (229, 241) · intp_apsides (233, 232) |
+| split, files half se2 pending | truenode (233) · calc_helctr (230) · nodaps (233) · eclipse (234) · houses (236) · pheno (235) · fixstar (237) · calc_topo (232, 230) · heliacal (232, 230) · pctr (230) · fictitious (241) · intp_apsides (233, 232) |
 
 Re-attributed when 222 landed, by C probes against both oracles' `libswe.a` with model 9 forced
 in SE3. jpl_moon_edge: SE3 with model 9 still moves the apparent Moon by 2.5e-7° at the DE441
 start, while TRUEPOS|NOABERR is unchanged, so the cause is D4 Moon light-time (230).
 sidereal_time: SE3 with model 9 equals SE2 before 0 CE, and the ΔT values differ after 2000, so
 the cause is 226.
+
+Re-attributed when 229 landed, by running every suite still pinned on 229 against SE3 with
+the 229 terms on: whatever still failed was grouped by body and flags. calc_sweph, calc_jpl and
+file_boundary fail only on the Moon (230) and SPEED3 (231; the first triage missed SPEED3).
+fixstar_aya_boundary fails the same way. asteroid and plmoon fail only on TOPOCTR cases (232).
+pctr fails only for ipl = Moon (D5, 230), and the non-Moon cases match at 1e-12.
+calc_helctr fails only on the Moon, and fixstar only on SgrA* (D49). truenode's ECL_T0 sidereal
+speeds come from D29 (233) through x2000, not from D13. fictitious matches SE3 in full,
+including the D59 bug, but the port keeps the 2.10.04 step for HELCTR until 241 decides.
 
 The split suites' files halves (swisseph-rs/240) were measured: each was run under both oracles
 and the outputs diffed per case group, then attributed to catalogue items. One diff had no

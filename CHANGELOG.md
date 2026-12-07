@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Breaking (SE3, undocumented in §29.3):** apparent speeds follow SE3 3.00. The change of the
+  light-time is back-extrapolated over 0.001 day instead of 1 day (`LT_SPEED_INTV`, 1e-7–1e-6
+  °/day); the aberration speed adds only the part of the observer's velocity change
+  perpendicular to the line of sight (distance speed, up to 1.8e-6 × distance per day);
+  ecliptic-of-date speeds include the rate of the obliquity, mean and nutation (latitude speed
+  up to 1.1e-5 °/day; Sun at J2000 −5.74e-7 → −6.53e-6); and the precession speed is the
+  numerical rate of the full precession rotation, including the motion of the ecliptic (date
+  frames, up to ~4e-7 °/day). Positions are unchanged. All backends incl. Moshier;
+  `calc_pctr`, fixed stars, mean/osculating elements, `nod_aps` and the topocentric observer
+  follow. `calc::calc_mean_node`/`calc_mean_apogee`/`calc_intp_apsis` take an extra
+  `Se2Semantics` argument. Fictitious bodies with `HELCTR` keep the 1-day step (swisseph-rs/241).
+  (swisseph-rs/229)
+
 - **Breaking (SE3 §29.3 j, e):** the built-in delta T table ends at 2027.0 with the IERS
   Bulletin A value (69.3067 s) instead of the 2026-2033 USNO predictions; 2023.0 is corrected
   to 69.2039 s and 2026.0 is 69.1099 s. Delta T changes by up to +0.19 s in 2027-2029 and by

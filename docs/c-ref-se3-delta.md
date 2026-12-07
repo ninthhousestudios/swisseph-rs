@@ -27,6 +27,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
   - SE3: `xxsp = xx - LT_SPEED_INTV*xx[3]`, `dx -= xobs - LT_SPEED_INTV*xobs[3]`, `xxsp = (xx0 - xx - xxsp) / LT_SPEED_INTV`
 - **Effect:** apparent (non-TRUEPOS) speeds of planets, asteroids, fictitious bodies, planet-centric bodies. ~1e-7–1e-6 deg/day (Mars ~3e-7 observed). Positions unchanged.
 - **API:** `swe_calc[_ut]` + SPEED (no TRUEPOS), `swe_calc_pctr`.
+- **Port:** `calc.rs` `lt_speed_intv`/`lt_speed_correction` in `apparent_planet`, `pctr_light_time`, `apparent_fictitious`, and the Moshier niter=0 form in `calc_planet` (SE3 has no Moshier; same step). Fictitious HELCTR keeps 1 day (D59, swisseph-rs/241). `Se2Semantics::apparent_speeds` keeps SE2. Verified against SE3 C: every non-Moon, non-SPEED3 case of calc_sweph/calc_jpl/file_boundary, non-Moon pctr at 1e-12 (swisseph-rs/229).
 - **Attribution:** UNDOCUMENTED.
 
 ### D2 — Aberration speed: perpendicular component only (`aberr_speed_acc`)
@@ -34,6 +35,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** SE2 `xx[3+i] += xobs[3+i] - xobs2[3+i]`. SE3 adds only the part of `dv = xobs[3..] - xobs2[3..]` perpendicular to the unit line of sight `u = xx/|xx|`: `xx[3+i] += dv[i] - (dv·u) u[i]`.
 - **Effect:** distance speed only (a radial vector cannot change lon/lat speed); up to 1.8e-6 × distance per day. Angular speeds identical to FP noise.
 - **API:** `swe_calc[_ut]` + SPEED, apparent, all bodies with light-time (incl. Moon, fictitious).
+- **Port:** `calc.rs` `aberr_speed_term` (→ `aberr_speed_acc`) in `apparent_planet`, `apparent_moon`, `apparent_fictitious`, Moshier `calc_planet` (the Moshier Moon has no `xobs2` term). `swe_calc_pctr` keeps the whole `xxctr - xxctr2` in SE3 too. Moon verification waits for D4–D6 (swisseph-rs/230).
 - **Attribution:** UNDOCUMENTED.
 
 ### D3 — Obliquity rate in ecliptic-of-date speeds (`ecl_speed_obliquity_rate`)
@@ -43,6 +45,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **API:** `swe_calc[_ut]` + SPEED without J2000/EQUATORIAL (all bodies through `app_pos_rest`, incl. TRUEPOS, Sun, Moon, nodes via app_pos_rest), `swe_fixstar[2][_ut]`, `swe_calc_pctr`.
 - **Attribution:** UNDOCUMENTED.
 - **Note:** the nutation term depends on C's `swed.nutv` cache being exactly t − NUT_SPEED_INTV; stateless port computes nutation at t − 1e-4 directly.
+- **Port:** `calc.rs` `ecl_obliquity_rate` (deps) + `add_ecl_obliquity_rate`, passed to `app_pos_rest[_split_eps]` as `eps_rate`: `precess_and_rest` (all planet/Sun/Moon/fictitious/HELCTR tails), `ecl_of_date_pipeline` (mean elements, intp apsides), `pctr_pipeline` (teps = retarded t, C's last `swed.oec`), and `context.rs` `calc_fixstar_inner` step 14. `nod_aps` has its own tail (swecl.c) and gets none. Verified in fixstar_dist_speed (528 date-frame cases incl. Polaris) and the suites listed under D1 (swisseph-rs/229).
 
 ### D4 — Moon light-time: second pass with barycentric observer distance
 - **Where:** `app_pos_etc_moon` 4198–4258.
@@ -116,6 +119,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** SE2: rotate speed with `swi_precess`, then in ecliptic-of-date polar coords add the precession-in-longitude rate only (`ldp_peps(t+1) - ldp_peps(t)` for model 9, else Montenbruck `50.290966+0.0222226T` "/yr), back to equatorial with `swed.oec`/`oec2000`. SE3: rotate speed with `swi_precess(xx+3, t, dir)`; take the already-precessed position back (`x0 = precess(xx, back)`), then `xx[3+i] += (precess(x0, t+1, dir) - precess(x0, t-1, dir))[i] / 2`.
 - **Effect:** includes the motion of the ecliptic and fits any model (incl. D12 blend); speeds in date frames change ≤ ~4e-7 deg/day (latitude speed mostly). Also used by `swi_get_observer`, nodes, nod_aps, pctr, fixed stars.
 - **API:** all SPEED outputs not in J2000 frame.
+- **Port:** `calc.rs` `precess_speed` (SE3 form) / `precess_speed_se2` under `Se2Semantics::apparent_speeds`; every caller threads the switch (pipeline, mean/osc elements, pctr, fixed stars, `nod_aps`, topocentric observer). swisseph-rs/229.
 - **Attribution:** UNDOCUMENTED.
 
 ### D14 — `swi_approx_jplhor` end-of-table branch (SE3 bug)

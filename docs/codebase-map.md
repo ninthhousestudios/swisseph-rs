@@ -63,6 +63,13 @@ src/
 │                          1600/1800 AD epochs (swisseph-rs/66)
 ├── calc.rs             — requested_source (swisseph-rs/112: extracts EPHMASK from CalcFlags with
 │                          C precedence MOSEPH > JPLEPH > SWIEPH, returns Option<EphemerisSource>);
+│                          SE3 apparent speeds (swisseph-rs/229, all switched by
+│                          Se2Semantics::apparent_speeds): lt_speed_intv/lt_speed_correction (D1,
+│                          LT_SPEED_INTV in constants.rs), aberr_speed_term → aberr_speed_acc (D2),
+│                          ecl_obliquity_rate/add_ecl_obliquity_rate → app_pos_rest's eps_rate (D3),
+│                          precess_speed = SE3 numerical rotation rate, precess_speed_se2 = 2.10.04
+│                          (D13); precess_and_rest = precession + app_pos_rest tail of every
+│                          app_pos_etc_* path (replaced precess_and_ephem);
 │                          calc_planet, calc_sun, calc_moon, calc_mean_node, calc_mean_apogee, calc_ecl_nut, extract_output, extract_ecl_nut, plaus_iflag, speed3_interval, denormalize_positions, calc_speed_3point: light-time, retarded velocity, aberration, deflection pipeline + mean element pipeline + SPEED3 helpers; apparent_planet/apparent_sun/apparent_moon (generic over PositionProvider, used by the sweph/JPL backends); topo_offset helper — computes the observer offset (zero vector when TOPOCTR isn't set) and threads it through both the Moshier pipeline (calc_planet/calc_sun/calc_moon, added to earth_helio directly) and the generic pipeline (added to earth_bary/earth_helio as `xobs`/`xobs_helio`) in place of the plain geocenter wherever it functions as "the observer" (light-time, parallax, aberration, deflection); SEFLG_HELCTR support (added for phenomena, swisseph-rs/83): finish_helctr (shared bias->precess/nutation->app_pos_rest tail) plus a HELCTR early-branch in each of calc_planet (Moshier, niter=0 analytic), apparent_planet (Swiss/JPL, niter=1 + re-eval; extrapolation base xx0 is BARYCENTRIC but each pass subtracts sun_bary again, so dt comes from the heliocentric distance — C 2.10.04 sweph.c:2822-2828, swisseph-rs/168), calc_moon (Moshier) and apparent_moon (Swiss/JPL) — the Moon computes light-time dt ONCE from the heliocentric distance (no loop, sweph.c:4147-4152) and, for Swiss/JPL, re-evaluates moon_geo+earth_bary at t-dt minus the ORIGINAL-epoch sun_bary. plaus_iflag(flags, &config, Option<Body>) forces NOGDEFL for HELCTR/BARYCTR. Since swisseph-rs/223 (SE3 §29.3 f, D7) it no longer forces NOABERR for HELCTR of `helctr_aberrates` bodies on Swiss/JPL: Moon, Mercury–Pluto, Earth, asteroids, and planet moons/COB (C maps them to the parent planet first). For those, apparent_planet/apparent_moon apply aberr_light with the barycentric Sun velocity at t plus `aberr_speed_acc` (SE3 D2, perpendicular part of Sun vel(t) − vel(t−dt)), and apparent_sun's HELCTR Earth uses the Sun velocity with no speed term. Moshier and `config.se2_semantics.helctr_noaberr` keep the SE2 forced NOABERR. calc_sun/apparent_sun now handle both Body::Sun and Body::Earth via
 │                          an `is_earth: bool` parameter (swisseph-rs/96): heliocentric Sun is the
 │                          origin → all-zero (short-circuited in calc_inner); heliocentric/barycentric
@@ -702,10 +709,12 @@ tests/
 │   ├── fixstar_dist_speed.rs — SE3 fixed-star distance speed (swisseph-rs/224, D47,
 │                          gen_fixstar_dist_speed.c, se3 oracle, 720 cases): Swiss/JPL × Proxima,
 │                          Sirius, ,alfUMi, Spica, ,GPol, ,GP1958 × 4 epochs × 15 SPEED combos;
-│                          positions + xx[5] (XYZ: radial velocity) always, angular speeds only in
-│                          J2000 frames (date-frame speeds wait for 229). context.rs
+│                          positions + xx[5] (XYZ: radial velocity) always, angular speeds in
+│                          every non-sidereal frame (sidereal waits for 237's D48). context.rs
 │                          calc_fixstar_inner: rdot after parallax, radial component replaced
 │                          before polar conversion unless Se2Semantics::fixstar_numeric_dist_speed
+│   ├── moshier_se3_speeds.rs — no-oracle check (swisseph-rs/229): the SE2→SE3 change of
+│                          Sun/Mars/Jupiter speeds is the same on Moshier as on Swiss (≤ 5e-8)
 │   ├── calc_topo.rs   — golden tests for SEFLG_TOPOCTR (170 cases across 3 sub-matrices, swisseph-rs/80: moshier — 90 cases, 3 observers × 5 bodies × 3 epochs incl. a SPEED3 file-boundary epoch × 2 flag shapes {speed, speed_noaberr}; sweph — 40 cases, 2 observers × 5 bodies × 2 epochs (incl. the sepl_18 SPEED3 file-boundary epoch, widened tolerance there per the documented C-state artifact) × 2 flag shapes; jpl — 40 cases, same shape as sweph; positions eps 1e-9/speeds eps 1e-7 except the sweph file-boundary widening and an OPEN-BUG widening for jpl epochs != J2000 (swisseph-rs/81 — JPL TOPOCTR diverges from C away from J2000, root cause unconfirmed) — TOPOCTR+SPEED+!NOABERR forces SPEED3 (calc.rs plaus_iflag) for the "speed" shape only; "speed_noaberr" exercises the non-SPEED3 analytic-speed path)
 │   ├── fictitious_elements.rs — golden tests for fictitious-planet element layer
 │                          (swisseph-rs/122): 114 cases (19 bodies ipl 40–58 × 6 epochs),
