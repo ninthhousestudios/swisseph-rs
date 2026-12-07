@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/223,229,230 (SE3: HELCTR positions 3e-6 deg §29.3 f; speeds D1/D3/D13; BARYCTR Moon position D4) */
 /*
  * Generates golden reference data for the heliocentric calc pipeline
  * (swe_calc with SEFLG_HELCTR) across all three backends in one file.
@@ -32,6 +33,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 /* Redirect stdout to /dev/null around swe_calc to suppress any debug
  * printf()s compiled into libswe.a (the JPL reader emits some), then
@@ -119,6 +121,7 @@ int main(void) {
             for (int ie = 0; ie < NEPOCHS; ie++) {
                 for (int ifl = 0; ifl < NFLAGS; ifl++) {
                     int flags = backends[be].flag | flag_combos[ifl].flag;
+                    if (!gen_want(flags)) continue;
                     /* Moshier rejects BARYCTR (skipped via rc<0 below). */
                     double xx[6];
                     memset(xx, 0, sizeof(xx));

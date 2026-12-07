@@ -32,9 +32,28 @@ struct GoldenData {
     asteroid_after_calc: Vec<MeanCase>,
 }
 
+/// Swiss/JPL base config for the golden-data cases: the split generator's files oracle
+/// (swisseph-rs/240).
+fn golden_files() -> EphemerisConfig {
+    crate::files_config("nodaps")
+}
+
+/// Swiss/JPL base config for the hardcoded C 2.10.04 probes in this file.
+fn se2_files() -> EphemerisConfig {
+    EphemerisConfig {
+        ephe_path: Some(crate::ephe_dir()),
+        ..crate::se2_config()
+    }
+}
+
 /// Ephemeris cache keyed by backend, shared across the osculating batteries
-/// (which mix `SEFLG_MOSEPH`/`SEFLG_SWIEPH`/`SEFLG_JPLEPH` cases in the same JSON file).
-fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFlags) -> &Ephemeris {
+/// (which mix `SEFLG_MOSEPH`/`SEFLG_SWIEPH`/`SEFLG_JPLEPH` cases). Moshier is always on the
+/// se2 oracle; Swiss/JPL start from `files` ([`golden_files`] or [`se2_files`]).
+fn ephemeris_for(
+    cache: &mut HashMap<EphemerisSource, Ephemeris>,
+    flags: CalcFlags,
+    files: fn() -> EphemerisConfig,
+) -> &Ephemeris {
     let source = if flags.contains(CalcFlags::JPLEPH) {
         EphemerisSource::Jpl
     } else if flags.contains(CalcFlags::SWIEPH) {
@@ -44,17 +63,15 @@ fn ephemeris_for(cache: &mut HashMap<EphemerisSource, Ephemeris>, flags: CalcFla
     };
     cache.entry(source).or_insert_with(|| {
         let config = match source {
-            EphemerisSource::Moshier => EphemerisConfig::default(),
+            EphemerisSource::Moshier => crate::se2_config(),
             EphemerisSource::Swiss => EphemerisConfig {
                 ephemeris_source: EphemerisSource::Swiss,
-                ephe_path: Some(crate::ephe_dir()),
-                ..Default::default()
+                ..files()
             },
             EphemerisSource::Jpl => EphemerisConfig {
                 ephemeris_source: EphemerisSource::Jpl,
-                ephe_path: Some(crate::ephe_dir()),
                 jpl_filename: Some("de441.eph".into()),
-                ..Default::default()
+                ..files()
             },
             other => unreachable!("source derived from SWIEPH/JPLEPH flags only: {other:?}"),
         };
@@ -142,12 +159,20 @@ fn check_case_with(
     }
 }
 
+/// Split generator (swisseph-rs/240): the Moshier half (`nodaps.json`, se2) and the
+/// Swiss/JPL half (`nodaps_files.json`, its `golden-oracle-files` oracle), section by section.
 fn load() -> GoldenData {
-    let path = super::golden_data_path("nodaps.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    let mut data: GoldenData = crate::load_json("nodaps.json");
+    let files: GoldenData = crate::load_json("nodaps_files.json");
+    data.mean.extend(files.mean);
+    data.oscu.extend(files.oscu);
+    data.oscu_bar.extend(files.oscu_bar);
+    data.fopoint.extend(files.fopoint);
+    data.helctr_bary_mean.extend(files.helctr_bary_mean);
+    data.helctr_bary_osc.extend(files.helctr_bary_osc);
+    data.asteroid.extend(files.asteroid);
+    data.asteroid_after_calc.extend(files.asteroid_after_calc);
+    data
 }
 
 /// Tolerance for one mean-branch component `k` (0..2 = position, 3..5 = speed).
@@ -186,7 +211,7 @@ fn golden_nodaps_mean() {
         let flags = CalcFlags::from_bits_truncate(c.flags);
         let eph = ephemerides
             .entry(())
-            .or_insert_with(|| Ephemeris::new(EphemerisConfig::default()).expect("Ephemeris::new"));
+            .or_insert_with(|| Ephemeris::new(crate::se2_config()).expect("Ephemeris::new"));
 
         let label = format!("case {i} {} tjd={:.1} {}", c.body_name, c.jd, c.flag_name);
 
@@ -253,7 +278,7 @@ fn golden_nodaps_oscu() {
     let mut failures = Vec::new();
     for (i, c) in cases.iter().enumerate() {
         let flags = CalcFlags::from_bits_truncate(c.flags);
-        let eph = ephemeris_for(&mut ephemerides, flags);
+        let eph = ephemeris_for(&mut ephemerides, flags, golden_files);
         check_case(eph, NodApsMethod::OSCU, i, c, &mut failures);
     }
 
@@ -283,7 +308,7 @@ fn golden_nodaps_oscu_bar() {
     let mut failures = Vec::new();
     for (i, c) in cases.iter().enumerate() {
         let flags = CalcFlags::from_bits_truncate(c.flags);
-        let eph = ephemeris_for(&mut ephemerides, flags);
+        let eph = ephemeris_for(&mut ephemerides, flags, golden_files);
         check_case(eph, NodApsMethod::OSCU_BAR, i, c, &mut failures);
     }
 
@@ -311,7 +336,7 @@ fn golden_nodaps_helctr_bary_mean() {
     let mut failures = Vec::new();
     for (i, c) in cases.iter().enumerate() {
         let flags = CalcFlags::from_bits_truncate(c.flags);
-        let eph = ephemeris_for(&mut ephemerides, flags);
+        let eph = ephemeris_for(&mut ephemerides, flags, golden_files);
         let body = Body::try_from(c.body).expect("valid body id");
         let label = format!("case {i} {} tjd={:.1} {}", c.body_name, c.jd, c.flag_name);
 
@@ -369,7 +394,7 @@ fn golden_nodaps_helctr_bary_osc() {
     let mut failures = Vec::new();
     for (i, c) in cases.iter().enumerate() {
         let flags = CalcFlags::from_bits_truncate(c.flags);
-        let eph = ephemeris_for(&mut ephemerides, flags);
+        let eph = ephemeris_for(&mut ephemerides, flags, golden_files);
         check_case(eph, NodApsMethod::OSCU, i, c, &mut failures);
     }
 
@@ -394,7 +419,7 @@ fn golden_nodaps_fopoint() {
     let mut failures = Vec::new();
     for (i, c) in cases.iter().enumerate() {
         let flags = CalcFlags::from_bits_truncate(c.flags);
-        let eph = ephemeris_for(&mut ephemerides, flags);
+        let eph = ephemeris_for(&mut ephemerides, flags, golden_files);
         check_case(
             eph,
             NodApsMethod::OSCU | NodApsMethod::FOPOINT,
@@ -467,7 +492,7 @@ fn oscu_after_calc_keeps_jplhor_obliquity() {
         (2430000.5, 9, true, [109.59354131501549, 289.36159484048113, 225.4047070212719, 42.65665634233182]),
     ];
     let mut cache = HashMap::new();
-    let eph = ephemeris_for(&mut cache, CalcFlags::JPLEPH);
+    let eph = ephemeris_for(&mut cache, CalcFlags::JPLEPH, se2_files);
     for (jd, ipl, hor, want) in cases {
         let body = Body::try_from(ipl).expect("valid body");
         let flags = if hor {
@@ -546,7 +571,7 @@ fn oscu_speed_jplhor_approx_pre1962_cold() {
     ];
     const POINTS: [&str; 4] = ["asc", "desc", "peri", "aphe"];
     let mut cache = HashMap::new();
-    let eph = ephemeris_for(&mut cache, CalcFlags::JPLEPH);
+    let eph = ephemeris_for(&mut cache, CalcFlags::JPLEPH, se2_files);
     let hor = CalcFlags::JPLEPH | CalcFlags::SPEED | CalcFlags::JPLHOR_APPROX;
     let plain = CalcFlags::JPLEPH | CalcFlags::SPEED;
     let mut failures = Vec::new();
@@ -632,12 +657,16 @@ fn golden_nodaps_asteroid() {
                 EphemerisSource::Moshier
             };
             let eph = ephemerides.entry(source).or_insert_with(|| {
+                let base = if source == EphemerisSource::Moshier {
+                    se2_files()
+                } else {
+                    golden_files()
+                };
                 Ephemeris::new(EphemerisConfig {
                     ephemeris_source: source,
-                    ephe_path: Some(crate::ephe_dir()),
                     jpl_filename: (source == EphemerisSource::Jpl).then(|| "de441.eph".into()),
                     asteroid_numbers: vec![433],
-                    ..Default::default()
+                    ..base
                 })
                 .expect("Ephemeris::new")
             });
@@ -663,7 +692,7 @@ fn golden_nodaps_asteroid() {
 fn nodaps_rejects_interpolated_apsides() {
     let mut cache = HashMap::new();
     for flags in [CalcFlags::MOSEPH, CalcFlags::SWIEPH, CalcFlags::JPLEPH] {
-        let eph = ephemeris_for(&mut cache, flags);
+        let eph = ephemeris_for(&mut cache, flags, golden_files);
         for (body, raw) in [(Body::IntpApogee, 21), (Body::IntpPerigee, 22)] {
             for method in [NodApsMethod::MEAN, NodApsMethod::OSCU] {
                 match eph.nod_aps(2451545.0, body, flags | CalcFlags::SPEED, method) {

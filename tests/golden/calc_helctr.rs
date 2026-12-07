@@ -12,12 +12,10 @@ struct CalcCase {
     output: [f64; 6],
 }
 
+/// Split generator (swisseph-rs/240): Moshier rows from se2, Swiss/JPL rows from the
+/// `golden-oracle-files` oracle.
 fn load() -> Vec<CalcCase> {
-    let path = super::golden_data_path("calc_helctr.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split("calc_helctr")
 }
 
 fn body_from_c_id(id: i32) -> Body {
@@ -51,11 +49,10 @@ fn body_from_c_id(id: i32) -> Body {
 /// speed eps 1e-7.
 #[test]
 fn golden_calc_helctr() {
-    let moshier = Ephemeris::new(EphemerisConfig::default()).unwrap();
+    let moshier = Ephemeris::new(crate::se2_config()).unwrap();
     let sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..EphemerisConfig::default()
+        ..crate::files_config("calc_helctr")
     })
     .unwrap();
 
@@ -64,9 +61,8 @@ fn golden_calc_helctr() {
         Some(
             Ephemeris::new(EphemerisConfig {
                 ephemeris_source: EphemerisSource::Jpl,
-                ephe_path: Some(crate::ephe_dir()),
                 jpl_filename: Some("de441.eph".to_string()),
-                ..EphemerisConfig::default()
+                ..crate::files_config("calc_helctr")
             })
             .unwrap(),
         )

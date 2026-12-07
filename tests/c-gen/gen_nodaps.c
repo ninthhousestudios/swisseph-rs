@@ -1,4 +1,5 @@
-/* golden-oracle: se2 moshier (Moshier cases; SE3 aliases SEFLG_MOSEPH to SWIEPH -- split: swisseph-rs/240) */
+/* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
+/* golden-oracle-files: se2 pending swisseph-rs/233,229 (SE3: mean peri/aphe lat speed D25, osculating positions D27, speeds D1/D13) */
 /*
  * Generates golden reference data for swe_nod_aps: mean (swisseph-rs/85,
  * PNOC 4) and osculating (swisseph-rs/86, PNOC 5) branches.
@@ -64,6 +65,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "swephexp.h"
+#include "golden_split.h"
 
 static int bodies[] = {SE_SUN,    SE_MOON,   SE_MERCURY, SE_VENUS,  SE_MARS,
                        SE_JUPITER, SE_SATURN, SE_URANUS,  SE_NEPTUNE, SE_EARTH};
@@ -200,6 +202,7 @@ static void emit(int body, const char *body_name, double jd, int flags,
 static void run_case_full(double jd, int body, const char *body_name, int flags,
                           const char *flag_name, int method, int after_calc) {
     char serr[256];
+    if (!gen_want(flags)) return;
     if (after_calc) {
         double xx[6];
         if (swe_calc(jd, body, flags, xx, serr) < 0) {
