@@ -35,6 +35,15 @@ enum Source {
     Static(&'static [u8]),
 }
 
+impl Source {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Source::Mapped(m) => m,
+            Source::Static(b) => b,
+        }
+    }
+}
+
 /// A parsed `.se1` / `.se3` ephemeris file, memory-mapped from disk or
 /// compiled in.
 pub struct SwissEphFile {
@@ -73,11 +82,7 @@ impl SwissEphFile {
     }
 
     fn from_source(path: PathBuf, source: Source, file_type: FileType) -> Result<Self, Error> {
-        let bytes: &[u8] = match &source {
-            Source::Mapped(m) => m,
-            Source::Static(b) => b,
-        };
-        let (header, planets) = parse::parse_file(bytes, file_type)?;
+        let (header, planets) = parse::parse_file(source.bytes(), file_type)?;
         // The file's midpoint lies well inside its nominal block: neighbouring
         // files overlap by days, while a block spans six centuries.
         let nominal_block = match file_type {
@@ -119,10 +124,7 @@ impl SwissEphFile {
 
     /// Return the raw file bytes.
     pub fn bytes(&self) -> &[u8] {
-        match &self.source {
-            Source::Mapped(m) => m,
-            Source::Static(b) => b,
-        }
+        self.source.bytes()
     }
 
     /// True if this file is compiled into the binary rather than read from disk.
