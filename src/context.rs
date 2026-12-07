@@ -3822,16 +3822,14 @@ impl Ephemeris {
                 x[5] = vel3[2];
             }
             // SE3 D3: rate of the obliquity of date (sweph.c:6742-6743, 7885-7886).
-            if iflag.contains(CalcFlags::SPEED) {
-                let rate = ecl_obliquity_rate(
-                    jd,
-                    iflag,
-                    models,
-                    nut_val.as_ref().map(|(nv, nutv)| (nv, nutv)),
-                    config.se2_semantics,
-                );
-                add_ecl_obliquity_rate(&mut x, rate);
-            }
+            let rate = ecl_obliquity_rate(
+                jd,
+                iflag,
+                models,
+                nut_val.as_ref().map(|(nv, nutv)| (nv, nutv)),
+                config.se2_semantics,
+            );
+            add_ecl_obliquity_rate(&mut x, rate);
         }
 
         // Step 15: Sidereal transform.

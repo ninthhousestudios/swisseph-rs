@@ -705,9 +705,7 @@ pub(crate) fn app_pos_rest_split_eps(
             xx[5] = vel3[2];
         }
     }
-    if has_speed {
-        add_ecl_obliquity_rate(xx, eps_rate);
-    }
+    add_ecl_obliquity_rate(xx, eps_rate);
     xreturn[6..12].copy_from_slice(xx);
 
     // Step 4: Polar coordinates

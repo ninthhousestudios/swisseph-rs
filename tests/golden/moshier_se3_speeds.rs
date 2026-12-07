@@ -11,9 +11,9 @@ use swisseph::{CalcFlags, Ephemeris, EphemerisConfig};
 
 const EPOCHS: [f64; 4] = [2451545.0, 2415020.5, 2460600.5, 2378496.5];
 
-fn speeds(eph: &Ephemeris, jd: f64, body: Body) -> [f64; 3] {
+fn speeds(eph: &Ephemeris, jd: f64, body: Body, flags: CalcFlags) -> [f64; 3] {
     let d = eph
-        .calc(jd, body, CalcFlags::SPEED)
+        .calc(jd, body, CalcFlags::SPEED | flags)
         .unwrap_or_else(|e| panic!("{body:?} at {jd}: {e}"))
         .data;
     [d[3], d[4], d[5]]
@@ -35,28 +35,41 @@ fn moshier_se3_speed_change_matches_swiss() {
     })
     .expect("Swiss, SE2 semantics");
 
-    for jd in EPOCHS {
-        for body in [Body::Sun, Body::Mars, Body::Jupiter] {
-            let m3 = speeds(&moshier, jd, body);
-            let m2 = speeds(&moshier_se2, jd, body);
-            let s3 = speeds(&swiss, jd, body);
-            let s2 = speeds(&swiss_se2, jd, body);
-            for k in 0..3 {
-                let moshier_change = m3[k] - m2[k];
-                let swiss_change = s3[k] - s2[k];
-                assert!(
-                    (moshier_change - swiss_change).abs() < 5e-8,
-                    "{body:?} at {jd} speed [{}]: SE3 change Moshier {moshier_change:e}, \
-                     Swiss {swiss_change:e}",
-                    k + 3
-                );
+    // Ecliptic of date (D1-D3, D13) and EQUATORIAL (no D3: only D1, D2, D13). Mercury and
+    // Venus exercise the Moshier niter=0 light-time form with a fast-changing light-time.
+    for flags in [CalcFlags::empty(), CalcFlags::EQUATORIAL] {
+        for jd in EPOCHS {
+            for body in [
+                Body::Sun,
+                Body::Mercury,
+                Body::Venus,
+                Body::Mars,
+                Body::Jupiter,
+            ] {
+                let m3 = speeds(&moshier, jd, body, flags);
+                let m2 = speeds(&moshier_se2, jd, body, flags);
+                let s3 = speeds(&swiss, jd, body, flags);
+                let s2 = speeds(&swiss_se2, jd, body, flags);
+                for k in 0..3 {
+                    let moshier_change = m3[k] - m2[k];
+                    let swiss_change = s3[k] - s2[k];
+                    assert!(
+                        (moshier_change - swiss_change).abs() < 5e-8,
+                        "{body:?} at {jd} {flags:?} speed [{}]: SE3 change Moshier \
+                         {moshier_change:e}, Swiss {swiss_change:e}",
+                        k + 3
+                    );
+                }
+                // The probe discriminates: the ecliptic latitude-speed change (D3) is far
+                // above the bound.
+                if flags.is_empty() {
+                    assert!(
+                        (m3[1] - m2[1]).abs() > 1e-6,
+                        "{body:?} at {jd}: latitude-speed change {:e}",
+                        m3[1] - m2[1]
+                    );
+                }
             }
-            // The probe discriminates: the latitude-speed change (D3) is far above the bound.
-            assert!(
-                (m3[1] - m2[1]).abs() > 1e-6,
-                "{body:?} at {jd}: latitude-speed change {:e}",
-                m3[1] - m2[1]
-            );
         }
     }
 }
