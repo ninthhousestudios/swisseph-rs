@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- New opt-in `embedded-ephe` feature (implies `swisseph-files`): the C SE3 built-in ephemeris,
+  `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE), compiled in from the new `swisseph-se3-data`
+  crate. On-disk files take precedence per 600-year block and file family; `EphemerisConfig`
+  with `EphemerisSource::Swiss` no longer needs `ephe_path`. Outside the range the Moshier
+  fallback applies (C SE3 errors). `swetest`/`swisseph-ffi` forward the feature (off by default).
+  `sweph_file::ephemeris_files(dir: Option<&Path>, prefix)` returns disk + embedded files;
+  `SwissEphFile::is_embedded`; an embedded file's `path()` is its bare file name.
+  (swisseph-rs/221)
+
 ## 0.3.0 — 2026-12-06
 
 Companion crates: `swisseph-ffi` 0.3.0 (C ABI unchanged; the Rust `error_code` takes the

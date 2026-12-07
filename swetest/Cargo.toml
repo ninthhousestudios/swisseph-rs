@@ -5,6 +5,11 @@ edition = "2024"
 description = "CLI test harness for the swisseph Rust ephemeris library"
 license = "AGPL-3.0-or-later"
 
+[features]
+# Built-in 1200-2400 ephemeris (sepl_12/18.se3), as C SE3 compiles in. Not default:
+# feature unification would leak it into the root golden tests run with --workspace.
+embedded-ephe = ["swisseph/embedded-ephe"]
+
 [dependencies]
 bitflags = "2"
 swisseph = { path = "..", package = "swisseph-rs" }

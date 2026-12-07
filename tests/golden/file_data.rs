@@ -25,6 +25,8 @@ fn moshier_returns_none_for_all_kinds() {
     let jd = 2451545.0;
     assert!(eph.file_data(FileDataKind::Planet, jd).is_none());
     assert!(eph.file_data(FileDataKind::Moon, jd).is_none());
+    // Main asteroids load regardless of source; embedded-ephe supplies them.
+    #[cfg(not(feature = "embedded-ephe"))]
     assert!(eph.file_data(FileDataKind::MainAsteroid, jd).is_none());
     assert!(eph.file_data(FileDataKind::Asteroid, jd).is_none());
     assert!(eph.file_data(FileDataKind::PlanetMoon, jd).is_none());

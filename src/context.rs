@@ -137,17 +137,22 @@ impl Ephemeris {
         #[cfg(feature = "swisseph-files")]
         let (planet_files, moon_files) = match config.ephemeris_source {
             EphemerisSource::Swiss => {
-                let dir = config.ephe_path.as_ref().ok_or_else(|| {
-                    Error::FileFormat("ephe_path required for Swisseph".to_string())
-                })?;
+                let dir = config.ephe_path.as_deref();
+                // With the embedded 1200-2400 data, no directory is valid (C SE3).
+                #[cfg(not(feature = "embedded-ephe"))]
+                if dir.is_none() {
+                    return Err(Error::FileFormat(
+                        "ephe_path required for Swisseph".to_string(),
+                    ));
+                }
                 // A partial (or empty) file set is valid: C falls back to
                 // Moshier per file at calc time — a missing Moon file is
                 // replaced by the Moshier Moon inside the Swiss planet
                 // pipeline, a missing planet file sends the body to Moshier
                 // (swisseph-rs/206). flags_used signals the fallback. The
                 // directory itself must exist (a mistyped path still errors).
-                let planet = crate::sweph_file::open_ephemeris_files(dir, "sepl")?;
-                let moon = crate::sweph_file::open_ephemeris_files(dir, "semo")?;
+                let planet = crate::sweph_file::ephemeris_files(dir, "sepl")?;
+                let moon = crate::sweph_file::ephemeris_files(dir, "semo")?;
                 (planet, moon)
             }
             #[cfg(feature = "jpl")]
@@ -203,13 +208,16 @@ impl Ephemeris {
         // Asteroid files load when ephe_path is set, regardless of ephemeris source
         // (C reads asteroids from .se1 even under MOSEPH/JPLEPH — c-ref-asteroid.md §1.4).
         #[cfg(feature = "swisseph-files")]
-        let (main_asteroid_files, asteroid_files) = if let Some(dir) = config.ephe_path.as_ref() {
-            let main_ast = match crate::sweph_file::open_ephemeris_files(dir, "seas") {
+        // Main asteroids also come from the embedded .se3 data when enabled.
+        #[cfg(feature = "swisseph-files")]
+        let main_asteroid_files =
+            match crate::sweph_file::ephemeris_files(config.ephe_path.as_deref(), "seas") {
                 Ok(files) => files,
                 Err(Error::FileNotFound(_)) => Vec::new(),
                 Err(e) => return Err(e),
             };
-
+        #[cfg(feature = "swisseph-files")]
+        let asteroid_files = if let Some(dir) = config.ephe_path.as_ref() {
             if !config.asteroid_numbers.is_empty() {
                 let mut nums = config.asteroid_numbers.clone();
                 nums.sort_unstable();
@@ -218,16 +226,16 @@ impl Ephemeris {
                 for &n in &nums {
                     ast.push(crate::sweph_file::open_asteroid_file(dir, n)?);
                 }
-                (main_ast, ast)
+                ast
             } else {
-                (main_ast, Vec::new())
+                Vec::new()
             }
         } else if !config.asteroid_numbers.is_empty() {
             return Err(Error::FileFormat(
                 "ephe_path required for asteroid files".to_string(),
             ));
         } else {
-            (Vec::new(), Vec::new())
+            Vec::new()
         };
 
         // Planet-moon files load when ephe_path is set, regardless of ephemeris source

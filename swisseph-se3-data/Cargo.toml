@@ -1,0 +1,13 @@
+[package]
+name = "swisseph-se3-data"
+version = "0.1.0"
+edition = "2024"
+description = "Swiss Ephemeris SE3 data files sepl_12.se3 and sepl_18.se3 (1200-2400 CE), embedded for swisseph-rs"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/ninthhousestudios/swisseph-rs"
+keywords = ["astronomy", "ephemeris", "swisseph"]
+categories = ["science"]
+include = ["src/**", "data/sepl_12.se3", "data/sepl_18.se3", "Cargo.toml"]
+
+[lints.clippy]
+unwrap_used = "warn"

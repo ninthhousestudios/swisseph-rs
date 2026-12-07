@@ -23,10 +23,23 @@ pub use types::{
     AsteroidMeta, ByteOrder, FileHeader, FileType, PlanetFileData, SEI_FLG_HELIO, SEI_SUNBARY,
 };
 
-/// A memory-mapped, parsed `.se1` ephemeris file.
+/// Where a [`SwissEphFile`]'s bytes live.
+enum Source {
+    /// An on-disk file, memory-mapped.
+    Mapped(Mmap),
+    /// Data compiled into the binary (`embedded-ephe`).
+    #[cfg_attr(
+        not(feature = "embedded-ephe"),
+        expect(dead_code, reason = "constructed only with embedded-ephe")
+    )]
+    Static(&'static [u8]),
+}
+
+/// A parsed `.se1` / `.se3` ephemeris file, memory-mapped from disk or
+/// compiled in.
 pub struct SwissEphFile {
     path: PathBuf,
-    mmap: Mmap,
+    source: Source,
     header: FileHeader,
     planets: Vec<PlanetFileData>,
     /// Start century of the nominal 600-year block this file is named for
@@ -47,7 +60,24 @@ impl SwissEphFile {
         // files are static data installed once and never mutated at runtime.
         let mmap = unsafe { Mmap::map(&file) }
             .map_err(|e| Error::FileFormat(format!("mmap failed: {e}")))?;
-        let (header, planets) = parse::parse_file(&mmap, file_type)?;
+        Self::from_source(path.to_path_buf(), Source::Mapped(mmap), file_type)
+    }
+
+    /// Parse a file compiled into the binary. `name` is its file name
+    /// (`sepl_18.se3`), which stands in for the path.
+    #[cfg(feature = "embedded-ephe")]
+    fn from_static(name: &str, bytes: &'static [u8]) -> Result<Self, Error> {
+        let path = PathBuf::from(name);
+        let file_type = detect_file_type(&path)?;
+        Self::from_source(path, Source::Static(bytes), file_type)
+    }
+
+    fn from_source(path: PathBuf, source: Source, file_type: FileType) -> Result<Self, Error> {
+        let bytes: &[u8] = match &source {
+            Source::Mapped(m) => m,
+            Source::Static(b) => b,
+        };
+        let (header, planets) = parse::parse_file(bytes, file_type)?;
         // The file's midpoint lies well inside its nominal block: neighbouring
         // files overlap by days, while a block spans six centuries.
         let nominal_block = match file_type {
@@ -58,15 +88,16 @@ impl SwissEphFile {
             FileType::Asteroid | FileType::PlanetaryMoon => None,
         };
         Ok(Self {
-            path: path.to_path_buf(),
-            mmap,
+            path,
+            source,
             header,
             planets,
             nominal_block,
         })
     }
 
-    /// Return the file path this file was opened from.
+    /// Return the file path this file was opened from (for an embedded file,
+    /// its bare file name, e.g. `sepl_18.se3`).
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -86,9 +117,17 @@ impl SwissEphFile {
         &self.planets
     }
 
-    /// Return the raw memory-mapped file bytes.
+    /// Return the raw file bytes.
     pub fn bytes(&self) -> &[u8] {
-        &self.mmap
+        match &self.source {
+            Source::Mapped(m) => m,
+            Source::Static(b) => b,
+        }
+    }
+
+    /// True if this file is compiled into the binary rather than read from disk.
+    pub fn is_embedded(&self) -> bool {
+        matches!(self.source, Source::Static(_))
     }
 }
 
@@ -256,6 +295,39 @@ pub fn open_ephemeris_files(dir: &Path, prefix: &str) -> Result<Vec<SwissEphFile
             .partial_cmp(&b.header().time_range.0)
             .unwrap_or_else(|| panic!("time_range comparsion between files {} and {} failed. some ephemeris files are corrupted", a.path.display(), b.path.display()))
     });
+    Ok(files)
+}
+
+/// The century-named files for one family (`prefix` = `sepl`, `semo` or
+/// `seas`): those on disk in `dir` ([`open_ephemeris_files`]), then, with the
+/// `embedded-ephe` feature, the compiled-in `sepl_12.se3` / `sepl_18.se3` for
+/// every 600-year block that has no file of this family on disk.
+///
+/// C SE3 (`swi_fopen_embedded`, sweph.c ~2096/2159) falls back to the
+/// built-in data only when the file it names is not found, and the built-ins
+/// count as existing for the first-day rule; here they are simply in the list
+/// [`find_file_for_jd`] chooses from. Per family, so a disk install of only
+/// `sepl_18.se1` still gets the Moon of 1800-2400 from the embedded `.se3`.
+/// Without the feature this is `open_ephemeris_files`, or empty for no `dir`.
+pub fn ephemeris_files(dir: Option<&Path>, prefix: &str) -> Result<Vec<SwissEphFile>, Error> {
+    #[cfg_attr(
+        not(feature = "embedded-ephe"),
+        expect(unused_mut, reason = "mutated only with embedded-ephe")
+    )]
+    let mut files = match dir {
+        Some(dir) => open_ephemeris_files(dir, prefix)?,
+        None => Vec::new(),
+    };
+    #[cfg(feature = "embedded-ephe")]
+    {
+        for (name, bytes) in swisseph_se3_data::FILES {
+            let f = SwissEphFile::from_static(name, bytes)?;
+            if !files.iter().any(|g| g.nominal_block == f.nominal_block) {
+                files.push(f);
+            }
+        }
+        files.sort_by(|a, b| a.header().time_range.0.total_cmp(&b.header().time_range.0));
+    }
     Ok(files)
 }
 

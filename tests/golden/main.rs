@@ -39,7 +39,11 @@ mod nodaps;
 mod nutation;
 mod obliquity_bias;
 mod orbit;
+// Missing-file scenarios: the embedded 1200-2400 data fills the absent blocks.
+#[cfg(not(feature = "embedded-ephe"))]
 mod partial_files;
+// Missing-file scenarios: the embedded 1200-2400 data fills the absent blocks.
+#[cfg(not(feature = "embedded-ephe"))]
 mod partial_install;
 mod pctr;
 mod pctr_asteroid_smoke;
@@ -51,6 +55,8 @@ mod se1_header;
 mod se3;
 mod sidereal_time;
 mod source_consistency;
+// Missing-file scenarios: the embedded 1200-2400 data fills the absent blocks.
+#[cfg(not(feature = "embedded-ephe"))]
 mod speed3_edge;
 mod split_deg;
 mod sweph_eval;
@@ -103,4 +109,6 @@ fn assert_f64_eps(label: &str, expected: f64, actual: f64, eps: f64) {
     );
 }
 mod debug_sun;
+#[cfg(feature = "embedded-ephe")]
+mod embedded;
 mod file_data;

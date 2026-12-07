@@ -24,6 +24,7 @@ The Rust crate name is `swisseph`, so `use swisseph::...` works directly.
 |---------|---------|--------|
 | `swisseph-files` | yes | Enables the Swiss Ephemeris `.se1` file reader |
 | `jpl` | yes | Enables the JPL DE ephemeris reader |
+| `embedded-ephe` | no | Compiles in `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE, ~4.6 MB, from the `swisseph-se3-data` crate) as C SE3 does: a Swiss `Ephemeris` needs no `ephe_path` there; on-disk files win per 600-year block; outside the range, Moshier |
 | `serde` | no | Derives `Serialize`/`Deserialize` on all public types |
 | `star-tools` | no | Builds the `make-swe-stars` binary (catalog maintenance) |
 

@@ -853,8 +853,13 @@ dependencies = [
  "memmap2",
  "serde",
  "serde_json",
+ "swisseph-se3-data",
  "ureq",
 ]
+
+[[package]]
+name = "swisseph-se3-data"
+version = "0.1.0"
 
 [[package]]
 name = "syn"
