@@ -87,13 +87,21 @@ comment. A missing declaration is an error.
 
 **SE3 ephemeris files.** SE3 does not read `sepl*/semo*/seas*.se1`. se3 runs set
 `SE_EPHE_PATH=swisseph-rs/ephe:swisseph3/ephe`, so planets come from `.se3` (or the built-in
-1200–2400 data) and stars/seorbel/asteroid files come from `swisseph-rs/ephe` first. The `.se3`
-data is bit-identical to the DE441 `.se1` rebuilds in `ephe/`. Except: the Moon lives in
-`sepl_*.se3`, whose start is the nominal 600-year boundary, while `semo_*.se1` starts ~9 days
-earlier. So the first-day file rule picks a different file for the Moon on the first day of a
-file (measured at 1800-01-01: 2.3e-12 AU). Because `SE_EPHE_PATH` overrides every
-`swe_set_ephe_path()`, a se3 generator may only use `"../../ephe"` or `NULL`. The script refuses
-anything else.
+1200–2400 data) and stars/seorbel/asteroid files come from `swisseph-rs/ephe` first. Rust tests
+of an se3 suite read the same files from `ephe/se3/` (copy `../swisseph3/ephe/sepl*.se3` there;
+`ephe_se3_dir()` in `tests/golden/main.rs`). The `.se3` data matches the DE441 `.se1` rebuilds
+in `ephe/` except for the following, measured in `tests/golden/se3.rs` (swisseph-rs/220):
+- The Moon lives in `sepl_*.se3`, whose start is the nominal 600-year boundary, while
+  `semo_*.se1` starts ~9 days earlier. So the first-day file rule picks a different file for the
+  Moon on the first day of a block (measured at 1800-01-01: 2.3e-12 AU). Every geocentric body
+  inherits this through Earth = EMB − Moon. The osculating apogee amplifies it up to 1.5e-4°.
+- `seplm42.se3` ends 0.02 d before `seplm36.se3`'s tfstart + 1, so on that first day nothing
+  serves the Moon (C SE3: NOT_AVAILABLE).
+- `seplm132.se3` was regenerated: every body differs from `seplm132.se1`, `tfend`s too.
+- Chiron in `sepl_06.se3` and Pholus in `seplm30.se3` differ from the `seas` data.
+
+Because `SE_EPHE_PATH` overrides every `swe_set_ephe_path()`, a se3 generator may only use
+`"../../ephe"` or `NULL`. The script refuses anything else.
 
 **No-oracle combinations.** Moshier combined with an SE3-only pipeline change has no C oracle.
 Examples: Moshier + `VondrakOwen` precession, Moshier + the SE3 apparent-speed terms. These are
@@ -112,7 +120,8 @@ UNDOCUMENTED in §29.3).
 | Outcome | Suites |
 |---|---|
 | se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
-| se2 pending | asteroid, asteroid_numbered (229, 223) · plmoon (229) · calc_sweph, calc_jpl (229, 230) · jpl_denum (229, 224) · azalt (222, 232) · file_boundary (222, 229, 231) · fixstar_aya_boundary (222, 229) · fictitious_elements, jpl_moon_edge, sidereal_time (222) · heliacal_internals (230, 232) · sweph_eval (220) · utilities (226, 238) |
+| se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) |
+| se2 pending | asteroid, asteroid_numbered (229, 223) · plmoon (229) · calc_sweph, calc_jpl (229, 230) · jpl_denum (229, 224) · azalt (222, 232) · file_boundary (222, 229, 231) · fixstar_aya_boundary (222, 229) · fictitious_elements, jpl_moon_edge, sidereal_time (222) · heliacal_internals (230, 232) · utilities (226, 238) |
 | se2 moshier | 30 Moshier-mixed generators, split pending in swisseph-rs/240; 4 fallback suites + partial_files/partial_install (239, 220); 3 Moshier-only |
 
 Attributions for the Moshier-mixed suites' Swiss rows come from the delta catalogue, not from

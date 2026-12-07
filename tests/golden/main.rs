@@ -48,6 +48,7 @@ mod plmoon;
 mod precession;
 mod riseset;
 mod se1_header;
+mod se3;
 mod sidereal_time;
 mod source_consistency;
 mod speed3_edge;
@@ -63,6 +64,18 @@ use std::path::PathBuf;
 /// generators read (`tests/c-gen` → `../../ephe`). Every golden test reads ephe data from here.
 fn ephe_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe")
+}
+
+/// The SE3 compressed planet files `ephe/se3/sepl*.se3`, copied from
+/// `../swisseph3/ephe/` — the files the se3 C oracle reads (swisseph-rs/220).
+fn ephe_se3_dir() -> PathBuf {
+    let dir = ephe_dir().join("se3");
+    assert!(
+        dir.join("sepl_18.se3").exists(),
+        "copy ../swisseph3/ephe/sepl*.se3 into {}",
+        dir.display()
+    );
+    dir
 }
 
 fn golden_data_path(name: &str) -> PathBuf {

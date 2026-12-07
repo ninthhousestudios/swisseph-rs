@@ -26,13 +26,15 @@ fn evaluate_body_matches_c() {
     )
     .unwrap();
 
-    let dir = crate::ephe_dir();
+    // se3 oracle: C reads the .se3 files, so does this test (swisseph-rs/220).
+    let dir = crate::ephe_se3_dir();
     let planet_files = open_ephemeris_files(&dir, "sepl").unwrap();
     let moon_files = open_ephemeris_files(&dir, "semo").unwrap();
 
-    // At sepl_18's tfstart (2378496.5) the C 2.10.04 first-day rule serves the
-    // epoch from sepl_12; find_file_for_jd ports that rule, so boundary cases
-    // are bitwise-exact like every other (swisseph-rs/168).
+    // At sepl_18's tfstart (2378496.5) the first-day rule serves the epoch
+    // from sepl_12 — for the Moon too, since in SE3 it lives in sepl_*.se3,
+    // whose start is the planet file's; find_file_for_jd ports that rule, so
+    // boundary cases are bitwise-exact like every other (swisseph-rs/168).
     let mut tested = 0;
     for case in &data.cases {
         let files: &[SwissEphFile] = if case.body_id == 1 {

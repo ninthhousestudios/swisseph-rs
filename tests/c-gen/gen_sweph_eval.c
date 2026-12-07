@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/220 */
+/* golden-oracle: se3 */
 /*
  * Generates golden reference data for SE1 segment evaluation.
  * Forces segment loading via swe_calc, then evaluates Chebyshev polynomials

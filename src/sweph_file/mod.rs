@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Ninth House Studios LLC
 
-//! Swiss Ephemeris `.se1` binary file reader.
+//! Swiss Ephemeris `.se1` / `.se3` binary file reader (the two share one layout).
 //!
 //! Low-level internals; exposed for golden tests and advanced use.
 
@@ -219,19 +219,36 @@ pub fn open_planet_moon_file(dir: &Path, raw_id: i32) -> Result<SwissEphFile, Er
     }
 }
 
-/// Open every `.se1` file in `dir` whose name starts with `prefix`, sorted ascending
-/// by each file's `time_range.0`.
+/// Open the century-named ephemeris files in `dir` for one file family
+/// (`prefix` = `sepl`, `semo` or `seas`), sorted ascending by each file's
+/// `time_range.0`.
+///
+/// Every SE3 compressed file `sepl*.se3` is included too, whatever the
+/// prefix: one `.se3` holds the planets, the Moon and (where available) the
+/// main asteroids of its 600-year block, in the `.se1` binary layout, so it
+/// serves all three families (C SE3 `sweph.c` ~2256). Where a block has both,
+/// the `.se3` wins and that block's `.se1` is dropped. C SE3 refuses
+/// `sepl`/`semo`/`seas` `.se1` files outright; mixed installs are deliberately
+/// accepted here. A body absent from its block's `.se3` (an asteroid outside
+/// its range) is then not available, as in C, rather than served by the
+/// dropped `.se1` or a neighbour (swisseph-rs/220).
 pub fn open_ephemeris_files(dir: &Path, prefix: &str) -> Result<Vec<SwissEphFile>, Error> {
-    let mut files = Vec::new();
+    let mut se1 = Vec::new();
+    let mut se3 = Vec::new();
     let entries = std::fs::read_dir(dir).map_err(|_| Error::FileNotFound(dir.to_path_buf()))?;
     for entry in entries {
         let entry = entry.map_err(|_| Error::FileNotFound(dir.to_path_buf()))?;
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
         if name_str.starts_with(prefix) && name_str.ends_with(".se1") {
-            files.push(SwissEphFile::open(&entry.path())?);
+            se1.push(SwissEphFile::open(&entry.path())?);
+        } else if name_str.starts_with("sepl") && name_str.ends_with(".se3") {
+            se3.push(SwissEphFile::open(&entry.path())?);
         }
     }
+    se1.retain(|f| !se3.iter().any(|g| g.nominal_block == f.nominal_block));
+    let mut files = se1;
+    files.append(&mut se3);
     files.sort_by(|a, b| {
         a.header()
             .time_range
@@ -278,14 +295,15 @@ pub fn century_file_name(jd: f64, moon: bool) -> String {
 /// that it contains the evaluation date). For century-named files: the file
 /// `swi_gen_filename(t)` names, except within the first day of that file
 /// (`t < tfstart + 1`), which belongs to the previous file if it exists — the
-/// 2.10.04 first-day rule (sweph.c:2401-2422). Single-file bodies: the file
-/// holding `body_id`.
+/// 2.10.04 first-day rule (sweph.c:2401-2422, SE3 sweph.c:2149). Single-file
+/// bodies: the file holding `body_id`.
+///
+/// Like C, a century file is chosen by name only: whether it holds `body_id`
+/// is checked afterwards ([`find_file_for_jd`]). An `.se3` can lack a main
+/// asteroid (Chiron outside 675..4650), and C then returns `NOT_AVAILABLE`
+/// rather than look for the body in another block's file.
 fn choose_file(files: &[SwissEphFile], body_id: i32, t: f64) -> Option<&SwissEphFile> {
-    let in_block = |block: i32| {
-        files
-            .iter()
-            .find(|f| f.nominal_block == Some(block) && f.planet_data(body_id).is_some())
-    };
+    let in_block = |block: i32| files.iter().find(|f| f.nominal_block == Some(block));
     let first = files.iter().find(|f| f.planet_data(body_id).is_some())?;
     if first.nominal_block.is_none() {
         return Some(first);
@@ -343,6 +361,12 @@ pub fn find_file_for_jd(
     let f = choose_file(files, body_id, tsel)?;
     if file_covers(f, body_id, jd) {
         return Some(f);
+    }
+    // C checks the body only after the date: a file whose range holds `jd`
+    // but which lacks the body is final (SE3 sweph.c:2267).
+    let (t0, t1) = f.header().time_range;
+    if jd >= t0 && jd <= t1 && f.planet_data(body_id).is_none() {
+        return None;
     }
     if tsel != jd {
         let f = choose_file(files, body_id, jd)?;
