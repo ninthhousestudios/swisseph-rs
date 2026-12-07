@@ -84,6 +84,38 @@ comment. A missing declaration is an error.
 - `golden-oracle: se2 pending swisseph-rs/N[,M]` means the suite is known to fail against SE3
   until those tasks land. The task that lands last flips the line to `se3`, regenerates, and the
   tests must pass. **Don't loosen tolerances to absorb an SE3 diff.**
+- `golden-oracle: split` plus a second line `golden-oracle-files: se3 | se2 pending ...` marks a
+  generator with both Moshier and Swiss/JPL cases (swisseph-rs/240). See "Split generators".
+
+### Split generators
+
+A split generator includes `tests/c-gen/golden_split.h` and filters every case through
+`gen_want(iflag)` (by the ephemeris bit) or whole sections through `gen_moshier()` /
+`gen_files()`. `tools/regen-golden.sh` runs it twice:
+
+| Run | Oracle | Output |
+|---|---|---|
+| `GEN_BACKENDS=moshier` | se2, always | `<name>.json` |
+| `GEN_BACKENDS=files` | the `golden-oracle-files:` line | `<name>_files.json` |
+
+The files half holds Swiss/JPL cases and cases that use no ephemeris at all. Both runs print the
+same JSON shape. Cases and sections of the other half are left out, and an excluded section stays
+an empty array.
+
+- **`SEFLG_MOSEPH` is pinned to 4 in the header.** SE3 defines it as `SEFLG_SWIEPH` (2), which
+  would make every Moshier case look Swiss in the files build. Include the header after
+  `swephexp.h`.
+- **Rust side.** `load_split(stem)` (array JSON) or `load_split_sections!(stem, Type; fields…)`
+  (object JSON) concatenates the halves. Moshier cases use `se2_config()`. Swiss/JPL cases use
+  `files_config(generator)`, which reads the same `golden-oracle-files:` line, so flipping it and
+  regenerating also flips the test config. For se3 that config points at
+  `ephe_se3_install_dir()`, a symlink tree with what C SE3 sees: `ephe/` without the
+  `sepl/semo/seas*.se1` files, plus `ephe/se3/*.se3`.
+- **Check a new split.** Run the files half under se2
+  (`GOLDEN_ORACLE=se2 tools/regen-golden.sh <gen>`). The multiset of cases in both halves must then
+  equal the pre-split JSON. A case that changes depends on C state left behind by the other half.
+  Give it a fresh state (`swe_close()` + path per case) instead of accepting the new value.
+  houses had two such sections (`ut_wrapper`, `speed_edges_ut`).
 
 **SE3 ephemeris files.** SE3 does not read `sepl*/semo*/seas*.se1`. se3 runs set
 `SE_EPHE_PATH=swisseph-rs/ephe:swisseph3/ephe`, so planets come from `.se3` (or the built-in
@@ -120,7 +152,7 @@ to ~237".
 ### Triage of the SE3 regeneration (2026-12-07)
 
 Method: each generator was run against SE3 and its JSON swapped in alone, then the golden tests
-were run. SE2→SE3 C changes are catalogued in `docs/c-ref-se3-delta.md` (D1–D58; most are
+were run. SE2→SE3 C changes are catalogued in `docs/c-ref-se3-delta.md` (D1–D59; most are
 UNDOCUMENTED in §29.3).
 
 | Outcome | Suites |
@@ -128,7 +160,9 @@ UNDOCUMENTED in §29.3).
 | se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
 | se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) |
 | se2 pending | asteroid, asteroid_numbered (229, 223) · plmoon (229) · calc_sweph, calc_jpl (229, 230) · jpl_denum (229, 224) · azalt (232) · file_boundary (229, 231) · fixstar_aya_boundary (229) · jpl_moon_edge (230) · sidereal_time (226) · heliacal_internals (230, 232) · utilities (226, 238) |
-| se2 moshier | 30 Moshier-mixed generators, split pending in swisseph-rs/240; 4 fallback suites + partial_files/partial_install (239, 220); 3 Moshier-only |
+| se2 moshier | 14 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, fixstar_ayanamsa, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
+| split, files half se3 | riseset (Eros) · orbit |
+| split, files half se2 pending | truenode (233, 229) · calc_helctr (223, 229, 230) · nodaps (233, 229) · eclipse (234) · houses (236, 226, 225) · pheno (223, 225, 235) · fixstar (237, 224, 229) · calc_topo (232, 229, 230) · heliacal (232, 230) · pctr (229) · fictitious (229, 241) · intp_apsides (233, 232) · deltat (226, 238) |
 
 Re-attributed when 222 landed, by C probes against both oracles' `libswe.a` with model 9 forced
 in SE3. jpl_moon_edge: SE3 with model 9 still moves the apparent Moon by 2.5e-7° at the DE441
@@ -136,8 +170,11 @@ start, while TRUEPOS|NOABERR is unchanged, so the cause is D4 Moon light-time (2
 sidereal_time: SE3 with model 9 equals SE2 before 0 CE, and the ΔT values differ after 2000, so
 the cause is 226.
 
-Attributions for the Moshier-mixed suites' Swiss rows come from the delta catalogue, not from
-per-case measurement. swisseph-rs/240 measures them after the split.
+The split suites' files halves (swisseph-rs/240) were measured: each was run under both oracles
+and the outputs diffed per case group, then attributed to catalogue items. One diff had no
+catalogue item: fictitious HELCTR|SPEED speeds (Vulcan 19.947 → 19.221 °/d), an SE3 bug now
+catalogued as D59 (swisseph-rs/241). Two splits caught 2.10.04 generator data that depended on
+the order of sections (houses, above).
 
 ## Current coverage
 

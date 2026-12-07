@@ -1051,6 +1051,7 @@ tests/
 │   │                       comparisons exact, times eps 1e-9
 │   └── crossings.json  — C-generated reference data for swe_solcross/mooncross/mooncross_node/helio_cross (66 cases: 18 solcross + 18 mooncross + 6 mooncross_node + 24 helio_cross, all Moshier)
 └── c-gen/
+    ├── golden_split.h  — split-generator filter (GEN_BACKENDS; pins SEFLG_MOSEPH=4 under SE3), swisseph-rs/240
     ├── gen_asteroid.c  — C harness to regenerate asteroid.json (6 bodies × 5 epochs × 10 flags
     │                       = 300 cases; swe_close+swe_set_ephe_path("ephe")+swe_set_topo per call;
     │                       no MOSEPH cases per decision 1; aborts on any swe_calc error)
@@ -1272,7 +1273,13 @@ All `pub fn`. Key functions and their line ranges:
    - `fn load() -> TopStruct` using `super::golden_data_path()`
    - `#[test]` per group calling `super::assert_f64_exact()` or `super::assert_f64_eps()`
 3. Add `mod <name>;` to `tests/golden/main.rs`
-4. C generator in `tests/c-gen/` compiled against `../swisseph/libswe.a`
+4. C generator in `tests/c-gen/`, built by `tools/regen-golden.sh` against the oracle its
+   `golden-oracle:` line names (se3 = `../swisseph3`, se2 = `../swisseph`; docs/golden-testing.md § "C oracles")
+5. Generators with Moshier and Swiss/JPL cases are split (`golden-oracle: split`, swisseph-rs/240):
+   `tests/c-gen/golden_split.h` filters each run (`GEN_BACKENDS=moshier|files`), output is
+   `<name>.json` (se2) + `<name>_files.json` (`golden-oracle-files:` oracle). Rust: `load_split` /
+   `load_split_sections!`, Moshier → `se2_config()`, Swiss/JPL → `files_config("<gen>")`
+   (all in `tests/golden/main.rs`)
 
 ## swisseph-ffi Crate Layout
 
