@@ -692,6 +692,10 @@ tests/
 │                          speeds only, NOABERR, TRUEPOS, ICRS) + calc_pctr HELCTR; compares
 │                          flags_used to C retflag. Moon and ecliptic-of-date speeds wait for 230/229.
 │                          Config: ephe_se3_install_dir()
+│   ├── vec_angle.rs   — SE3 swi_vec_angle (swisseph-rs/225, D31/D45, gen_vec_angle.c, se3
+│                          oracle): 768 ECL_T0/SSY_PLANE sidereal houses near the Lahiri t0
+│                          (bit-exact incl. speeds; houses_acos_misses_se3 proves sensitivity)
+│                          + 156 pheno attr[0..3] (Sun, Mercury–Pluto; no Moon/eclipses)
 │   ├── fixstar_dist_speed.rs — SE3 fixed-star distance speed (swisseph-rs/224, D47,
 │                          gen_fixstar_dist_speed.c, se3 oracle, 720 cases): Swiss/JPL × Proxima,
 │                          Sirius, ,alfUMi, Spica, ,GPol, ,GP1958 × 4 epochs × 15 SPEED combos;
@@ -1259,6 +1263,7 @@ All `pub fn`. Key functions and their line ranges:
 | chebyshev_deriv | 133–156 | (f64, &[f64]) → f64 |
 | cross_prod | 167–173 | ([f64;3], [f64;3]) → [f64;3] — swi_cross_prod |
 | dot_prod_unit | 177–185 | ([f64;3], [f64;3]) → f64 — swi_dot_prod_unit, clamped to [-1,1] |
+| vec_angle | 216–225 | ([f64;3], [f64;3]) → f64 — SE3 swi_vec_angle, atan2(\|x×y\|, x·y); call sites go through `Se2Semantics::vec_angle` (config.rs) |
 | rotate_x | 190–194 | ([f64;3], f64) → [f64;3] |
 | rotate_x_sincos | 196–202 | ([f64;3], f64, f64) → [f64;3] |
 | cartesian_to_polar | 204–221 | ([f64;3]) → [f64;3] |

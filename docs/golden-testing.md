@@ -157,7 +157,8 @@ SE3 task lands. The landing task proves the SE3 side in its own se3 suite, restr
 other pending task affects (e.g. `gen_helctr_aberr.c` for 223). Switches so far:
 `helctr_noaberr` (swisseph-rs/223: SE2 forced `NOABERR` for every `HELCTR` body);
 `fixstar_numeric_dist_speed` (swisseph-rs/224: SE2 fixed-star distance speed from numerical
-differences, se3 suite `gen_fixstar_dist_speed.c`). They go away
+differences, se3 suite `gen_fixstar_dist_speed.c`); `acos_angles` (swisseph-rs/225: SE2 small
+angles as `acos` of the dot product, se3 suite `gen_vec_angle.c`). They go away
 with the last se2 pin (swisseph-rs/228). A pinned suite must use `se2_config()`, not
 `EphemerisConfig::default()`. A suite built from the defaults silently gets SE3 semantics
 against se2 data. asteroid and plmoon did that until 223, jpl_denum and partial_files until 224.
@@ -175,7 +176,7 @@ UNDOCUMENTED in §29.3).
 | se2 pending | asteroid, asteroid_numbered (229, 223) · plmoon (229) · calc_sweph, calc_jpl (229, 230) · jpl_denum (229) · azalt (232) · file_boundary (229, 231) · fixstar_aya_boundary (229) · jpl_moon_edge (230) · sidereal_time (226) · heliacal_internals (230, 232) · utilities (226, 238) |
 | se2 moshier | 14 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, fixstar_ayanamsa, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
 | split, files half se3 | riseset (Eros) · orbit |
-| split, files half se2 pending | truenode (233, 229) · calc_helctr (223, 229, 230) · nodaps (233, 229) · eclipse (234) · houses (236, 226, 225) · pheno (223, 225, 235) · fixstar (237, 229) · calc_topo (232, 229, 230) · heliacal (232, 230) · pctr (229) · fictitious (229, 241) · intp_apsides (233, 232) · deltat (226, 238) |
+| split, files half se2 pending | truenode (233, 229) · calc_helctr (223, 229, 230) · nodaps (233, 229) · eclipse (234) · houses (236, 226) · pheno (235) · fixstar (237, 229) · calc_topo (232, 229, 230) · heliacal (232, 230) · pctr (229) · fictitious (229, 241) · intp_apsides (233, 232) · deltat (226, 238) |
 
 Re-attributed when 222 landed, by C probes against both oracles' `libswe.a` with model 9 forced
 in SE3. jpl_moon_edge: SE3 with model 9 still moves the apparent Moon by 2.5e-7° at the DE441

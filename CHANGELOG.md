@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **SE3 §29.3 h, m:** angles between two directions in eclipses, occultations, `pheno`
+  (phase angle, elongation, Moon parallax) and the ECL_T0/SSY_PLANE sidereal houses use
+  `atan2(|x × y|, x · y)` instead of `acos` of the dot product, which had steps of ~1 mas near
+  0. Eclipse attributes change by ≤ 3e-7, times by ≤ 5e-10 d, sidereal cusps by ≤ 0.0004″.
+  `houses::sidereal_houses_ecl_t0`/`sidereal_houses_ssypl` take an extra `Se2Semantics`
+  argument. (swisseph-rs/225)
+
 - **Breaking (SE3 §29.3 g):** the distance speed of fixed stars (`fixstar2*` + `SEFLG_SPEED`,
   `data[5]`, and the radial part of the XYZ velocity) is the geometric radial velocity relative
   to the observer, before deflection and aberration. It used to come from numerical

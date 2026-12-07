@@ -249,6 +249,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `swephlib.c` 460–469 (`atan2(|x×y|, x·y)`); swecl.c 1051, 2216, 2229, 2287, 2316, 2342, 2370, 2584, 2647, 2676, 2704, 2732, 3259, 3849, 4052, 4070.
 - **Effect:** angles near 0 lose 1e-8 rad steps; attributes ≤ 3.1e-7, times ≤ 4.7e-10 d in setest.
 - **API:** `swe_sol_eclipse_how/when_loc`, `swe_lun_occult_when_loc`, `swe_lun_eclipse_how`, `swe_pheno[_ut]` attr[0], attr[2], attr[5].
+- **Port:** `math::vec_angle`, called through `Se2Semantics::vec_angle` (switch `acos_angles` keeps SE2 for pinned suites) at every listed site plus `occult_when_loc` 2567 (the D38 loop, still subtracting the radii until D38 lands): `eclipse_how`, `eclipse_when_loc` (incl. `topo_angular_separation`), `occult_when_loc`, `lun_eclipse_how`, `pheno_with_config`. Verified in `tests/golden/vec_angle.rs` (pheno) and by a se3 triage regen of eclipse/pheno (pass at existing tolerances except D34/D41/Moon). The global searches (SE2 swecl.c 1301, 1718, 3514) changed to other formulas in SE3 and are not D31 (swisseph-rs/225).
 - **Attribution:** (h).
 
 ### D32 — Lunar umbra radius `MOON_UMBRA_FACTOR` (0.99916) for all umbral quantities
@@ -344,6 +345,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 ### D45 — Sidereal ECL_T0 / SSY_PLANE plane angle
 - **Where:** `ecl_t0_frame` 532, `ssypl_frame` 688.
 - **Change:** `dvpxe = swi_vec_angle(x, xvpx)` instead of `acos(dot_unit)`.
+- **Port:** `houses::aux_frame` via `Se2Semantics::vec_angle`. `tests/golden/vec_angle.rs`: 768 ECL_T0/SSY_PLANE cases near the Lahiri t0 match SE3 bit-for-bit incl. speeds (swisseph-rs/225).
 - **Effect:** cusps ≤ 0.0004" near t0.
 - **API:** `swe_houses_ex*` with SE_SIDBIT_ECL_T0 / SE_SIDBIT_SSY_PLANE.
 - **Attribution:** (m).
