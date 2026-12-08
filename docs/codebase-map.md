@@ -667,7 +667,7 @@ src/
 │                          Ephemeris::calc/calc_ut (app-uses-calc-not-backends:crossings), NOT backends.
 │                          Convergence threshold CROSS_PRECISION = 1 milliarcsecond (1/3600000°).
 │                          MoonCrossing re-exported in lib.rs. Ephemeris delegates in context.rs.
-└── stars.rs            — StarCatalog, Star, load_catalog, builtin_star (8 ayanamsa ref stars), search, parse
+└── stars.rs            — StarCatalog, Star, load_catalog, builtin_star (8 ayanamsa ref stars; SgrA* ICRS, FK5 under Se2Semantics::builtin_sgra_fk5), search, parse
 
 src/bin/make_swe_stars.rs — `make-swe-stars` (feature `star-tools`): SIMBAD entry generation, plus
     offline --merge-stock / --fix-order / --check-order over ephe/sefstars.txt. The offline file
@@ -730,10 +730,10 @@ tests/
 │                          (bit-exact incl. speeds; houses_acos_misses_se3 proves sensitivity)
 │                          + 156 pheno attr[0..3] (Sun, Mercury–Pluto; no Moon/eclipses)
 │   ├── fixstar_dist_speed.rs — SE3 fixed-star distance speed (swisseph-rs/224, D47,
-│                          gen_fixstar_dist_speed.c, se3 oracle, 720 cases): Swiss/JPL × Proxima,
-│                          Sirius, ,alfUMi, Spica, ,GPol, ,GP1958 × 4 epochs × 15 SPEED combos;
-│                          positions + xx[5] (XYZ: radial velocity) always, angular speeds in
-│                          every non-sidereal frame (sidereal waits for 237's D48). context.rs
+│                          gen_fixstar_dist_speed.c, se3 oracle, 840 cases): Swiss/JPL × Proxima,
+│                          Sirius, ,alfUMi, Spica, ,GPol, ,GP1958, ,SgrA* (D49 ICRS built-in,
+│                          swisseph-rs/237) × 4 epochs × 15 SPEED combos; every value in every
+│                          frame, sidereal speeds incl. the ayanamsa rate (D48). context.rs
 │                          calc_fixstar_inner: rdot after parallax, radial component replaced
 │                          before polar conversion unless Se2Semantics::fixstar_numeric_dist_speed
 │   ├── moshier_se3_speeds.rs — no-oracle check (swisseph-rs/229): the SE2→SE3 change of

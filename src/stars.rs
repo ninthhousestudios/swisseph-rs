@@ -305,8 +305,11 @@ fn parse_catalog(contents: &str) -> Result<StarCatalog, Error> {
 
 /// Hardcoded fallback records for the 8 ayanamsa reference stars (port of get_builtin_star).
 /// Called before catalog search so these resolve even when sefstars.txt is unavailable.
-/// Note: SgrA* uses epoch "2000" (FK5) not "ICRS" — replicating C exactly (sweph.c:6783).
-pub fn builtin_star(input: &str) -> Option<Star> {
+/// SgrA* is `ICRS` as in SE3 (D49); under [`Se2Semantics::builtin_sgra_fk5`] it keeps SE
+/// 2.10.04's epoch `2000` (FK5).
+///
+/// [`Se2Semantics::builtin_sgra_fk5`]: crate::config::Se2Semantics::builtin_sgra_fk5
+pub fn builtin_star(input: &str, se2: crate::config::Se2Semantics) -> Option<Star> {
     let record = if input.starts_with("spica") || input.starts_with("Spica") {
         "Spica,alVir,ICRS,13,25,11.57937,-11,09,40.7501,-42.35,-30.67,1,13.06,0.97,-10,3672"
     } else if input.contains(",zePsc") || input.starts_with("revati") || input.starts_with("Revati")
@@ -319,7 +322,11 @@ pub fn builtin_star(input: &str) -> Option<Star> {
     } else if input.contains(",laSco") || input.starts_with("mula") || input.starts_with("Mula") {
         "Mula,laSco,ICRS,17,33,36.52012,-37,06,13.7648,-8.53,-30.8,-3,5.71,1.62,-37,11673"
     } else if input.contains(",SgrA*") {
-        "Gal. Center,SgrA*,2000,17,45,40.03599,-29,00,28.1699,-2.755718425,-5.547,0.0,0.125,999.99,0,0"
+        if se2.builtin_sgra_fk5 {
+            "Gal. Center,SgrA*,2000,17,45,40.03599,-29,00,28.1699,-2.755718425,-5.547,0.0,0.125,999.99,0,0"
+        } else {
+            "Gal. Center,SgrA*,ICRS,17,45,40.03599,-29,00,28.1699,-2.755718425,-5.547,0.0,0.125,999.99,0,0"
+        }
     } else if input.contains(",GP1958") {
         "Gal. Pole IAU1958,GP1958,1950,12,49,0.0,27,24,0.0,0.0,0.0,0.0,0.0,0.0,0,0"
     } else if input.contains(",GPol") {
@@ -348,6 +355,7 @@ pub fn load_catalog(ephe_path: Option<&Path>) -> StarCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Se2Semantics;
     use std::f64::consts::PI;
 
     const EPS: f64 = 1e-12;
@@ -513,30 +521,36 @@ mod tests {
 
     #[test]
     fn test_builtin_spica() {
-        let s = builtin_star("Spica").unwrap();
+        let s = builtin_star("Spica", Se2Semantics::default()).unwrap();
         assert_eq!(s.epoch, 0.0); // ICRS
     }
 
     #[test]
     fn test_builtin_sgra_star() {
-        let s = builtin_star(",SgrA*").unwrap();
-        assert_eq!(s.epoch, 2000.0); // FK5 — intentional C behaviour (sweph.c:6783)
+        let s = builtin_star(",SgrA*", Se2Semantics::default()).unwrap();
+        assert_eq!(s.epoch, 0.0); // ICRS in SE3 (D49)
+        let se2 = Se2Semantics {
+            builtin_sgra_fk5: true,
+            ..Se2Semantics::default()
+        };
+        let s = builtin_star(",SgrA*", se2).unwrap();
+        assert_eq!(s.epoch, 2000.0); // FK5 in SE 2.10.04
     }
 
     #[test]
     fn test_builtin_gp1958() {
-        let s = builtin_star(",GP1958").unwrap();
+        let s = builtin_star(",GP1958", Se2Semantics::default()).unwrap();
         assert_eq!(s.epoch, 1950.0); // FK4 B1950
     }
 
     #[test]
     fn test_builtin_gpol() {
-        let s = builtin_star(",GPol").unwrap();
+        let s = builtin_star(",GPol", Se2Semantics::default()).unwrap();
         assert_eq!(s.epoch, 0.0); // ICRS
     }
 
     #[test]
     fn test_builtin_none() {
-        assert!(builtin_star("unknown_star").is_none());
+        assert!(builtin_star("unknown_star", Se2Semantics::default()).is_none());
     }
 }

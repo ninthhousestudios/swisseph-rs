@@ -4,6 +4,7 @@ use swisseph::{CalcFlags, EphemerisConfig, EphemerisSource};
 
 #[derive(Deserialize)]
 struct AyaCase {
+    iflag: u32,
     idx: i32,
     tjd: f64,
     daya: f64,
@@ -12,6 +13,7 @@ struct AyaCase {
 
 #[derive(Deserialize)]
 struct CalcCase {
+    iflag: u32,
     idx: i32,
     tjd: f64,
     lon: f64,
@@ -24,37 +26,52 @@ struct GoldenData {
     calc: Vec<CalcCase>,
 }
 
+/// Split generator: Moshier rows from se2 (`fixstar_ayanamsa.json`), Swiss rows from the
+/// `golden-oracle-files` oracle (`fixstar_ayanamsa_files.json`). The Swiss galactic-centre
+/// modes cover SE3's ICRS ",SgrA*" built-in (D49, swisseph-rs/237).
 fn load() -> GoldenData {
-    let path = super::golden_data_path("fixstar_ayanamsa.json");
-    let data = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
-    serde_json::from_str(&data)
-        .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()))
+    crate::load_split_sections!("fixstar_ayanamsa", GoldenData; ayanamsa, calc)
 }
 
-fn make_eph(idx: i32) -> swisseph::Ephemeris {
-    let mut cfg = EphemerisConfig {
-        ephemeris_source: EphemerisSource::Moshier,
-        ephe_path: Some(crate::ephe_dir()),
-        ..Default::default()
+/// The case's backend flag (`MOSEPH` or `SWIEPH`) and an ephemeris for it in sidereal mode
+/// `idx`.
+fn make_eph(iflag: u32, idx: i32) -> (CalcFlags, swisseph::Ephemeris) {
+    let backend = CalcFlags::from_bits_truncate(iflag);
+    let mut cfg = if backend.contains(CalcFlags::MOSEPH) {
+        EphemerisConfig {
+            ephemeris_source: EphemerisSource::Moshier,
+            ephe_path: Some(crate::ephe_dir()),
+            ..crate::se2_config()
+        }
+    } else {
+        assert_eq!(
+            backend,
+            CalcFlags::SWIEPH,
+            "unexpected backend flag {iflag:#x}"
+        );
+        EphemerisConfig {
+            ephemeris_source: EphemerisSource::Swiss,
+            ..crate::files_config("fixstar_ayanamsa")
+        }
     };
     cfg.set_sidereal_mode(idx, 0.0, 0.0);
-    swisseph::Ephemeris::new(cfg).unwrap()
+    (backend, swisseph::Ephemeris::new(cfg).unwrap())
 }
 
 #[test]
 fn golden_fixstar_ayanamsa() {
     let data = load();
 
-    assert_eq!(data.ayanamsa.len(), 12 * 4, "unexpected case count");
+    assert_eq!(data.ayanamsa.len(), 2 * 12 * 4, "unexpected case count");
+    assert_eq!(data.calc.len(), 2 * 12 * 4, "unexpected calc case count");
 
     let mut failures: Vec<String> = Vec::new();
 
     for (i, c) in data.ayanamsa.iter().enumerate() {
-        let eph = make_eph(c.idx);
-        let label = format!("case {i} idx={} tjd={:.1}", c.idx, c.tjd);
+        let (backend, eph) = make_eph(c.iflag, c.idx);
+        let label = format!("case {i} {backend:?} idx={} tjd={:.1}", c.idx, c.tjd);
 
-        match eph.get_ayanamsa_ex(c.tjd, CalcFlags::MOSEPH) {
+        match eph.get_ayanamsa_ex(c.tjd, backend) {
             Ok(daya) => {
                 let diff = (daya - c.daya).abs();
                 if diff > 1e-8 {
@@ -86,10 +103,10 @@ fn golden_fixstar_ayanamsa_nonut() {
     let mut failures: Vec<String> = Vec::new();
 
     for c in data.ayanamsa.iter().filter(|c| c.tjd == 2451545.0) {
-        let eph = make_eph(c.idx);
+        let (backend, eph) = make_eph(c.iflag, c.idx);
         // We don't have a separate no-nut golden value; just confirm it doesn't error.
-        let label = format!("NONUT idx={}", c.idx);
-        if let Err(e) = eph.get_ayanamsa_ex(c.tjd, CalcFlags::MOSEPH | CalcFlags::NONUT) {
+        let label = format!("NONUT {backend:?} idx={}", c.idx);
+        if let Err(e) = eph.get_ayanamsa_ex(c.tjd, backend | CalcFlags::NONUT) {
             failures.push(format!("{label}: {e}"));
         }
     }
@@ -108,13 +125,13 @@ fn golden_fixstar_ayanamsa_calc_sidereal() {
     let mut failures: Vec<String> = Vec::new();
 
     for (i, c) in data.calc.iter().enumerate() {
-        let eph = make_eph(c.idx);
-        let label = format!("calc case {i} idx={} tjd={:.1}", c.idx, c.tjd);
+        let (backend, eph) = make_eph(c.iflag, c.idx);
+        let label = format!("calc case {i} {backend:?} idx={} tjd={:.1}", c.idx, c.tjd);
 
         match eph.calc(
             c.tjd,
             Body::Sun,
-            CalcFlags::MOSEPH | CalcFlags::SIDEREAL | CalcFlags::SPEED,
+            backend | CalcFlags::SIDEREAL | CalcFlags::SPEED,
         ) {
             Ok(result) => {
                 let lon = result.data[0];

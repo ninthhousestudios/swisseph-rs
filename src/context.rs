@@ -3395,7 +3395,7 @@ impl Ephemeris {
         // mirrored in fixstar2_ut, not here (swisseph-rs/165).
         let orig_flags = flags;
         let flags = crate::calc::plaus_iflag(flags, &config, None);
-        let resolved = if let Some(s) = crate::stars::builtin_star(star) {
+        let resolved = if let Some(s) = crate::stars::builtin_star(star, config.se2_semantics) {
             s
         } else {
             self.stars.search(star)?

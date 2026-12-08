@@ -411,6 +411,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** `swi_get_ayanamsa_ex` → `swi_get_ayanamsa_with_speed`; `x[0] -= daya[0]`, **`x[3] -= daya[1]`** (SE2 left the tropical longitude speed). `swe_fixstar2` already did this in SE2.
 - **Effect:** sidereal longitude speed −ayanamsa rate (~1.4e-4 deg/day).
 - **API:** `swe_fixstar[_ut]` + SIDEREAL + SPEED (traditional sidereal mode).
+- **Port:** nothing to change. The port has only `fixstar2`, whose `calc_fixstar_inner` step 15 already subtracted the ayanamsa speed. `tests/golden/fixstar_dist_speed.rs` now asserts sidereal angular speeds against SE3 `swe_fixstar2` (swisseph-rs/237).
 - **Attribution:** (c).
 
 ### D49 — Built-in Galactic Centre record in ICRS
@@ -418,6 +419,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** epoch field `2000` → `ICRS` for "Gal. Center,SgrA*".
 - **Effect:** 34 mas when the star comes from the built-in record (no `sefstars.txt` entry used).
 - **API:** `swe_fixstar*` "SgrA*"/"Gal. Center", galactic-centre ayanamshas when built-in.
+- **Port:** `stars::builtin_star`; `Se2Semantics::builtin_sgra_fk5` keeps epoch 2000. C and the port take the built-in before `sefstars.txt` for `",SgrA*"`, so it always applies. Verified by the fixstar and fixstar_ayanamsa files halves (galactic-centre modes 17, 30, 36, 40 on Swiss) and fixstar_dist_speed (swisseph-rs/237).
 - **Attribution:** UNDOCUMENTED.
 
 (Fixed-star ecliptic speeds also get D3.)

@@ -7,16 +7,14 @@
  * value for distant stars.
  *
  * Covers: Swiss (.se3) + JPL; the nearest star (Proxima Centauri), Sirius, Polaris
- * (,alfUMi — the task's example of a noisy distance speed), Spica, and two parallax-free
- * built-ins (,GPol ICRS; ,GP1958 B1950/FK4 path) whose distance is the 1e9 AU default;
+ * (,alfUMi — the task's example of a noisy distance speed), Spica, and three parallax-free
+ * built-ins (,GPol ICRS; ,GP1958 B1950/FK4 path; ,SgrA*) whose distance is the 1e9 AU default;
  * ecliptic of date, equatorial, J2000, XYZ, HELCTR, BARYCTR, TRUEPOS, NOABERR, NOGDEFL
  * and traditional sidereal (Lahiri).
  *
- * Kept out until other SE3 tasks land (fixstar's files half covers them after its flip):
- * - ",SgrA*" (D49 built-in record in ICRS, swisseph-rs/237).
- * - Angular speeds in the ecliptic of date are NOT asserted by the Rust test (D3
- *   obliquity rate, swisseph-rs/229). D3 adds a frame-rotation velocity perpendicular to
- *   the position, so positions and the distance speed are asserted for every row.
+ * ",SgrA*" is the built-in record, ICRS since SE3 (D49, swisseph-rs/237). Sidereal angular
+ * speeds subtract the ayanamsa rate (D48 is swe_fixstar's record path; swe_fixstar2 did
+ * this already in 2.10.04). The Rust test asserts every value in every frame.
  *
  * Build/run: tools/regen-golden.sh gen_fixstar_dist_speed
  */
@@ -32,6 +30,7 @@ static const char *stars[] = {
     "Spica",
     ",GPol",
     ",GP1958",
+    ",SgrA*",
 };
 #define NSTARS ((int)(sizeof(stars) / sizeof(stars[0])))
 

@@ -105,6 +105,7 @@ fn se2_config() -> EphemerisConfig {
             eclipses: true,
             saturn_ring_tilt: true,
             rise_trans: true,
+            builtin_sgra_fk5: true,
         },
         ..EphemerisConfig::default()
     }

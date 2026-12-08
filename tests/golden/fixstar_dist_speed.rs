@@ -1,8 +1,8 @@
 //! SE3 fixed-star distance speed (SE3 §29.3 g, swisseph-rs/224, D47): `fixstar2` + SPEED
 //! returns the geometric radial velocity relative to the observer as the distance speed.
-//! Golden data: `tests/c-gen/gen_fixstar_dist_speed.c` (se3 oracle). Ecliptic-of-date
-//! angular speeds wait for swisseph-rs/229 (D3) and are not asserted; positions and the
-//! distance speed are, in every frame (see the generator header).
+//! Golden data: `tests/c-gen/gen_fixstar_dist_speed.c` (se3 oracle). Positions and all
+//! speeds in every frame, sidereal included (the ayanamsa rate subtracted, D48), and the
+//! built-in ",SgrA*" in ICRS (D49, swisseph-rs/237).
 
 use serde::Deserialize;
 use swisseph::{CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
@@ -45,7 +45,7 @@ fn golden_fixstar_dist_speed() {
         &std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
     )
     .expect("parse fixstar_dist_speed.json");
-    assert_eq!(cases.len(), 720, "case count");
+    assert_eq!(cases.len(), 840, "case count");
 
     let sweph = eph(EphemerisSource::Swiss);
     let jpl = eph(EphemerisSource::Jpl);
@@ -85,20 +85,16 @@ fn golden_fixstar_dist_speed() {
                 ));
             }
         };
-        // Sidereal longitude speeds subtract the ayanamsa rate in SE3 (D48, swisseph-rs/237).
-        let angular_speeds_comparable = !flags.contains(CalcFlags::SIDEREAL);
         if flags.contains(CalcFlags::XYZ) {
             let dist = (c.output[0].powi(2) + c.output[1].powi(2) + c.output[2].powi(2)).sqrt();
             for k in 0..3 {
                 check(&format!("[{k}]"), c.output[k], got[k], 1e-12 * dist);
-                if angular_speeds_comparable {
-                    check(
-                        &format!("[{}]", k + 3),
-                        c.output[k + 3],
-                        got[k + 3],
-                        1e-12 * dist,
-                    );
-                }
+                check(
+                    &format!("[{}]", k + 3),
+                    c.output[k + 3],
+                    got[k + 3],
+                    1e-12 * dist,
+                );
             }
             // The radial velocity is frame-independent (D3 is perpendicular to x).
             check("radial", radial(&c.output), radial(&got), 1e-12 * dist);
@@ -112,10 +108,8 @@ fn golden_fixstar_dist_speed() {
             check("[0]", c.output[0], got[0], ang);
             check("[1]", c.output[1], got[1], ang);
             check("[2]", c.output[2], got[2], 1e-12 * dist);
-            if angular_speeds_comparable {
-                check("[3]", c.output[3], got[3], ang);
-                check("[4]", c.output[4], got[4], ang);
-            }
+            check("[3]", c.output[3], got[3], ang);
+            check("[4]", c.output[4], got[4], ang);
             check("[5]", c.output[5], got[5], 1e-12 * dist);
         }
     }
