@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/230 */
+/* golden-oracle: se3 */
 /*
  * Golden data for the JPL Moon at the DE file's start edge (swisseph-rs/169).
  *

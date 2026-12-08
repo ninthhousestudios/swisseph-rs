@@ -112,6 +112,13 @@ pub struct Se2Semantics {
     /// ecliptic-of-date speeds (D3); and the precession speed from the rate of precession in
     /// longitude instead of the numerical rate of the full rotation (D13).
     pub apparent_speeds: bool,
+    /// SE 2.10.04 Moon light-time on the Swiss/JPL backends (swisseph-rs/230): one pass with
+    /// the distance at the un-retarded epoch, the Moon left at the rounded `t = teval - dt`, and
+    /// the light-time state's speed taken unchanged; instead of a second pass with the distance
+    /// from the observer to the Moon at `t - dt` (D4), the position moved from the rounded `t`
+    /// to `teval - dt` (D5, also `calc_pctr` with the Moon as body), and the speed scaled by
+    /// `1 - d(dt)/dt` (D6).
+    pub moon_light_time: bool,
 }
 
 impl Se2Semantics {

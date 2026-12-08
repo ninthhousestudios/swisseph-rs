@@ -1431,8 +1431,15 @@ impl Ephemeris {
                 crate::calc::pctr_light_time(jd_tt, &xx0, &xxctr, has_speed, config.se2_semantics);
 
             // §3d: Re-evaluate both bodies at retarded time
-            let (xx_t, eb_t, sb_t) = self.pctr_bary_state(t, body, source)?;
+            let (mut xx_t, eb_t, sb_t) = self.pctr_bary_state(t, body, source)?;
             let (xxctr2_t, _, _) = self.pctr_bary_state(t, center, source)?;
+            // SE3 D5 (sweph.c:8183-8189, swisseph-rs/230): t is tjd - dt rounded; move the
+            // Moon (as body only) to tjd - dt with its speed at t.
+            if body == Body::Moon && !config.se2_semantics.moon_light_time {
+                for i in 0..3 {
+                    xx_t[i] -= ((t - jd_tt) + dt) * xx_t[i + 3];
+                }
+            }
 
             (t, dt, xxsp, xx_t, xxctr2_t, eb_t, sb_t)
         };

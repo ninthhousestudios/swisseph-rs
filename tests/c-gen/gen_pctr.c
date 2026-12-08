@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/230 (SE3: Moon t-rounding correction D5; non-Moon cases match SE3 at 1e-12 since 229) */
+/* golden-oracle-files: se3 */
 /*
  * Generates golden reference data for swe_calc_pctr (planet-centric
  * calculation: position of ipl as seen from iplctr).

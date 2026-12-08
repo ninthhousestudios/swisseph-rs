@@ -2517,6 +2517,83 @@ fn retarded_moon_earth<P: PositionProvider>(
     })
 }
 
+/// Light-time of `apparent_moon` (C `app_pos_etc_moon`, SE3 sweph.c:4194-4282) for every
+/// centre: `xxm` is the Moon relative to the centre at `jd` (its distance gives the first dt),
+/// `xobs` the barycentric observer at `jd` (C `xobs`: Earth, Earth + topocentric offset, Sun, or
+/// 0 for BARYCTR). Returns the retarded state, its barycentric Moon still uncorrected for the
+/// centre, and the final dt.
+///
+/// SE3 (D4-D6, swisseph-rs/230): a second pass with the distance from `xobs` to the Moon at
+/// `jd - dt`; after each pass the Moon is moved from the rounded `t = jd - dt` to the exact
+/// `jd - dt` with the `jd` speeds; with SPEED its speed is scaled by `1 - d(dt)/dt`. Under
+/// [`Se2Semantics::moon_light_time`], and on the Moshier stand-in (whose linear extrapolation
+/// is exact in dt and has no SE3 counterpart), one pass and nothing else.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "C app_pos_etc_moon's light-time state: epoch, centre, observer, both ephemeris reads, SPEED, semantics"
+)]
+fn moon_light_time<P: PositionProvider>(
+    p: &P,
+    jd: f64,
+    xxm: &[f64; 6],
+    xobs: &[f64; 6],
+    moon_geo: &[f64; 6],
+    pos: &SwephPositions,
+    need_speed: bool,
+    sem: Se2Semantics,
+) -> Result<(RetardedMoon, f64), Error> {
+    let se3 = !sem.moon_light_time && !p.moon_from_moshier(jd);
+    let light_time =
+        |x: &[f64]| (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt() * AUNIT / CLIGHT / 86400.0;
+    let pass = |dt: f64| -> Result<RetardedMoon, Error> {
+        let mut ret = retarded_moon_earth(p, jd, dt, moon_geo, pos)?;
+        if se3 {
+            // D5: t - jd is exact; the speeds are those at jd (C pdp->x, pedp->x).
+            let t = jd - dt;
+            let eps = (t - jd) + dt;
+            for i in 0..3 {
+                ret.moon_bary[i] -= eps * (moon_geo[i + 3] + pos.earth_bary[i + 3]);
+            }
+        }
+        Ok(ret)
+    };
+
+    let mut dt = light_time(xxm);
+    let mut ret = pass(dt)?;
+    if !se3 {
+        return Ok((ret, dt));
+    }
+    // D4: second pass, barycentric distance from the observer at jd to the Moon at jd - dt.
+    let mut dx = [0.0; 3];
+    for i in 0..3 {
+        dx[i] = ret.moon_bary[i] - xobs[i];
+    }
+    dt = light_time(&dx);
+    ret = pass(dt)?;
+
+    // D6: the speed of the position at t - dt(t) is its speed at t - dt times 1 - d(dt)/dt.
+    if need_speed {
+        let xx = &mut ret.moon_bary;
+        let cday = CLIGHT * 86400.0 / AUNIT;
+        let mut r = [0.0; 3];
+        for i in 0..3 {
+            r[i] = xx[i] - xobs[i];
+        }
+        let rr = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+        let mut rv = 0.0;
+        let mut vr = 0.0;
+        for i in 0..3 {
+            rv += r[i] / rr * (xx[i + 3] - xobs[i + 3]);
+            vr += r[i] / rr * xx[i + 3];
+        }
+        let dtdot = rv / (cday + vr);
+        for v in &mut xx[3..6] {
+            *v *= 1.0 - dtdot;
+        }
+    }
+    Ok((ret, dt))
+}
+
 #[cfg_attr(
     not(any(feature = "swisseph-files", feature = "jpl")),
     allow(dead_code)
@@ -2535,8 +2612,8 @@ fn apparent_moon<P: PositionProvider>(
     let pos = p.positions(Body::Earth, jd, true)?;
 
     // Heliocentric Moon (Swiss/JPL): heliocentric Moon at jd = moon_geo + earth_bary - sun_bary.
-    // Light-time dt is computed ONCE from this heliocentric distance (sweph.c:4138-4152, `xxm`),
-    // then the ephemeris is re-evaluated at t-dt to barycentric moon(t-dt) = moon_geo(t-dt) +
+    // Light-time dt starts from this heliocentric distance (`xxm`; SE3 adds a pass from the Sun,
+    // see `moon_light_time`), then the ephemeris is re-evaluated at t-dt to barycentric moon(t-dt) = moon_geo(t-dt) +
     // earth_bary(t-dt), minus the ORIGINAL-epoch Sun (xobs = SUNBARY(teval), cached across the
     // NO_SAVE re-eval — sweph.c:4168-4206). No deflection; SE3 aberration below.
     if flags.contains(CalcFlags::HELCTR) {
@@ -2547,12 +2624,16 @@ fn apparent_moon<P: PositionProvider>(
         }
         let mut xx = moon_helio;
         if !flags.contains(CalcFlags::TRUEPOS) {
-            let dist = (moon_helio[0] * moon_helio[0]
-                + moon_helio[1] * moon_helio[1]
-                + moon_helio[2] * moon_helio[2])
-                .sqrt();
-            let dt = dist * AUNIT / CLIGHT / 86400.0;
-            let ret = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
+            let (ret, _) = moon_light_time(
+                p,
+                jd,
+                &moon_helio,
+                &pos.sun_bary,
+                &moon_geo,
+                &pos,
+                need_speed,
+                config.se2_semantics,
+            )?;
             for i in 0..6 {
                 xx[i] = ret.moon_bary[i] - pos.sun_bary[i];
             }
@@ -2565,7 +2646,7 @@ fn apparent_moon<P: PositionProvider>(
 
     // Barycentric Moon (Swiss/JPL): moon_geo + earth_bary. No sun_bary subtraction — C's
     // app_pos_etc_moon sets xobs=0 for BARYCTR (sweph.c:4133-4137), so the "to correct
-    // center" step at sweph.c:4205 is a no-op. Single dt from |moon_bary|, same as HELCTR.
+    // center" step at sweph.c:4205 is a no-op. First dt from |moon_bary|, then `moon_light_time` as for HELCTR.
     if flags.contains(CalcFlags::BARYCTR) {
         let moon_geo = p.moon_geo(jd, true)?;
         let mut moon_bary = [0.0; 6];
@@ -2574,12 +2655,18 @@ fn apparent_moon<P: PositionProvider>(
         }
         let mut xx = moon_bary;
         if !flags.contains(CalcFlags::TRUEPOS) {
-            let dist = (moon_bary[0] * moon_bary[0]
-                + moon_bary[1] * moon_bary[1]
-                + moon_bary[2] * moon_bary[2])
-                .sqrt();
-            let dt = dist * AUNIT / CLIGHT / 86400.0;
-            xx = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?.moon_bary;
+            xx = moon_light_time(
+                p,
+                jd,
+                &moon_bary,
+                &[0.0; 6],
+                &moon_geo,
+                &pos,
+                need_speed,
+                config.se2_semantics,
+            )?
+            .0
+            .moon_bary;
         }
         return Ok(finish_helctr(xx, jd, flags, models, config.se2_semantics));
     }
@@ -2602,9 +2689,16 @@ fn apparent_moon<P: PositionProvider>(
     // Light-time
     let mut xobs2 = xobs;
     if !flags.contains(CalcFlags::TRUEPOS) {
-        let dist = (xx[0] * xx[0] + xx[1] * xx[1] + xx[2] * xx[2]).sqrt();
-        let dt = dist * AUNIT / CLIGHT / 86400.0;
-        let ret = retarded_moon_earth(p, jd, dt, &moon_geo, &pos)?;
+        let (ret, dt) = moon_light_time(
+            p,
+            jd,
+            &xx,
+            &xobs,
+            &moon_geo,
+            &pos,
+            need_speed,
+            config.se2_semantics,
+        )?;
         let offset_ret = topo_offset(jd - dt, flags, config, models);
         xobs2 = ret.earth_bary;
         for i in 0..6 {
