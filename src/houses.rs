@@ -537,12 +537,12 @@ fn fill_porphyry(
     ac
 }
 
-/// Polar-circle 180° shift shared by the quadrant-trisection systems (Campanus, Horizon,
-/// Savard-A, Regiomontanus): when the (co-)latitude falls within the polar circle relative to
+/// Polar-circle 180° shift shared by the quadrant-trisection systems (Campanus, Savard-A,
+/// Regiomontanus; Horizon uses SE3's east test for cusp 1 instead, D44): when the (co-)latitude falls within the polar circle relative to
 /// the ecliptic obliquity and the ascendant has landed on the wrong side of the meridian, flip
 /// `ac`, `mc`, and the four cusps adjacent to them. Cusps 4-9 are filled later by the
 /// post-switch opposite-cusp mirror, so they're intentionally excluded here. Port of the shared
-/// polar-handling tail in the `'C'`/`'H'`/`'J'`/`'R'` switch cases (e.g. swehouse.c:1071-1081).
+/// polar-handling tail in the `'C'`/`'J'`/`'R'` switch cases (e.g. swehouse.c:1071-1081).
 fn polar_shift_subset(cusps: &mut [f64; 37], ac: &mut f64, mc: &mut f64, lat: f64, eps: f64) {
     if lat.abs() >= 90.0 - eps && diff_degrees(*ac, *mc) < 0.0 {
         *ac = normalize_degrees(*ac + 180.0);
@@ -1328,8 +1328,20 @@ fn calc_h(
                 cusp_speeds[2] = asc_dash(th2 + 90.0 + xh2, fh2, sine, cose);
                 cusp_speeds[3] = asc_dash(th2 + 90.0 + xh1, fh1, sine, cose);
             }
-            // Polar-circle shift exactly as Campanus, evaluated against the co-latitude fi2.
-            polar_shift_subset(&mut cusps, &mut ac, &mut mc, fi2, eps);
+            // SE3 (D44, swehouse.c 1502-1520): cusp 1 must lie in the east. `asc1` on the
+            // co-latitude can return the western intersection of the prime vertical with the
+            // ecliptic (at the equator for half of all ARMC); then turn cusps 1-3, 10-12 by 180.
+            // `ac`/`mc` are left alone. SE 2.10.04 used the polar-circle shift of the other
+            // systems on fi2 (flipping ac/mc too), which missed the tropics.
+            let c1 = normalize_degrees(cusps[1] + 180.0);
+            let ra =
+                normalize_degrees((sind(c1) * cose).atan2(cosd(c1)) * crate::constants::RADTODEG);
+            let ha = normalize_degrees(th2 - 180.0 - ra);
+            if ha > 0.0 && ha < 180.0 {
+                for i in [1usize, 2, 3, 10, 11, 12] {
+                    cusps[i] = normalize_degrees(cusps[i] + 180.0);
+                }
+            }
             // Unconditional re-orientation into ecliptic-house ordering (swehouse.c:1141-1144).
             cusps[1] = normalize_degrees(cusps[1] + 180.0);
             cusps[2] = normalize_degrees(cusps[2] + 180.0);

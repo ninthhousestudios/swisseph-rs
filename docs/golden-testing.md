@@ -203,8 +203,8 @@ UNDOCUMENTED in §29.3).
 | se3, flipped by its task | nodes_se3 (233, new) · asteroid, plmoon, azalt, heliacal_internals (232) · sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) · calc_sweph, calc_jpl, file_boundary, fixstar_aya_boundary (231) |
 | se2 pending | utilities (238) |
 | se2 moshier | 14 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, fixstar_ayanamsa, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
-| split, files half se3 | riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) · calc_topo, heliacal, pheno (232) · truenode, nodaps, intp_apsides (233) · eclipse (234; files half now runs every section on Swiss) |
-| split, files half se2 pending | houses (236) · fixstar (237) · fictitious (241) |
+| split, files half se3 | riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) · calc_topo, heliacal, pheno (232) · truenode, nodaps, intp_apsides (233) · eclipse (234; files half now runs every section on Swiss) · houses (236) |
+| split, files half se2 pending | fixstar (237) · fictitious (241) |
 
 Re-attributed when 222 landed, by C probes against both oracles' `libswe.a` with model 9 forced
 in SE3. jpl_moon_edge: SE3 with model 9 still moves the apparent Moon by 2.5e-7° at the DE441

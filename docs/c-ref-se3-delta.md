@@ -371,7 +371,8 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `CalcH` case 'H' 1502–1520.
 - **Change:** SE2: only within polar circle (`|fi| >= 90 − ekl`, fi = transformed latitude) and `difdeg2n(ac, mc) < 0`: flip `ac`, `mc` and cusps 1–3, 10–12 by 180. SE3: `c1 = cusp[1]+180`, `ra = atan2(sin c1·cos e, cos c1)`, `ha = degnorm(th − 180 − ra)`; if `0 < ha < 180` flip cusps 1–3, 10–12; **`ac`/`mc` no longer flipped in this block** (the trailing `acmc < 0 → ac += 180` remains).
 - **Effect:** at the equator cusps 1–3, 11, 12 (and 10) differ by 180° for half of all ARMC (e.g. armc 215.7, lat 0); polar latitudes: ascmc[1] (MC) may differ by 180° vs SE2.
-- **API:** `swe_houses*` hsys 'H', `swe_house_pos` 'H'.
+- **API:** `swe_houses*` hsys 'H'. `swe_house_pos` 'H' is unchanged (identical in both versions; it rotates the body into horizontal coordinates and never reads the cusps).
+- **Port:** `calc_h` `HouseSystem::Horizon`, unconditional (no se2-pinned suite has 'H' cusps). houses files half flipped to se3; great_circle 'H' rows (3 of 150) changed and match (swisseph-rs/236).
 - **Attribution:** UNDOCUMENTED.
 
 ### D45 — Sidereal ECL_T0 / SSY_PLANE plane angle
@@ -542,7 +543,7 @@ No semantic change. JPL-related deltas live in sweph.c/swephlib.c: D14 (JPLHOR_A
 | D41 | pheno Saturn | UNDOCUMENTED | `swe_pheno` Saturn attr[4] | ≤ 0.034 mag |
 | D42 | rise/set | UNDOCUMENTED | `swe_rise_trans` 56–65° lat | ≤ 13 s |
 | D43 | transit | UNDOCUMENTED | `swe_rise_trans` MTRANS/ITRANSIT | ≤ 1.8 s |
-| D44 | houses 'H' | UNDOCUMENTED | `swe_houses*` 'H', `swe_house_pos` | 180° flips |
+| D44 | houses 'H' | UNDOCUMENTED | `swe_houses*` 'H' | 180° flips |
 | D45 | sidereal houses | (m) | houses ECL_T0/SSY_PLANE | ≤ 0.0004" |
 | D46 | heliacal | UNDOCUMENTED | `swe_heliacal*`, `swe_vis_limit_mag` | ~6e-8 rel |
 | D47 | fixed star dist speed | (g) | `swe_fixstar*` xx[5] | ≤ 100 % of value |
