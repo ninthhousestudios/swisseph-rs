@@ -49,9 +49,8 @@ fn golden_calc_jpl() {
 
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
-        ephe_path: Some(crate::ephe_dir()),
         jpl_filename: Some("de441.eph".to_string()),
-        ..crate::se2_config()
+        ..crate::se3_config()
     })
     .unwrap();
 

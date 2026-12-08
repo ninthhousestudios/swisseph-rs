@@ -183,8 +183,8 @@ UNDOCUMENTED in §29.3).
 | Outcome | Suites |
 |---|---|
 | se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
-| se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) |
-| se2 pending | asteroid, plmoon (232) · calc_sweph, calc_jpl (231) · azalt (232) · file_boundary (231) · fixstar_aya_boundary (231) · heliacal_internals (232) · utilities (238) |
+| se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) · calc_sweph, calc_jpl, file_boundary, fixstar_aya_boundary (231) |
+| se2 pending | asteroid, plmoon (232) · azalt (232) · heliacal_internals (232) · utilities (238) |
 | se2 moshier | 14 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, fixstar_ayanamsa, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
 | split, files half se3 | riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) |
 | split, files half se2 pending | truenode (233) · nodaps (233) · eclipse (234) · houses (236) · pheno (235, 232) · fixstar (237) · calc_topo (232) · heliacal (232) · fictitious (241) · intp_apsides (233, 232) |
@@ -211,6 +211,11 @@ topocentric observer (232) but not separable until it lands. pheno went from 24 
 SWIEPH Moon values to 8: horizontal parallax off by 6.3e-8 relative, the WGS84 Earth-radius ratio
 (D11, 232), and apparent magnitude off by 1.4e-7, not yet attributed. Every 230 suite fails with
 D4-D6 switched off.
+
+When 231 (D8) landed, calc_sweph, calc_jpl, file_boundary and fixstar_aya_boundary flipped to
+se3 and pass in full. The flip also surfaced a library bug: `get_ayanamsa_ex` with a star-based
+mode evaluated an unused speed sample at `jd - 0.001`, failing within 0.001 d after the first
+SE3 file starts (C evaluates only at `jd`).
 
 The split suites' files halves (swisseph-rs/240) were measured: each was run under both oracles
 and the outputs diffed per case group, then attributed to catalogue items. One diff had no
@@ -240,7 +245,7 @@ When golden tests fail for a multi-step pipeline, **measure before reasoning**:
 
 4. **Read the actual C source for FP work.** The C ref docs capture algorithm structure, not character-level evaluation order. For fidelity debugging, the ref doc is the wrong tool — read the `.c` file directly (or have an agent read it and report the exact expression structure).
 
-5. **SPEED3 amplifies position noise.** C's `calc_speed` returns the parabola's derivative at `t+dt`, `(x0 + x2 - 2*x1 + (x2 - x0)/2) / dt`. A position error ε per sample can move the speed by up to `~4*ε/dt`. For the Moon (`dt = 5e-5`) that is a gain of 8e4, so 1.5e-12° of per-sample noise (about 26 ulp at 346°, well inside the 1e-10 position bound) becomes 1.2e-7°/day. Measured at Moshier jd 2378496.3 (swisseph-rs/183): the Rust samples differ from C's by +1.58e-12 (t-dt), +1.42e-12 (t+dt) and -1.53e-12 (t), which predicts a 1.196e-7 speed gap against the observed 1.188e-7. Do not chase a Moon SPEED3 speed gap below ~2e-7 unless the per-sample positions differ by more than ~1e-11. Measure the three samples first.
+5. **SPEED3 amplifies position noise.** SE3's `calc_speed` returns the central difference `(x2 - x0) / 2` over the representable half step `((t + dt) - (t - dt)) / 2` (D8); a position error ε per sample moves the speed by up to `ε/dt`. SE 2.10.04 (`Se2Semantics::speed3`, still used by the se2 Moshier suites incl. speed3_edge) returned the parabola's derivative at `t+dt`, `(x0 + x2 - 2*x1 + (x2 - x0)/2) / dt`, with gain up to `~4*ε/dt`. For the Moon (`dt = 5e-5`) that SE2 gain is 8e4, so 1.5e-12° of per-sample noise (about 26 ulp at 346°, well inside the 1e-10 position bound) becomes 1.2e-7°/day. Measured at Moshier jd 2378496.3 (swisseph-rs/183): the Rust samples differ from C's by +1.58e-12 (t-dt), +1.42e-12 (t+dt) and -1.53e-12 (t), which predicts a 1.196e-7 speed gap against the observed 1.188e-7. Do not chase a Moon SPEED3 speed gap below ~2e-7 (SE2) / ~5e-8 (SE3) unless the per-sample positions differ by more than ~1e-11. Measure the three samples first.
 
 ## Deferred
 

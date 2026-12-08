@@ -47,8 +47,7 @@ fn body_from_c_id(id: i32) -> Body {
 fn golden_fixstar_aya_boundary() {
     let mut cfg = EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..crate::se2_config()
+        ..crate::se3_config()
     };
     cfg.set_sidereal_mode(27, 0.0, 0.0); // SE_SIDM_TRUE_CITRA
     let eph = Ephemeris::new(cfg).expect("Swiss ephemeris loads");

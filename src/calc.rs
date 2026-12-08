@@ -1156,11 +1156,14 @@ pub fn extract_ecl_nut(ecl_nut: &[f64; 6], flags: CalcFlags) -> [f64; 6] {
 }
 
 /// Internal: returns the finite-difference step (days) used for `SPEED3`
-/// numerical differentiation of `body`'s position.
-pub fn speed3_interval(body: Body) -> f64 {
+/// numerical differentiation of `body`'s position. TrueNode/OscuApogee use
+/// [`NODE_CALC_INTV`](crate::constants::NODE_CALC_INTV), or under [`Se2Semantics::speed3`]
+/// SE 2.10.04's [`NODE_CALC_INTV_MOSH`](crate::constants::NODE_CALC_INTV_MOSH) (D8).
+pub fn speed3_interval(body: Body, sem: Se2Semantics) -> f64 {
     match body {
         Body::Moon => MOON_SPEED_INTV,
-        Body::OscuApogee | Body::TrueNode => 0.1,
+        Body::OscuApogee | Body::TrueNode if sem.speed3 => crate::constants::NODE_CALC_INTV_MOSH,
+        Body::OscuApogee | Body::TrueNode => crate::constants::NODE_CALC_INTV,
         _ => PLAN_SPEED_INTV,
     }
 }
@@ -1187,16 +1190,34 @@ pub fn denormalize_positions(x0: &mut [f64; 24], x1: &[f64; 24], x2: &mut [f64; 
 }
 
 /// Internal: fills in `x1`'s speed components (indices 3..6, 9..12, 15..18,
-/// 21..24) via central-difference quadratic interpolation from the bracketing
-/// samples `x0`/`x2` taken `dt` days apart (C's `calc_speed`).
-pub fn calc_speed_3point(x1: &mut [f64; 24], x0: &[f64; 24], x2: &[f64; 24], dt: f64) {
-    // Quadratic interpolation derivative at t+dt (matches C's calc_speed).
+/// 21..24) from the samples `x0`/`x2` taken at `t - dt`/`t + dt` (C's `calc_speed`): the
+/// central difference `(x2 - x0) / 2` over the step actually representable,
+/// `((t + dt) - (t - dt)) / 2` (sweph.c:509-512, 6086-6098). Under [`Se2Semantics::speed3`]
+/// SE 2.10.04's derivative at `t + dt` of the parabola through the three samples, over the
+/// nominal `dt` (D8).
+pub fn calc_speed_3point(
+    x1: &mut [f64; 24],
+    x0: &[f64; 24],
+    x2: &[f64; 24],
+    t: f64,
+    dt: f64,
+    sem: Se2Semantics,
+) {
+    let step = if sem.speed3 {
+        dt
+    } else {
+        ((t + dt) - (t - dt)) / 2.0
+    };
     for base in [0, 6, 12, 18] {
         for j in 0..3 {
             let k = base + j;
             let b = (x2[k] - x0[k]) / 2.0;
-            let a = (x2[k] + x0[k]) / 2.0 - x1[k];
-            x1[k + 3] = (2.0 * a + b) / dt;
+            x1[k + 3] = if sem.speed3 {
+                let a = (x2[k] + x0[k]) / 2.0 - x1[k];
+                (2.0 * a + b) / step
+            } else {
+                b / step
+            };
         }
     }
 }

@@ -97,6 +97,7 @@ fn se2_config() -> EphemerisConfig {
             deltat_table_2033: true,
             apparent_speeds: true,
             moon_light_time: true,
+            speed3: true,
         },
         ..EphemerisConfig::default()
     }

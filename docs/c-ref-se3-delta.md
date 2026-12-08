@@ -81,6 +81,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** (1) TrueNode/OscuApogee step `NODE_CALC_INTV_MOSH` (0.1) → `NODE_CALC_INTV` (1e-4). (2) divisor `dt` → `((tjd+dt) - (tjd-dt))/2` (the step actually representable). (3) `calc_speed`: SE2 `a = (x2+x0)/2 - x1; v = (2a + b)/dt` (derivative at x2); SE3 `v = b/dt` (central difference at x1), `b = (x2 - x0)/2`.
 - **Effect:** SPEED3 speeds only. (3) up to 1.3e-3 deg/day topocentric Moon; (2) ≤ 9e-6 relative for Moon (≈1e-4 deg/day), ≤ 5e-6 relative for planets.
 - **API:** `swe_calc[_ut]` + SEFLG_SPEED3.
+- **Port:** `calc.rs` `speed3_interval` (node step) and `calc_speed_3point` (central difference over the representable half step), called from `context.rs` `calc_speed3`; `Se2Semantics::speed3` keeps SE2 for the se2 Moshier suites. The Moshier SPEED3 node step follows SE3 too. Verified: calc_sweph, calc_jpl, file_boundary, fixstar_aya_boundary pass against SE3 (swisseph-rs/231).
 - **Attribution:** UNDOCUMENTED.
 
 ### D9 — Topocentric observer on the true pole / apparent sidereal time

@@ -597,7 +597,9 @@ impl Ephemeris {
     ) -> Result<f64, Error> {
         let idx = crate::ayanamsa::sidereal_index(config);
         if crate::ayanamsa::FIXED_STAR_INDICES.contains(&idx) {
-            let (daya, _) = self.fixstar_ayanamsa(jd_tt, None, flags, config)?;
+            // C swe_get_ayanamsa_ex evaluates only at tjd (sweph.c:3089): no speed sample at
+            // tjd - 0.001, which would fail just after the ephemeris start (swisseph-rs/231).
+            let daya = self.fixstar_ayanamsa_single(jd_tt, None, flags, config)?;
             if !flags.contains(CalcFlags::NONUT) {
                 let dpsi = crate::nutation::nutation(jd_tt, flags, &config.astro_models).dpsi;
                 return Ok(daya + dpsi * crate::constants::RADTODEG);
@@ -3114,7 +3116,7 @@ impl Ephemeris {
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<CalcResult, Error> {
-        let dt = crate::calc::speed3_interval(body);
+        let dt = crate::calc::speed3_interval(body, config.se2_semantics);
         let inner_flags = flags & !CalcFlags::SPEED3;
 
         let (mut x0, x2000_0, _) = self.calc_inner(jd_tt - dt, jd_tt, body, inner_flags, config)?;
@@ -3152,7 +3154,7 @@ impl Ephemeris {
         }
 
         crate::calc::denormalize_positions(&mut x0, &x1, &mut x2);
-        crate::calc::calc_speed_3point(&mut x1, &x0, &x2, dt);
+        crate::calc::calc_speed_3point(&mut x1, &x0, &x2, jd_tt, dt, config.se2_semantics);
 
         // C's use_speed3 returns the caller's iflag, so a requested SPEED3 (without
         // SPEED, sweph.c:429) stays set. The TOPOCTR SPEED3 forced by plaus_iflag

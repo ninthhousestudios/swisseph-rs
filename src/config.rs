@@ -119,6 +119,11 @@ pub struct Se2Semantics {
     /// to `teval - dt` (D5, also `calc_pctr` with the Moon as body), and the speed scaled by
     /// `1 - d(dt)/dt` (D6).
     pub moon_light_time: bool,
+    /// SE 2.10.04 `SEFLG_SPEED3` (swisseph-rs/231): the parabola's derivative at `t + dt`
+    /// divided by the nominal `dt`, and a 0.1-day step for TrueNode/OscuApogee; instead of the
+    /// central difference at `t` divided by the representable half step
+    /// `((t + dt) - (t - dt)) / 2`, and `NODE_CALC_INTV` for the nodes (D8).
+    pub speed3: bool,
 }
 
 impl Se2Semantics {

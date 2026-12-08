@@ -40,8 +40,7 @@ fn body_from_c_id(id: i32) -> swisseph::Body {
 fn golden_calc_sweph() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..crate::se2_config()
+        ..crate::se3_config()
     })
     .unwrap();
     let cases = load();

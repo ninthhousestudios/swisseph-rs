@@ -102,7 +102,7 @@ fn golden_speed3_edge() {
             mixed_cases += 1;
         }
         let moseph = retflags & ephmask == CalcFlags::MOSEPH.bits();
-        let dt = swisseph::calc::speed3_interval(body);
+        let dt = swisseph::calc::speed3_interval(body, crate::se2_config().se2_semantics);
         let pos_eps = if moseph { MOSEPH_POS_EPS } else { 1e-10 };
         // A SPEED3 speed is (x2 - x0) / 2dt, so the position error budget of
         // the two outer samples bounds it. SPEED speeds as file_boundary.

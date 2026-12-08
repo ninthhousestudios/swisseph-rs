@@ -36,8 +36,7 @@ fn body_from_c_id(id: i32) -> Body {
 fn golden_file_boundary() {
     let eph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..crate::se2_config()
+        ..crate::se3_config()
     })
     .expect("Swiss ephemeris loads");
     let path = super::golden_data_path("file_boundary.json");

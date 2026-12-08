@@ -139,7 +139,12 @@ fn golden_partial_install() {
             }
             if let (false, Ok(r)) = (c.retflags < 0, &result) {
                 let speed_eps = if flags.contains(CalcFlags::SPEED3) {
-                    2.0 * WINDOW_POS_EPS / (2.0 * swisseph::calc::speed3_interval(body))
+                    2.0 * WINDOW_POS_EPS
+                        / (2.0
+                            * swisseph::calc::speed3_interval(
+                                body,
+                                crate::se2_config().se2_semantics,
+                            ))
                 } else {
                     WINDOW_SPEED_EPS
                 };

@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/231 (SE3: SPEED3 D8; every non-SPEED3 case matches SE3 since 230) */
+/* golden-oracle: se3 */
 /*
  * Generates golden reference data for the SwissEph (.se1) calc pipeline.
  * Same structure as gen_calc.c but uses SEFLG_SWIEPH instead of SEFLG_MOSEPH.
