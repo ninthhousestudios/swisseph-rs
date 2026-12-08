@@ -3556,20 +3556,20 @@ fn apparent_fictitious<P: PositionProvider>(
     let mut xxsp = [0.0; 3];
     let mut xobs2 = [0.0; 6];
     if !flags.contains(CalcFlags::TRUEPOS) {
-        // Speed pre-pass: estimate dt at t-1 (sweph.c:3428-3453)
-        // SE3 bug D59 (swisseph-rs/241): under HELCTR the pass at t - intv below takes the
-        // barycentric distance and the pass at t the heliocentric one; LT_SPEED_INTV divides that
-        // mismatch by 0.001 day instead of 1 (Vulcan lon speed off by 0.7 deg/day). Keep the
-        // 2.10.04 step there until 241 decides.
-        let lt_sem = if flags.contains(CalcFlags::HELCTR) {
-            Se2Semantics {
-                apparent_speeds: true,
-                ..config.se2_semantics
-            }
+        // Speed pre-pass: estimate dt at t - intv (sweph.c:3428-3453).
+        // C (2.10.04 and SE3) subtracts the observer here only when geocentric, so under HELCTR
+        // this pass takes the barycentric distance while the pass at t below takes the
+        // heliocentric one. The ~4e-5 d dt mismatch lands in xxsp; divided by SE3's
+        // LT_SPEED_INTV it is 1000x the 2.10.04 error (Vulcan lon speed 19.221 instead of
+        // 19.947 deg/day at J2000). SE3 semantics use the observer of the pass at t (unless
+        // BARYCTR) in both passes; `apparent_speeds` keeps 2.10.04 verbatim. D59, swisseph-rs/241.
+        let sem = config.se2_semantics;
+        let intv = lt_speed_intv(sem);
+        let sub_obs_sp = if sem.apparent_speeds {
+            is_geo
         } else {
-            config.se2_semantics
+            !flags.contains(CalcFlags::BARYCTR)
         };
-        let intv = lt_speed_intv(lt_sem);
         if need_speed {
             let xxsv_sp = [
                 pdp_x[0] - intv * pdp_x[3],
@@ -3579,7 +3579,7 @@ fn apparent_fictitious<P: PositionProvider>(
             let mut xxsp_tmp = xxsv_sp;
             for _ in 0..=1 {
                 let mut dx = xxsp_tmp;
-                if is_geo {
+                if sub_obs_sp {
                     for i in 0..3 {
                         dx[i] -= xobs[i] - intv * xobs[i + 3];
                     }
@@ -3597,7 +3597,7 @@ fn apparent_fictitious<P: PositionProvider>(
 
         // Main light-time loop (sweph.c:3696-3712). Since C 2.10.04 the observer is
         // subtracted unless BARYCTR — for HELCTR xobs is the Sun, so dt comes from the
-        // heliocentric distance. (The speed pre-pass above keeps the old geo-only gate.)
+        // heliocentric distance. (C's speed pre-pass above keeps the geo-only gate, D59.)
         for _ in 0..=1 {
             let mut dx = [xx[0], xx[1], xx[2]];
             if !flags.contains(CalcFlags::BARYCTR) {
@@ -3615,7 +3615,7 @@ fn apparent_fictitious<P: PositionProvider>(
         // Speed refinement: re-evaluate at t-dt (sweph.c:3472-3492)
         if need_speed {
             for i in 0..3 {
-                xxsp[i] = lt_speed_correction(pdp_x[i], xx[i], xxsp[i], lt_sem);
+                xxsp[i] = lt_speed_correction(pdp_x[i], xx[i], xxsp[i], sem);
             }
             let t = jd - dt;
             let pos_ret = p.positions(Body::Sun, t, true)?;

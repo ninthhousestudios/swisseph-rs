@@ -206,8 +206,7 @@ UNDOCUMENTED in §29.3).
 | se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
 | se3, flipped by its task | nodes_se3 (233, new) · asteroid, plmoon, azalt, heliacal_internals (232) · sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) · calc_sweph, calc_jpl, file_boundary, fixstar_aya_boundary (231) · utilities (238; adds negative centiseconds) |
 | se2 moshier | 13 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
-| split, files half se3 | fixstar, fixstar_ayanamsa (237; the ayanamsa files half is new, Swiss only) · riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) · calc_topo, heliacal, pheno (232) · truenode, nodaps, intp_apsides (233) · eclipse (234; files half now runs every section on Swiss) · houses (236) |
-| split, files half se2 pending | fictitious (241) |
+| split, files half se3 | fixstar, fixstar_ayanamsa (237; the ayanamsa files half is new, Swiss only) · riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) · calc_topo, heliacal, pheno (232) · truenode, nodaps, intp_apsides (233) · eclipse (234; files half now runs every section on Swiss) · houses (236) · fictitious (241; upstream fixed D59) |
 
 Re-attributed when 222 landed, by C probes against both oracles' `libswe.a` with model 9 forced
 in SE3. jpl_moon_edge: SE3 with model 9 still moves the apparent Moon by 2.5e-7° at the DE441
@@ -223,6 +222,7 @@ pctr fails only for ipl = Moon (D5, 230), and the non-Moon cases match at 1e-12.
 calc_helctr fails only on the Moon, and fixstar only on SgrA* (D49). truenode's ECL_T0 sidereal
 speeds come from D29 (233) through x2000, not from D13. fictitious matches SE3 in full,
 including the D59 bug, but the port keeps the 2.10.04 step for HELCTR until 241 decides.
+Upstream fixed D59 before 241 (see D59 in `docs/c-ref-se3-delta.md`).
 
 Re-attributed when 230 landed, the same way. calc_sweph, calc_jpl, file_boundary and
 fixstar_aya_boundary fail only on SPEED3 cases (231), every body. calc_topo fails on every body

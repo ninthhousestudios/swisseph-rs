@@ -27,7 +27,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
   - SE3: `xxsp = xx - LT_SPEED_INTV*xx[3]`, `dx -= xobs - LT_SPEED_INTV*xobs[3]`, `xxsp = (xx0 - xx - xxsp) / LT_SPEED_INTV`
 - **Effect:** apparent (non-TRUEPOS) speeds of planets, asteroids, fictitious bodies, planet-centric bodies. ~1e-7–1e-6 deg/day (Mars ~3e-7 observed). Positions unchanged.
 - **API:** `swe_calc[_ut]` + SPEED (no TRUEPOS), `swe_calc_pctr`.
-- **Port:** `calc.rs` `lt_speed_intv`/`lt_speed_correction` in `apparent_planet`, `pctr_light_time`, `apparent_fictitious`, and the Moshier niter=0 form in `calc_planet` (SE3 has no Moshier; same step). Fictitious HELCTR keeps 1 day (D59, swisseph-rs/241). `Se2Semantics::apparent_speeds` keeps SE2. Verified against SE3 C: every non-Moon, non-SPEED3 case of calc_sweph/calc_jpl/file_boundary, non-Moon pctr at 1e-12 (swisseph-rs/229).
+- **Port:** `calc.rs` `lt_speed_intv`/`lt_speed_correction` in `apparent_planet`, `pctr_light_time`, `apparent_fictitious`, and the Moshier niter=0 form in `calc_planet` (SE3 has no Moshier; same step). Fictitious HELCTR uses the same step, with the D59 fix. `Se2Semantics::apparent_speeds` keeps SE2. Verified against SE3 C: every non-Moon, non-SPEED3 case of calc_sweph/calc_jpl/file_boundary, non-Moon pctr at 1e-12 (swisseph-rs/229).
 - **Attribution:** UNDOCUMENTED.
 
 ### D2 — Aberration speed: perpendicular component only (`aberr_speed_acc`)
@@ -487,12 +487,13 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Effect:** extra search dir when no path set.
 - **Attribution:** UNDOCUMENTED.
 
-### D59 — Fictitious HELCTR light-time speed: mixed distances, amplified by D1 (SE3 bug)
-- **Where:** `app_pos_etc_plan_osc` 3516–3553 (2.10.04: 3683–3720).
-- **Change:** none in the code structure. The t−ε pass skips `xobs` for HELCTR (barycentric distance), the pass at t subtracts `xobs` = Sun (heliocentric distance). Both versions have the mismatch; D1 divides the resulting `xxsp` error by 0.001 d instead of 1 d, so it grows 1000×. `app_pos_etc_plan` (planets) uses one distance in both passes and is unaffected.
-- **Effect:** fictitious bodies with HELCTR|SPEED, speeds only: Vulcan lon speed 19.947 → 19.221 °/d at J2000 (TRUEPOS 19.947 in both), Uranians ~1e-4 °/d. Found by the swisseph-rs/240 split (fictitious Swiss half), not by the source diff.
+### D59 — Fictitious HELCTR light-time speed: mixed distances, amplified by D1 (SE3 bug, fixed upstream)
+- **Where:** `app_pos_etc_plan_osc` 3516–3553 (2.10.04: 3683–3720); fixed in `../swisseph3` 62c91c7 (se3work e117c89, "heliocentric speed of the fictitious bodies consistent with the position"), now 3585–3605.
+- **Change:** before the fix the t−ε pass skipped `xobs` for HELCTR (barycentric distance) while the pass at t subtracts `xobs` = Sun (heliocentric distance). 2.10.04 has the same mismatch, but D1 divides the resulting `xxsp` error by 0.001 d instead of 1 d, so it grew 1000×. The fix subtracts `xobs` in the t−ε pass too unless BARYCTR. `app_pos_etc_plan` (planets) uses one distance in both passes and was never affected.
+- **Effect:** fictitious bodies with HELCTR|SPEED, speeds only. Bug: Vulcan lon speed 19.221 °/d at J2000 (fixed and TRUEPOS: 19.947), White Moon ~7e-3, Uranians ~1e-4 °/d. 2.10.04 (1-day step) differs from the fixed value by up to 1e-3 °/d (Vulcan). Found by the swisseph-rs/240 split (fictitious Swiss half), not by the source diff.
 - **API:** `swe_calc[_ut]` SE_FICT_OFFSET.. + HELCTR + SPEED (no TRUEPOS).
-- **Attribution:** UNDOCUMENTED (SE3 bug). Port decision in swisseph-rs/241.
+- **Port:** `calc.rs` `apparent_fictitious` uses the observer of the pass at t in the t−ε pass unless BARYCTR. `Se2Semantics::apparent_speeds` keeps the 2.10.04 geocentric-only gate, so Moshier HELCTR rows still match the se2 oracle. Verified: the fictitious files half (se3, the fixed C) matches in full; reverting the gate reproduces exactly the old SE3 values (48 HELCTR|SPEED rows, 74 component diffs). `tests/golden/fictitious.rs::fictitious_helctr_lt_speed` checks the light-time speed against a finite difference of the light-time displacement, independently of C (swisseph-rs/241).
+- **Attribution:** UNDOCUMENTED (SE3 bug, fixed upstream without a changelog entry).
 
 ---
 
@@ -564,4 +565,4 @@ No semantic change. JPL-related deltas live in sweph.c/swephlib.c: D14 (JPLHOR_A
 | D56 | main asteroid range | (a) / UNDOCUMENTED | SE_CERES..SE_VESTA, asteroids | ERR outside |
 | D57 | read error (stateful) | UNDOCUMENTED | file errors | none |
 | D58 | default path | UNDOCUMENTED | path search | config |
-| D59 | fictitious HELCTR speed | UNDOCUMENTED (SE3 bug) | `swe_calc` fictitious HELCTR SPEED | ≤ 0.74 °/d — decide in 241 |
+| D59 | fictitious HELCTR speed | UNDOCUMENTED (SE3 bug, fixed upstream 62c91c7) | `swe_calc` fictitious HELCTR SPEED | ≤ 0.74 °/d; ported as fixed (241) |

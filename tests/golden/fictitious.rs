@@ -108,3 +108,56 @@ fn golden_fictitious() {
         panic!("{n} element failures (showing first 200)");
     }
 }
+
+/// D59 (swisseph-rs/241): independent check of the HELCTR|SPEED light-time speed, which SE3 C
+/// got wrong (mixed barycentric/heliocentric distance) until se3work e117c89. The light-time
+/// part of the speed, apparent minus TRUEPOS, must equal the time derivative of the light-time
+/// displacement, apparent minus TRUEPOS position (central difference, h = 0.01 d).
+/// The difference cancels the element rates that the Keplerian velocity of `osc_el_plan` leaves
+/// out (Vulcan's position derivative differs from its speed by ~0.03 deg/day in C too).
+/// Measured: Vulcan <= 2.5e-6 deg/day (the back-extrapolation uses that velocity), the others
+/// <= 1.2e-8. The bug fails it on every body (Vulcan 0.73 deg/day, White Moon 7e-3, Uranians
+/// up to 1.3e-4).
+#[test]
+fn fictitious_helctr_lt_speed() {
+    let eph = Ephemeris::new(EphemerisConfig {
+        ephemeris_source: EphemerisSource::Swiss,
+        ..crate::files_config("fictitious")
+    })
+    .unwrap();
+    let base = CalcFlags::SWIEPH | CalcFlags::HELCTR;
+    let h = 0.01;
+    let mut failures = Vec::new();
+    for ipl in [40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 55, 56] {
+        let body = Body::fictitious(ipl).unwrap();
+        let eps = if ipl == 55 { 1e-5 } else { 5e-8 };
+        for jd in [2451545.0, 2415020.0, 2460600.5, 2305447.5] {
+            let pos = |t: f64, f: CalcFlags| eph.calc(t, body, f).unwrap().data;
+            let app = pos(jd, base | CalcFlags::SPEED);
+            let tru = pos(jd, base | CalcFlags::SPEED | CalcFlags::TRUEPOS);
+            let (ap, am) = (pos(jd + h, base), pos(jd - h, base));
+            let (tp, tm) = (
+                pos(jd + h, base | CalcFlags::TRUEPOS),
+                pos(jd - h, base | CalcFlags::TRUEPOS),
+            );
+            for k in 0..3 {
+                let mut lt_p = ap[k] - tp[k];
+                let mut lt_m = am[k] - tm[k];
+                if k == 0 {
+                    lt_p = (lt_p + 180.0).rem_euclid(360.0) - 180.0;
+                    lt_m = (lt_m + 180.0).rem_euclid(360.0) - 180.0;
+                }
+                let fd = (lt_p - lt_m) / (2.0 * h);
+                let diff = (app[3 + k] - tru[3 + k] - fd).abs();
+                if diff > eps {
+                    failures.push(format!(
+                        "body={ipl} jd={jd:.1} [{}]: light-time speed {:.3e}, d/dt of displacement {fd:.3e}, diff {diff:.3e} (eps {eps:.0e})",
+                        3 + k,
+                        app[3 + k] - tru[3 + k]
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
