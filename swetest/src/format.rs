@@ -722,8 +722,8 @@ fn format_char(
                 swisseph::nodaps::NodApsMethod::OSCU
             };
             let result = eph
-                .nod_aps_after_calc(ctx.tjd_tt, body, ctx.args.build_iflag(), imeth)
-                .lib_ok_or_rejected(format_args!("nod_aps_after_calc({body:?}, {imeth:?})"))?;
+                .nod_aps(ctx.tjd_tt, body, ctx.args.build_iflag(), imeth)
+                .lib_ok_or_rejected(format_args!("nod_aps({body:?}, {imeth:?})"))?;
             let use_dms_here = ctx.args.dms;
             let mut s = if use_dms_here {
                 dms(result.ascending[0], rflag | DmsFlags::ZODIAC, ep)
@@ -747,16 +747,16 @@ fn format_char(
             };
             let iflag = ctx.args.build_iflag();
             let result = eph
-                .nod_aps_after_calc(ctx.tjd_tt, body, iflag, imeth)
-                .lib_ok_or_rejected(format_args!("nod_aps_after_calc({body:?}, {imeth:?})"))?;
+                .nod_aps(ctx.tjd_tt, body, iflag, imeth)
+                .lib_ok_or_rejected(format_args!("nod_aps({body:?}, {imeth:?})"))?;
             let mut s = fmt_decimal(result.perihelion[0], ep);
             s.push_str(gap);
             s.push_str(&fmt_decimal(result.aphelion[0], ep));
             // focal point
             let imeth_foc = imeth | swisseph::nodaps::NodApsMethod::FOPOINT;
             if let Some(foc) = eph
-                .nod_aps_after_calc(ctx.tjd_tt, body, iflag, imeth_foc)
-                .lib_ok_or_rejected(format_args!("nod_aps_after_calc({body:?}, {imeth_foc:?})"))
+                .nod_aps(ctx.tjd_tt, body, iflag, imeth_foc)
+                .lib_ok_or_rejected(format_args!("nod_aps({body:?}, {imeth_foc:?})"))
             {
                 s.push_str(gap);
                 s.push_str(&fmt_decimal(foc.aphelion[0], ep));

@@ -151,8 +151,8 @@ src/
 ├── moshier/
 │   ├── mod.rs          — PlantTbl struct, PLANETS array re-export, element-count tests
 │   ├── backend.rs      — compute() public API, compute_pipeline() for calc.rs, embofs_mosh, planet/earth velocity helpers, Body dispatch; both entry points apply C's swi_moshmoon (Moon, ±0.2 d) then swi_moshplan (Earth, ±0.3 d) range gates (swisseph-rs/199)
-│   ├── moon.rs         — moshmoon2() lunar series evaluator: MeanElements, mean_elements(), chewm(), moon1–4 (run via moon_polar(t, &MeanElements, &PlanetaryElements)), mean_node(), mean_apogee(), correction interpolation; intp_apsides_polar(jd, apogee) — swi_intp_apsides port (parabolic search over MP for the extremal Moshier lunar distance; result is the LAST pass's centre sample before its own correction)
-│   ├── moon_tables.rs  — generated const arrays: LR/MB/LRT/BT/LRT2/BT2 + z[25] + MEAN_NODE_CORR[304] + MEAN_APSIS_CORR[304]
+│   ├── moon.rs         — moshmoon2() lunar series evaluator: MeanElements, mean_elements(), chewm(), moon1–4 (run via moon_polar(t, &MeanElements, &PlanetaryElements)), mean_node(), mean_apogee(), mean_lunar_elements() — all take a MeanElementCorr (Se2 | Uncorrected | De431 | De441, SE3 D24; picked by Ephemeris::mean_element_corr from the DE number, swisseph-rs/233) for the correction interpolation; intp_apsides_polar(jd, apogee) — swi_intp_apsides port (parabolic search over MP for the extremal Moshier lunar distance; result is the LAST pass's centre sample before its own correction)
+│   ├── moon_tables.rs  — generated const arrays: LR/MB/LRT/BT/LRT2/BT2 + z[25] + MEAN_NODE_CORR[304] + MEAN_APSIS_CORR[304] (SE2, Gregorian grid) + MEAN_{NODE,APSIS}_CORR_DE{441,431} (SE3, Julian grid; APSIS_DE441 has 305 entries)
 │   ├── planets.rs      — moshplan2() series evaluator, sscc() harmonic recurrence, fundamental argument constants
 │   └── tables.rs       — generated const arrays: 9 planet tables (do not hand-edit, see scripts/gen_moshier_tables.py)
 ├── jpl/
@@ -558,8 +558,9 @@ src/
 │                          osculating: ecl->equ, precess to J2000, barycenter/observer,
 │                          deflect_light+aberr_light, precess back, app_pos_rest tail,
 │                          apply_sidereal, extract_output). prior_calc_flags/oec_flags: C's
-                          date-keyed swed.oec cache — Ephemeris::nod_aps_after_calc (what swetest
-                          calls) models swe_nod_aps right after swe_calc(te,_,flags): without SPEED
+                          date-keyed swed.oec cache — Ephemeris::nod_aps_after_calc (SE2 semantics
+                          only; SE3 has no leak, D15, swisseph-rs/233) models swe_nod_aps right
+                          after swe_calc(te,_,flags): without SPEED
                           the obliquity at te keeps the caller's JPLHOR_APPROX model, via
                           calc::plan_for_osc_elem_with + the A.5 oe; nutation does NOT leak
                           (swecl.c:5248 refreshes it) (swisseph-rs/207). Goes through calc/context, not backends
@@ -888,6 +889,10 @@ tests/
 │                          EXCEPT Moshier node/apogee speed relaxed to 5e-6 for the documented C
 │                          global-cache finite-difference artifact — see CLAUDE.md
 │                          <stateless_tolerance> §3)
+│   ├── nodes_se3.rs     — se3 golden tests (gen_nodes_se3.c, swisseph-rs/233): MeanNode/MeanApogee
+│                          calc (D24 tables, -7450..15000, band edges; Swiss+JPL; all frames +
+│                          sidereal), nod_aps (Moon mean D24, planets mean/osc, J2000/SIDEREAL D26/D28),
+│                          after_calc (D15: calc+nod_aps under JPLHOR equals stateless nod_aps)
 │   ├── nodaps.rs        — golden tests for swe_nod_aps mean (swisseph-rs/85) + osculating
 │                          (swisseph-rs/86) branches. mean: 200 Moshier cases — 10 bodies
 │                          {Sun/Moon/Mercury..Neptune/Earth} × 4 epochs (incl. pre-1900) × 5 flags

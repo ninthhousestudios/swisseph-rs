@@ -242,6 +242,21 @@ pub(crate) fn nod_aps(
 
     // A.2 — setup. Strip the JPL-Horizons approximation bits (swecl.c:5121).
     let flags = flags & !(CalcFlags::DPSIDEPS_1980 | CalcFlags::JPLHOR_APPROX);
+    let sem = eph.config().se2_semantics;
+    // D28 (swisseph-rs/233): SE3 drops nutation from J2000 and sidereal output, as
+    // `plaus_iflag` does for `swe_calc` (swecl.c:5114-5117), before `iflg0` is built.
+    let flags = if !sem.nodes_apsides && flags.intersects(CalcFlags::J2000 | CalcFlags::SIDEREAL) {
+        flags | CalcFlags::NONUT
+    } else {
+        flags
+    };
+    // D15: SE3 resets its obliquity/nutation caches when the JPLHOR bits change, so the
+    // preceding `swe_calc`'s Horizons obliquity no longer leaks in.
+    let prior_calc_flags = if sem.nodes_apsides {
+        prior_calc_flags
+    } else {
+        None
+    };
     let t = (tjd_et - J2000) / 36525.0;
     let do_focal_point = method.contains(NodApsMethod::FOPOINT);
     let method = method - NodApsMethod::FOPOINT; // strip FOPOINT for dispatch
@@ -269,7 +284,9 @@ pub(crate) fn nod_aps(
     // A.4 (osculating): the instantaneous two-body ellipse. Pluto/asteroids/
     // fictitious bodies always fall here (mean_eligible is false for them).
     let (mut points, ellipse_is_bary, is_true_nodaps) = if use_mean {
-        (mean_branch(ipl, t, do_focal_point), false, false)
+        let source = eph.effective_config(flags, eph.config()).ephemeris_source;
+        let corr = eph.mean_element_corr(source, sem);
+        (mean_branch(ipl, t, do_focal_point, corr, sem), false, false)
     } else {
         let (points, ellipse_is_bary) =
             osculating_branch(eph, tjd_et, ipli, flags, method, do_focal_point, oec_flags)?;
@@ -303,7 +320,13 @@ pub(crate) fn nod_aps(
 /// A.3 — mean node/apsis vectors for a mean-eligible body. Returns the four
 /// six-vectors `[ascending, descending, perihelion, aphelion]` in heliocentric
 /// ecliptic-of-date cartesian (pos + speed). Faithful port of swecl.c:5161-5245.
-fn mean_branch(ipl: Body, t: f64, do_focal_point: bool) -> [[f64; 6]; 4] {
+fn mean_branch(
+    ipl: Body,
+    t: f64,
+    do_focal_point: bool,
+    corr: crate::calc::MeanElementCorr,
+    sem: Se2Semantics,
+) -> [[f64; 6]; 4] {
     let mut xna = [0.0f64; 6];
     let mut xnd = [0.0f64; 6];
     let mut xpe = [0.0f64; 6];
@@ -316,6 +339,7 @@ fn mean_branch(ipl: Body, t: f64, do_focal_point: bool) -> [[f64; 6]; 4] {
         let (node, dnode, peri, dperi) = crate::calc::mean_lunar_elements(
             // tjd_et back out of t: t = (tjd - J2000)/36525.
             t * 36525.0 + J2000,
+            corr,
         );
         xna[0] = node;
         xna[3] = dnode;
@@ -365,6 +389,11 @@ fn mean_branch(ipl: Body, t: f64, do_focal_point: bool) -> [[f64; 6]; 4] {
     xpe[0] = normalize_deg(xpe[0] + xna[0]);
     xpe[3] = normalize_deg(xpe[3] + xna[0] + xna[3]);
     xpe[3] = normalize_deg(xpe[3] - xpe[0]);
+    // D25 (swecl.c:5195): SE3 turns the auxiliary latitude into a speed. SE 2.10.04
+    // returned the latitude at the auxiliary epoch as the latitude speed.
+    if !sem.nodes_apsides {
+        xpe[4] -= xpe[1];
+    }
 
     xpe[2] = sema * (1.0 - ecce);
     xpe[5] = (sema + vsema) * (1.0 - ecce - vecce) - xpe[2];
@@ -516,16 +545,18 @@ fn osculating_branch(
         let ts = if istart == iend { tjd_et } else { t };
         let mut raw = eph.nodaps_osc_body_j2000(ts, ipli, ellipse_is_bary, flags)?;
         // C's sample is `swe_calc(.., SEFLG_J2000 ..)`, whose output app_pos
-        // already ICRS->J2000-biased (sweph.c:2999/4296/4476/4523);
-        // swi_plan_for_osc_elem then biases it AGAIN (sweph.c:6049). The
-        // double bias is C's actual behaviour (swisseph-rs/187).
-        frame_bias(
-            &mut raw,
-            ts,
-            iflg0,
-            &osc_models,
-            FrameTransform::GcrsToJ2000,
-        );
+        // already ICRS->J2000-biased (sweph.c:2999/4296/4476/4523). SE 2.10.04's
+        // swi_plan_for_osc_elem then biases it AGAIN (sweph.c:6049; swisseph-rs/187);
+        // SE3 passes SEFLG_ICRS to skip that (D27, swecl.c:5283-5285).
+        if eph.config().se2_semantics.nodes_apsides {
+            frame_bias(
+                &mut raw,
+                ts,
+                iflg0,
+                &osc_models,
+                FrameTransform::GcrsToJ2000,
+            );
+        }
         // Without SPEED the single sample sits at `tjd_et`, where C reads the
         // cached obliquity (see `oec_flags`).
         if istart == iend {
@@ -702,6 +733,13 @@ pub(crate) fn transform_nodaps_output(
     } else {
         obliquity(tjd_et, oec_flags, models)
     };
+    // The points are in the ecliptic of date. SE3 leaves it with the obliquity of date
+    // also under J2000 (D26, swecl.c:5447-5451); SE 2.10.04 used `oe`.
+    let oe_equ = if flags.contains(CalcFlags::J2000) && !eph.config().se2_semantics.nodes_apsides {
+        obliquity(tjd_et, oec_flags, models)
+    } else {
+        oe
+    };
 
     // Observer frame at tjd_et (xsun / xear / topo), then A.5.1's xobs selection.
     let frame0 = eph.nodaps_observer(tjd_et, flags)?;
@@ -752,8 +790,8 @@ pub(crate) fn transform_nodaps_output(
             xp[3..6].copy_from_slice(&v);
         }
         // Ecliptic -> equatorial (rotate by -obliquity), pos + speed.
-        let p = rotate_x_sincos([xp[0], xp[1], xp[2]], -oe.sin_eps, oe.cos_eps);
-        let v = rotate_x_sincos([xp[3], xp[4], xp[5]], -oe.sin_eps, oe.cos_eps);
+        let p = rotate_x_sincos([xp[0], xp[1], xp[2]], -oe_equ.sin_eps, oe_equ.cos_eps);
+        let v = rotate_x_sincos([xp[3], xp[4], xp[5]], -oe_equ.sin_eps, oe_equ.cos_eps);
         xp[0..3].copy_from_slice(&p);
         xp[3..6].copy_from_slice(&v);
         if is_true_nodaps && !flags.contains(CalcFlags::NONUT) {
@@ -855,8 +893,18 @@ pub(crate) fn transform_nodaps_output(
 
         // --- sidereal projection (ECL_T0 / SSY_PLANE rigorous, or ayanamsa) ---
         if flags.contains(CalcFlags::SIDEREAL) {
-            // swe_nod_aps's sidereal tail runs outside any swe_calc: no tjd_calc.
-            eph.apply_sidereal(&mut xreturn, &x2000, tjd_et, None, flags, eph.config())?;
+            // swe_nod_aps's sidereal tail runs outside any swe_calc: no tjd_calc. Its
+            // traditional branch subtracts the ayanamsa from the longitude only, not its
+            // rate from the speed (swecl.c:5587-5592; swisseph-c-potential-bugs.md §14).
+            eph.apply_sidereal_with(
+                &mut xreturn,
+                &x2000,
+                tjd_et,
+                None,
+                flags,
+                eph.config(),
+                false,
+            )?;
         }
 
         out[ij] = extract_output(&xreturn, flags);

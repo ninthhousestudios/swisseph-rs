@@ -40,6 +40,7 @@ mod moshier_moon;
 mod moshier_planet;
 mod moshier_se3_speeds;
 mod nodaps;
+mod nodes_se3;
 mod nutation;
 mod obliquity_bias;
 mod orbit;
@@ -100,6 +101,7 @@ fn se2_config() -> EphemerisConfig {
             speed3: true,
             topo_observer: true,
             earth_ellipsoid: true,
+            nodes_apsides: true,
         },
         ..EphemerisConfig::default()
     }

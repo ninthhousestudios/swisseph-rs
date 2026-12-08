@@ -132,6 +132,16 @@ pub struct Se2Semantics {
     /// SE 2.10.04 Earth ellipsoid (swisseph-rs/232): equatorial radius 6378136.6 m and flattening
     /// 1/298.25642, instead of WGS84 6378137.0 m and 1/298.257223563 (D11, heliacal `Ra` D46).
     pub earth_ellipsoid: bool,
+    /// SE 2.10.04 nodes, apsides and mean lunar elements (swisseph-rs/233): one DE431-derived
+    /// mean node/apogee correction table on a Gregorian grid instead of SE3's tables chosen by
+    /// the ephemeris DE number (D24); in `nod_aps`, the mean perihelion/aphelion latitude speed
+    /// left as an auxiliary position (D25), the J2000 obliquity for the ecliptic-to-equator
+    /// step with `J2000` (D26), the frame bias applied twice to the osculating samples (D27),
+    /// nutation kept with `J2000`/`SIDEREAL` (D28), and the obliquity cache of a preceding
+    /// `swe_calc` emulated by `nod_aps_after_calc` (D15); no obliquity rate in the equatorial
+    /// speed of the true node and osculating apogee (D29); and the interpolated apsides'
+    /// light-time correction skipping x (D30).
+    pub nodes_apsides: bool,
 }
 
 impl Se2Semantics {

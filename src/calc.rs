@@ -190,8 +190,22 @@ pub(crate) fn ecl_obliquity_rate(
     nut: Option<(&NutationType, &NutationType)>,
     sem: Se2Semantics,
 ) -> Option<f64> {
-    if sem.apparent_speeds || !flags.contains(CalcFlags::SPEED) || flags.contains(CalcFlags::J2000)
-    {
+    if sem.apparent_speeds {
+        return None;
+    }
+    obliquity_rate(teps, flags, models, nut)
+}
+
+/// The obliquity rate (radians/day) shared by [`ecl_obliquity_rate`] (D3) and SE3
+/// `equ_speed_obliquity_rate` (sweph.c:2839-2849, D29), without a semantics switch. `None`
+/// without SPEED or with SEFLG_J2000.
+fn obliquity_rate(
+    teps: f64,
+    flags: CalcFlags,
+    models: &AstroModels,
+    nut: Option<(&NutationType, &NutationType)>,
+) -> Option<f64> {
+    if !flags.contains(CalcFlags::SPEED) || flags.contains(CalcFlags::J2000) {
         return None;
     }
     let mut deps =
@@ -1232,24 +1246,24 @@ fn mean_element_pipeline(
     // Ecliptic polar → ecliptic cartesian (with speed)
     let cart = polar_to_cartesian_with_speed(*xx);
     *xx = cart;
-    ecl_of_date_pipeline(xx, jd, flags, models, true, sem)
+    ecl_of_date_pipeline(xx, jd, flags, models, EclOfDateCaller::MeanElement, sem)
 }
 
 /// Output stage shared by the mean elements (`app_pos_etc_mean`) and the
 /// interpolated apsides (`intp_apsides`): `xx` is a mean-ecliptic-of-date
 /// cartesian 6-vector carrying no nutation. Rotates to the equator of date,
 /// builds the SIDEREAL `x2000`, re-projects for J2000, and finishes with
-/// [`app_pos_rest`] (forward nutation, true ecliptic). `guard_j2000` skips the
-/// sidereal `x2000` precession at exactly J2000, as `app_pos_etc_mean` does;
-/// `intp_apsides` precesses unconditionally (sweph.c:5965).
+/// [`app_pos_rest`] (forward nutation, true ecliptic). See [`EclOfDateCaller`] for
+/// what differs between the two.
 fn ecl_of_date_pipeline(
     xx: &mut [f64; 6],
     jd: f64,
     flags: CalcFlags,
     models: &AstroModels,
-    guard_j2000: bool,
+    caller: EclOfDateCaller,
     sem: Se2Semantics,
 ) -> OscOutput {
+    let guard_j2000 = caller == EclOfDateCaller::MeanElement;
     // Ecliptic → equatorial: rotate by -obliquity of date
     let eps_date = obliquity(jd, flags, models);
     let pos_eq = rotate_x_sincos([xx[0], xx[1], xx[2]], -eps_date.sin_eps, eps_date.cos_eps);
@@ -1331,17 +1345,33 @@ fn ecl_of_date_pipeline(
         None
     };
 
-    let eps_rate = ecl_obliquity_rate(
-        jd,
-        flags,
-        models,
-        nutv.as_ref().map(|nv| (&nut_val, nv)),
-        sem,
-    );
+    let eps_rate = match caller {
+        EclOfDateCaller::MeanElement => ecl_obliquity_rate(
+            jd,
+            flags,
+            models,
+            nutv.as_ref().map(|nv| (&nut_val, nv)),
+            sem,
+        ),
+        EclOfDateCaller::IntpApsis => None,
+    };
     (
         app_pos_rest(xx, flags, &eps, &nut_val, nutv.as_ref(), eps_rate),
         x2000,
     )
+}
+
+/// Which C tail [`ecl_of_date_pipeline`] stands in for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EclOfDateCaller {
+    /// `app_pos_etc_mean` + `app_pos_rest` (mean node/apogee): the sidereal `x2000`
+    /// precession is skipped at exactly J2000 (`teval != J2000`), and SE3 adds the
+    /// obliquity rate to the ecliptic speed (D3).
+    MeanElement,
+    /// `intp_apsides`' own tail (sweph.c:5750-5815): `x2000` precessed unconditionally,
+    /// and no obliquity rate, SE3 included (it never calls `ecl_speed_obliquity_rate`;
+    /// swisseph-rs/233).
+    IntpApsis,
 }
 
 /// Mean lunar node & perigee longitudes + speeds (degrees, degrees/day) for
@@ -1349,9 +1379,11 @@ fn ecl_of_date_pipeline(
 /// [`crate::moshier::moon::mean_lunar_elements`] so the `nodaps` app module
 /// reaches it through `calc` rather than depending on a backend directly
 /// (`app-uses-calc-not-backends`).
-pub fn mean_lunar_elements(tjd: f64) -> (f64, f64, f64, f64) {
-    crate::moshier::moon::mean_lunar_elements(tjd)
+pub fn mean_lunar_elements(tjd: f64, corr: MeanElementCorr) -> (f64, f64, f64, f64) {
+    crate::moshier::moon::mean_lunar_elements(tjd, corr)
 }
+
+pub(crate) use crate::moshier::moon::MeanElementCorr;
 
 /// Internal: computes the mean lunar node's apparent position for `SE_MEAN_NODE`,
 /// running the shared mean-element pipeline (ecliptic-to-equatorial rotation,
@@ -1361,9 +1393,10 @@ pub fn calc_mean_node(
     flags: CalcFlags,
     models: &AstroModels,
     sem: Se2Semantics,
+    corr: MeanElementCorr,
 ) -> Result<OscOutput, Error> {
-    let pos = crate::moshier::moon::mean_node(jd)?;
-    let pos_prev = crate::moshier::moon::mean_node(jd - MEAN_NODE_SPEED_INTV)?;
+    let pos = crate::moshier::moon::mean_node(jd, corr)?;
+    let pos_prev = crate::moshier::moon::mean_node(jd - MEAN_NODE_SPEED_INTV, corr)?;
 
     let mut xx = [0.0; 6];
     xx[0] = pos[0];
@@ -1394,9 +1427,10 @@ pub fn calc_mean_apogee(
     flags: CalcFlags,
     models: &AstroModels,
     sem: Se2Semantics,
+    corr: MeanElementCorr,
 ) -> Result<OscOutput, Error> {
-    let pos = crate::moshier::moon::mean_apogee(jd)?;
-    let pos_prev = crate::moshier::moon::mean_apogee(jd - MEAN_NODE_SPEED_INTV)?;
+    let pos = crate::moshier::moon::mean_apogee(jd, corr)?;
+    let pos_prev = crate::moshier::moon::mean_apogee(jd - MEAN_NODE_SPEED_INTV, corr)?;
 
     let mut xx = [0.0; 6];
     xx[0] = pos[0];
@@ -1418,8 +1452,9 @@ pub fn calc_mean_apogee(
 /// the ephemeris source; the caller handles HELCTR/BARYCTR and the date range.
 ///
 /// C quirks kept: the sample epochs accumulate `t += 0.1` from `jd - 0.1`; the
-/// speed is a plain central difference in the mean-ecliptic-of-date polar frame;
-/// the light-time loop starts at `i = 1`, correcting only y and z.
+/// speed is a plain central difference in the mean-ecliptic-of-date polar frame.
+/// Under [`Se2Semantics::nodes_apsides`] the light-time loop starts at `i = 1`,
+/// correcting only y and z (SE 2.10.04).
 pub fn calc_intp_apsis(
     jd: f64,
     apogee: bool,
@@ -1446,9 +1481,12 @@ pub fn calc_intp_apsis(
     let mut xx = polar_to_cartesian_with_speed(xx);
     if !flags.contains(CalcFlags::TRUEPOS) {
         let dt = (xx[0] * xx[0] + xx[1] * xx[1] + xx[2] * xx[2]).sqrt() * AUNIT / CLIGHT / 86400.0;
-        // C's loop starts at i = 1 (sweph.c:5927): x is left uncorrected.
-        xx[1] -= dt * xx[4];
-        xx[2] -= dt * xx[5];
+        // SE 2.10.04's loop starts at i = 1 (sweph.c:5927), leaving x uncorrected; SE3
+        // corrects all three (D30, sweph.c:5733-5737).
+        let first = if sem.nodes_apsides { 1 } else { 0 };
+        for i in first..3 {
+            xx[i] -= dt * xx[i + 3];
+        }
     }
     // C's output frames are `if SIDEREAL ... else if J2000 ...` (sweph.c:5955-5990):
     // SIDEREAL ignores J2000, unlike app_pos_etc_mean which applies both.
@@ -1457,7 +1495,14 @@ pub fn calc_intp_apsis(
     } else {
         flags
     };
-    let (mut xr, x2000) = ecl_of_date_pipeline(&mut xx, jd, frame_flags, models, false, sem);
+    let (mut xr, x2000) = ecl_of_date_pipeline(
+        &mut xx,
+        jd,
+        frame_flags,
+        models,
+        EclOfDateCaller::IntpApsis,
+        sem,
+    );
     xr[0] = crate::math::normalize_degrees(xr[0]);
     xr[12] = crate::math::normalize_degrees(xr[12]);
     (xr, x2000)
@@ -1621,6 +1666,23 @@ fn osc_output_frame(
         if has_speed {
             let v = rotate_x_sincos([xr[21], xr[22], xr[23]], -sn, cn);
             xr[21..24].copy_from_slice(&v);
+        }
+    }
+
+    // SE3 `equ_speed_obliquity_rate` (D29, sweph.c:5603-5604): the equatorial speed of
+    // date gets the rotation rate of the obliquity, with the sign opposite to D3's ecliptic
+    // form. The ECL_T0/SSY_PLANE vector below is built from it.
+    if !sem.nodes_apsides {
+        let nut = (!flags.contains(CalcFlags::NONUT)).then(|| {
+            (
+                nutation(tjd, flags, models),
+                nutation(tjd - NUT_SPEED_INTV, flags, models),
+            )
+        });
+        if let Some(deps) = obliquity_rate(tjd, flags, models, nut.as_ref().map(|(n, nv)| (n, nv)))
+        {
+            xr[22] -= deps * xr[20];
+            xr[23] += deps * xr[19];
         }
     }
 

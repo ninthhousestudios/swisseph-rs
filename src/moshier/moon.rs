@@ -9,8 +9,9 @@
 use std::f64::consts::PI;
 
 use crate::constants::{
-    AUNIT, CORR_MNODE_JD_T0GREG, DEGTORAD, J2000, JPL_DE431_END, JPL_DE431_START, MOON_MEAN_DIST,
-    MOON_MEAN_ECC, MOON_MEAN_INCL, MOSHNDEPH_END, MOSHNDEPH_START, RADTODEG, STR,
+    AUNIT, CORR_MNODE_JD_T0GREG, CORR_MNODE_JD_T0JUL, CORR_MNODE_JD_T1JUL, CORR_MNODE_JD_T2JUL,
+    DEGTORAD, J2000, JPL_DE431_END, JPL_DE431_START, MOON_MEAN_DIST, MOON_MEAN_ECC, MOON_MEAN_INCL,
+    MOSHNDEPH_END, MOSHNDEPH_START, RADTODEG, STR,
 };
 use crate::error::Error;
 use crate::math::{
@@ -723,32 +724,85 @@ pub fn intp_apsides_polar(jd: f64, apogee: bool) -> [f64; 3] {
     pol
 }
 
-fn corr_mean_node(jd: f64) -> f64 {
-    if !(JPL_DE431_START..=JPL_DE431_END).contains(&jd) {
-        return 0.0;
-    }
-    let dj = jd - CORR_MNODE_JD_T0GREG;
-    let dayscty = 36524.25;
-    let i = (dj / dayscty).floor() as usize;
-    let dfrac = (dj - i as f64 * dayscty) / dayscty;
-    MEAN_NODE_CORR[i] + dfrac * (MEAN_NODE_CORR[i + 1] - MEAN_NODE_CORR[i])
+/// Correction table C applies to the Moshier mean node and mean apogee, which are fitted to
+/// a JPL ephemeris (`corr_mean_node`/`corr_mean_apog`, swisseph-rs/233, D24).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeanElementCorr {
+    /// SE 2.10.04: one DE431-derived table on a Gregorian-century grid, zero 0-3000 CE,
+    /// whatever the ephemeris.
+    Se2,
+    /// SE3 with an ephemeris before DE430: no correction.
+    Uncorrected,
+    /// SE3 with a DE430-439 ephemeris.
+    De431,
+    /// SE3 with a DE440+ ephemeris.
+    De441,
 }
 
-fn corr_mean_apog(jd: f64) -> f64 {
+impl MeanElementCorr {
+    /// SE3's table for an ephemeris of DE number `denum` (C `swi_get_denum(SEI_MOON, iflag)`).
+    pub fn for_denum(denum: i32) -> Self {
+        match denum {
+            ..430 => Self::Uncorrected,
+            430..440 => Self::De431,
+            _ => Self::De441,
+        }
+    }
+}
+
+/// Mean node (`node = true`) or mean apogee correction at `jd`, degrees.
+fn corr_mean(jd: f64, corr: MeanElementCorr, node: bool) -> f64 {
     if !(JPL_DE431_START..=JPL_DE431_END).contains(&jd) {
         return 0.0;
     }
-    let dj = jd - CORR_MNODE_JD_T0GREG;
-    let dayscty = 36524.25;
+    let table: &[f64] = match (corr, node) {
+        (MeanElementCorr::Se2, true) => &MEAN_NODE_CORR,
+        (MeanElementCorr::Se2, false) => &MEAN_APSIS_CORR,
+        (MeanElementCorr::Uncorrected, _) => return 0.0,
+        (MeanElementCorr::De431, true) => &MEAN_NODE_CORR_DE431,
+        (MeanElementCorr::De431, false) => &MEAN_APSIS_CORR_DE431,
+        (MeanElementCorr::De441, true) => &MEAN_NODE_CORR_DE441,
+        (MeanElementCorr::De441, false) => &MEAN_APSIS_CORR_DE441,
+    };
+    if corr == MeanElementCorr::Se2 {
+        let dj = jd - CORR_MNODE_JD_T0GREG;
+        let dayscty = 36524.25;
+        let i = (dj / dayscty).floor() as usize;
+        let dfrac = (dj - i as f64 * dayscty) / dayscty;
+        return table[i] + dfrac * (table[i + 1] - table[i]);
+    }
+    // SE3 (swemmoon.c:1081-1111, 1153-1185): Julian-century grid, uncorrected inside
+    // (1000, 3000) Julian, and the band-edge samples forced to 0 so the correction ramps
+    // linearly to zero across the century next to the band.
+    if jd > CORR_MNODE_JD_T1JUL && jd < CORR_MNODE_JD_T2JUL {
+        return 0.0;
+    }
+    let dayscty = 36525.0;
+    let dj = jd - CORR_MNODE_JD_T0JUL;
     let i = (dj / dayscty).floor() as usize;
     let dfrac = (dj - i as f64 * dayscty) / dayscty;
-    MEAN_APSIS_CORR[i] + dfrac * (MEAN_APSIS_CORR[i + 1] - MEAN_APSIS_CORR[i])
+    let mut dcor0 = table[i];
+    let mut dcor1 = table[i + 1];
+    if CORR_MNODE_JD_T0JUL + (i + 1) as f64 * dayscty == CORR_MNODE_JD_T1JUL {
+        dcor1 = 0.0;
+    }
+    if CORR_MNODE_JD_T0JUL + i as f64 * dayscty == CORR_MNODE_JD_T2JUL {
+        dcor0 = 0.0;
+    }
+    dcor0 + dfrac * (dcor1 - dcor0)
+}
+
+fn corr_mean_node(jd: f64, corr: MeanElementCorr) -> f64 {
+    corr_mean(jd, corr, true)
+}
+
+fn corr_mean_apog(jd: f64, corr: MeanElementCorr) -> f64 {
+    corr_mean(jd, corr, false)
 }
 
 /// Computes the mean lunar ascending node's ecliptic-of-date polar position at
-/// `jd` (`SE_MEAN_NODE`), applying the JPL DE431 mean-node correction table when
-/// `jd` falls within its coverage.
-pub fn mean_node(jd: f64) -> Result<[f64; 3], Error> {
+/// `jd` (`SE_MEAN_NODE`), applying the mean-node correction table `corr`.
+pub fn mean_node(jd: f64, corr: MeanElementCorr) -> Result<[f64; 3], Error> {
     if !(MOSHNDEPH_START..=MOSHNDEPH_END).contains(&jd) {
         return Err(Error::BeyondEphemerisLimits {
             jd_tt: jd,
@@ -758,15 +812,15 @@ pub fn mean_node(jd: f64) -> Result<[f64; 3], Error> {
     }
     let t = (jd - J2000) / 36525.0;
     let me = mean_elements(t);
-    let dcor = corr_mean_node(jd) * 3600.0;
+    let dcor = corr_mean_node(jd, corr) * 3600.0;
     let lon = mod_2pi((me.swelp - me.nf - dcor) * STR);
     Ok([lon, 0.0, MOON_MEAN_DIST / AUNIT])
 }
 
 /// Computes the mean lunar apogee (perigee-opposite point)'s ecliptic-of-date
-/// polar position at `jd` (`SE_MEAN_APOG`), applying the JPL DE431 mean-apsis
-/// correction table when `jd` falls within its coverage.
-pub fn mean_apogee(jd: f64) -> Result<[f64; 3], Error> {
+/// polar position at `jd` (`SE_MEAN_APOG`), applying the mean-apsis and mean-node
+/// correction tables `corr`.
+pub fn mean_apogee(jd: f64, corr: MeanElementCorr) -> Result<[f64; 3], Error> {
     if !(MOSHNDEPH_START..=MOSHNDEPH_END).contains(&jd) {
         return Err(Error::BeyondEphemerisLimits {
             jd_tt: jd,
@@ -783,10 +837,10 @@ pub fn mean_apogee(jd: f64) -> Result<[f64; 3], Error> {
         MOON_MEAN_DIST * (1.0 + MOON_MEAN_ECC) / AUNIT,
     ];
 
-    let dcor = corr_mean_apog(jd) * DEGTORAD;
+    let dcor = corr_mean_apog(jd, corr) * DEGTORAD;
     pol[0] = mod_2pi(pol[0] - dcor);
 
-    let node = mod_2pi((me.swelp - me.nf) * STR - corr_mean_node(jd) * DEGTORAD);
+    let node = mod_2pi((me.swelp - me.nf) * STR - corr_mean_node(jd, corr) * DEGTORAD);
     pol[0] = mod_2pi(pol[0] - node);
 
     let cart = polar_to_cartesian(pol);
@@ -809,7 +863,7 @@ pub fn mean_apogee(jd: f64) -> Result<[f64; 3], Error> {
 /// is applied only to the current-epoch `node`/`peri`, never to the one-day-earlier
 /// values used for the speed estimate — so `dnode`/`dperi` are speeds of the *raw*
 /// (uncorrected) mean longitude. Golden-test parity requires this asymmetry.
-pub fn mean_lunar_elements(tjd: f64) -> (f64, f64, f64, f64) {
+pub fn mean_lunar_elements(tjd: f64, corr: MeanElementCorr) -> (f64, f64, f64, f64) {
     let t = (tjd - J2000) / 36525.0;
     let t2 = t * t;
     let me = mean_elements_t2(t, t2);
@@ -826,7 +880,7 @@ pub fn mean_lunar_elements(tjd: f64) -> (f64, f64, f64, f64) {
     dnode -= 360.0;
     let dperi = normalize_degrees(peri - (me_prev.swelp - me_prev.mp) * STR * RADTODEG);
 
-    node = normalize_degrees(node - corr_mean_node(tjd));
-    peri = normalize_degrees(peri - corr_mean_apog(tjd));
+    node = normalize_degrees(node - corr_mean_node(tjd, corr));
+    peri = normalize_degrees(peri - corr_mean_apog(tjd, corr));
     (node, dnode, peri, dperi)
 }

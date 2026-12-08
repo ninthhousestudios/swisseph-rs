@@ -90,12 +90,15 @@ fn ephemeris_for(
 /// floor covers one case, Jupiter 1950-Jan-1 (SWIEPH; 2.4e-6 JPL), where the node
 /// is inside the solar disk: deflection and aberration together leave 6.6e-6°/day,
 /// and with either one off it matches exactly. Per CLAUDE.md, that deflection-speed
-/// residual is not chased further.
+/// residual is not chased further. The Moon's NONUT samples (also J2000/SIDEREAL, which force
+/// NONUT in SE3) differ from C's by ~1e-14 relative (Swiss Moon evaluation, measured
+/// sample by sample), which reaches 5.2e-7 deg/day on the 2024 perigee speed
+/// (nodes_se3, swisseph-rs/233).
 pub(super) fn osc_tolerance(point: &str, k: usize) -> f64 {
     match (point, k >= 3) {
         (_, false) => 1e-10,
         ("desc", true) => 1e-5,
-        (_, true) => 5e-7,
+        (_, true) => 6e-7,
     }
 }
 
@@ -321,6 +324,17 @@ fn golden_nodaps_oscu_bar() {
     }
 }
 
+/// Speed tolerance (deg/day) for a mean descending node seen from the Sun's centre with light
+/// deflection on. The observer sits in the deflecting body, and Jupiter's descending node then
+/// gets a deflection "speed" of ~5e-3 deg/day (3e-5 with NOGDEFL). `swi_deflect_light` takes it
+/// as a difference over `DEFL_SPEED_INTV` = 5e-7 d of ~5 AU vectors. One ulp of the deflected
+/// position (9e-16 AU) is then ~2e-9 AU/day of speed, and sub-ulp input changes move the result
+/// in steps of 1.3-2.7e-9 AU/day (measured by perturbing the Rust input). SE3's precession speed
+/// (D13) changes that input by 2e-10 AU/day. That moved C's result by ~1e-8 AU/day (1.1e-7
+/// deg/day), while Rust's, from the same input bit for bit, stayed on the SE2 value
+/// (swisseph-rs/233). Same floor as `<stateless_tolerance>` §1: not chased.
+const HELCTR_DEFL_SPEED_FLOOR: f64 = 2e-7;
+
 /// HELCTR/BARYCTR observer-frame coverage for the mean branch (A.5.1) — added
 /// after a review found `transform_nodaps_output` ignored these flags and
 /// always returned geocentric output regardless of what was requested. 12
@@ -360,7 +374,11 @@ fn golden_nodaps_helctr_bary_mean() {
             ("aphe", &c.aphe, &aphelion),
         ] {
             for k in 0..6 {
-                let eps = tolerance(k);
+                let eps = if name == "desc" && k >= 3 && flags.contains(CalcFlags::HELCTR) {
+                    HELCTR_DEFL_SPEED_FLOOR
+                } else {
+                    tolerance(k)
+                };
                 let diff = (expected[k] - got[k]).abs();
                 if diff > eps {
                     failures.push(format!(

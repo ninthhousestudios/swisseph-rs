@@ -357,6 +357,34 @@ impl Ephemeris {
         }
     }
 
+    /// The correction table for the Moshier mean node and mean apogee on `source`, an
+    /// effective (clamped) source (swisseph-rs/233, D24). SE3 picks it by
+    /// `swi_get_denum(SEI_MOON, iflag)`: the JPL file's DE number, or the open planet file's,
+    /// else [`DE_NUMBER`](crate::constants::DE_NUMBER). SE3 has no Moshier, where a
+    /// `SEFLG_MOSEPH` call is a Swiss call; with no file open it gets `DE_NUMBER`, and so
+    /// does Moshier here.
+    pub(crate) fn mean_element_corr(
+        &self,
+        source: EphemerisSource,
+        sem: crate::config::Se2Semantics,
+    ) -> crate::calc::MeanElementCorr {
+        if sem.nodes_apsides {
+            return crate::calc::MeanElementCorr::Se2;
+        }
+        let denum = match source {
+            #[cfg(feature = "jpl")]
+            EphemerisSource::Jpl => self.jpl_file.as_ref().map(|f| f.header().denum),
+            #[cfg(feature = "swisseph-files")]
+            EphemerisSource::Swiss => self
+                .planet_files
+                .first()
+                .or(self.moon_files.first())
+                .map(|f| f.header().denum),
+            _ => None,
+        };
+        crate::calc::MeanElementCorr::for_denum(denum.unwrap_or(crate::constants::DE_NUMBER))
+    }
+
     /// Clamp a requested source to what this `Ephemeris` actually loaded.
     /// Cascade: Jpl→Swiss→Moshier (C never hard-errors on missing files in
     /// the calc path — it falls back and signals via flags_used).
@@ -1215,10 +1243,13 @@ impl Ephemeris {
         self.nod_aps_inner(tjd_et, body, flags, method, false)
     }
 
-    /// [`nod_aps`](Self::nod_aps) as C's `swe_nod_aps` returns it when called
-    /// directly after `swe_calc(tjd_et, _, flags)` — the sequence swetest runs.
+    /// [`nod_aps`](Self::nod_aps) as C 2.10.04's `swe_nod_aps` returns it when called
+    /// directly after `swe_calc(tjd_et, _, flags)`. Equal to [`nod_aps`](Self::nod_aps)
+    /// unless the transitional `Se2Semantics::nodes_apsides` switch is on: SE3 resets its
+    /// obliquity/nutation caches when the JPL Horizons bits change, so nothing leaks
+    /// (swisseph-rs/233, D15). Goes away with the SE 2.10.04 semantics (swisseph-rs/228).
     ///
-    /// C keys its obliquity/nutation caches by date only, so without
+    /// Under SE 2.10.04, C keys its obliquity/nutation caches by date only, so without
     /// `CalcFlags::SPEED` the osculating elements are built in the obliquity
     /// that preceding `swe_calc` left behind, including its JPL Horizons
     /// approximation, which `swe_nod_aps` otherwise strips. The difference
@@ -1226,6 +1257,7 @@ impl Ephemeris {
     /// `JPLHOR_APPROX`. With `SPEED`, or without a Horizons flag, this equals
     /// [`nod_aps`](Self::nod_aps). C's SPEED sequence leaks the cached Horizons
     /// nutation instead; that leak is not emulated (swisseph-rs/209).
+    #[doc(hidden)]
     pub fn nod_aps_after_calc(
         &self,
         tjd_et: f64,
@@ -2227,13 +2259,11 @@ impl Ephemeris {
             // `x2000` carries the J2000 equatorial vector for the SIDEREAL ECL_T0 /
             // SSY_PLANE rigorous branches (see `mean_element_pipeline`); all-zero for
             // non-sidereal calls, which `apply_sidereal` never reads.
+            let sem = config.se2_semantics;
+            let corr = self.mean_element_corr(config.ephemeris_source, sem);
             let (xr, x2000) = match body {
-                Body::MeanNode => {
-                    crate::calc::calc_mean_node(jd_tt, flags, models, config.se2_semantics)?
-                }
-                Body::MeanApogee => {
-                    crate::calc::calc_mean_apogee(jd_tt, flags, models, config.se2_semantics)?
-                }
+                Body::MeanNode => crate::calc::calc_mean_node(jd_tt, flags, models, sem, corr)?,
+                Body::MeanApogee => crate::calc::calc_mean_apogee(jd_tt, flags, models, sem, corr)?,
                 _ => unreachable!(),
             };
             return Ok((xr, x2000, flags));
@@ -3182,6 +3212,26 @@ impl Ephemeris {
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<(), Error> {
+        self.apply_sidereal_with(xreturn, x2000, jd_tt, jd_calc, flags, config, true)
+    }
+
+    /// [`apply_sidereal`](Self::apply_sidereal); `ayanamsa_speed = false` subtracts only the
+    /// ayanamsa itself in the traditional branch, leaving the speeds tropical, as C's
+    /// `swe_nod_aps` does (swecl.c:5587-5592, both 2.10.04 and SE3; swisseph-rs/233).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "apply_sidereal's inputs plus the nod_aps switch"
+    )]
+    pub(crate) fn apply_sidereal_with(
+        &self,
+        xreturn: &mut [f64; 24],
+        x2000: &[f64; 6],
+        jd_tt: f64,
+        jd_calc: Option<f64>,
+        flags: CalcFlags,
+        config: &EphemerisConfig,
+        ayanamsa_speed: bool,
+    ) -> Result<(), Error> {
         use crate::constants::RADTODEG;
         use crate::math::cartesian_to_polar_with_speed;
 
@@ -3262,6 +3312,7 @@ impl Ephemeris {
                 let a = crate::ayanamsa::get_ayanamsa_with_speed(config, jd_tt, flags, models)?;
                 (a[0], a[1])
             };
+            let daya_sp = if ayanamsa_speed { daya_sp } else { 0.0 };
             crate::calc::apply_sidereal_default(xreturn, [daya_val, daya_sp], has_speed);
         }
 

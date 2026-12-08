@@ -137,6 +137,11 @@ tilt gets amplified by 1/sin i), and up to 2.6e-4 deg/day in speed. A prior calc
 or with NONUT, gives no leak. `nod_aps_after_calc` emulates only the non-SPEED obliquity leak
 (swisseph-rs/207). Do not extend it to SPEED, and do not file swetest diffs of this shape.
 (swisseph-rs/209)
+**SE3 removed the leak (D15, swisseph-rs/233):** it resets the obliquity/nutation caches when
+the JPLHOR bits change, so `swe_calc` + `swe_nod_aps` equals the cold call, SPEED included
+(`tests/golden/nodes_se3.rs::golden_nodes_se3_after_calc`). Everything above is the SE 2.10.04
+behaviour: `nod_aps_after_calc` emulates it only under `Se2Semantics::nodes_apsides`, and
+equals `nod_aps` otherwise. It goes away with the SE2 semantics (swisseph-rs/228).
 
 ### Do not chase sub-milliarcsecond deflection speed differences
 Four debugging sessions were spent on swisseph-rs/41 trying to exactly match C's deflection

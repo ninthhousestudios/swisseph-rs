@@ -443,3 +443,21 @@ and C's NaN is not a usable answer.
 
 **Our Rust code:** deliberate divergence. `nodaps::nod_aps` rejects both with
 `Error::InvalidBody`, consistent with `orbit::get_orbital_elements`. (swisseph-rs/213)
+
+
+## 14. swe_nod_aps traditional sidereal output keeps the tropical speed
+
+**Location:** `swecl.c` `swe_nod_aps()` sidereal block (SE3 lines ~5587-5592; same code in
+2.10.04).
+
+**What:** The traditional (ayanamsa-subtraction) branch calls `swi_get_ayanamsa_ex` and
+subtracts `daya` from the longitude only. `swe_calc`'s `app_pos_rest` uses
+`swi_get_ayanamsa_with_speed` and also subtracts the ayanamsa rate from the longitude speed.
+So a sidereal `swe_nod_aps` speed is the tropical one.
+
+**Impact:** Sidereal node/apsis longitude speeds are off by the precession rate, ~3.8e-5 °/day
+(0.14"/day). ECL_T0 and SSY_PLANE are unaffected (they project the J2000 vector with speed).
+
+**Our Rust code:** ported. `nodaps::transform_nodaps_output` calls
+`Ephemeris::apply_sidereal_with(.., ayanamsa_speed: false)`. Before swisseph-rs/233 Rust
+subtracted the rate, which no golden suite covered; `nodes_se3` does.

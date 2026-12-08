@@ -341,6 +341,14 @@ pub const IPL_TO_ELEM: [usize; 15] = [2, 0, 0, 1, 3, 4, 5, 6, 7, 0, 0, 0, 0, 0, 
 
 /// Reference epoch for the mean lunar node Gregorian-date correction (Julian day number).
 pub const CORR_MNODE_JD_T0GREG: f64 = -3063616.5;
+/// SE3 mean node/apogee correction grid origin, 1 Jan -13100 Julian (swemmoon.c
+/// `CORR_MNODE_JD_T0JUL`; swisseph-rs/233, D24).
+pub const CORR_MNODE_JD_T0JUL: f64 = -3063717.5;
+/// SE3: no mean node/apogee correction strictly inside (1 Jan 1000 Julian, 1 Jan 3000 Julian)
+/// (swemmoon.c `CORR_MNODE_JD_T1JUL`/`T2JUL`).
+pub const CORR_MNODE_JD_T1JUL: f64 = 2086307.5;
+/// See [`CORR_MNODE_JD_T1JUL`].
+pub const CORR_MNODE_JD_T2JUL: f64 = 2816807.5;
 /// Start of the JPL DE431 ephemeris validity range (Julian day number).
 pub const JPL_DE431_START: f64 = -3027215.5;
 /// End of the JPL DE431 ephemeris validity range (Julian day number).

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Breaking (SE3 §29.3 a, and undocumented):** nodes, apsides and the mean lunar elements
+  follow SE3 3.00. The mean node and mean apogee corrections come from tables for the
+  ephemeris's DE number (DE441 or DE431; none before DE430), zero for 1000-3000 Julian and
+  ramping to zero over the adjacent century; 0-1000 CE moves by up to ~1e-3°, remote epochs by
+  up to ~1.5° (node) and several degrees (apogee). `nod_aps`: the mean perihelion/aphelion
+  latitude speed is a speed (SE 2.10.04 returned a latitude, up to degrees/day off); `J2000`
+  leaves the ecliptic of date with the obliquity of date (0.47"/yr from 2000); the osculating
+  samples get the frame bias once (0.01-0.02"); `J2000` and `SIDEREAL` drop nutation; a
+  preceding Horizons `calc` no longer leaks in, so `nod_aps_after_calc` equals `nod_aps` and is
+  hidden. TrueNode/OscuApogee `EQUATORIAL` speeds include the obliquity rate (≤ 1.1e-5 °/day).
+  IntpApogee/IntpPerigee light-time also corrects x (≤ ~1 mas). Fixes: the interpolated apsides
+  no longer get the ecliptic obliquity rate of swisseph-rs/229, which C's `intp_apsides` never
+  adds (latitude speed up to 6e-6 °/day); `nod_aps` traditional sidereal speeds no longer
+  subtract the ayanamsa rate, as in C (3.8e-5 °/day). `moshier::moon::mean_node`,
+  `mean_apogee`, `mean_lunar_elements`, `calc::mean_lunar_elements`, `calc_mean_node` and
+  `calc_mean_apogee` take a `MeanElementCorr`. (swisseph-rs/233)
+
 - **Breaking (SE3, undocumented in §29.3):** the topocentric observer follows SE3 3.00. It is
   placed with apparent sidereal time on the true equator and rotated to the mean equator of
   date, also under `NONUT` (SE 2.10.04 used mean sidereal time on the mean equator and

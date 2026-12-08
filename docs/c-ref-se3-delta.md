@@ -45,7 +45,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **API:** `swe_calc[_ut]` + SPEED without J2000/EQUATORIAL (all bodies through `app_pos_rest`, incl. TRUEPOS, Sun, Moon, nodes via app_pos_rest), `swe_fixstar[2][_ut]`, `swe_calc_pctr`.
 - **Attribution:** UNDOCUMENTED.
 - **Note:** the nutation term depends on C's `swed.nutv` cache being exactly t − NUT_SPEED_INTV; stateless port computes nutation at t − 1e-4 directly.
-- **Port:** `calc.rs` `ecl_obliquity_rate` (deps) + `add_ecl_obliquity_rate`, passed to `app_pos_rest[_split_eps]` as `eps_rate`: `precess_and_rest` (all planet/Sun/Moon/fictitious/HELCTR tails), `ecl_of_date_pipeline` (mean elements, intp apsides), `pctr_pipeline` (teps = retarded t, C's last `swed.oec`), and `context.rs` `calc_fixstar_inner` step 14. `nod_aps` has its own tail (swecl.c) and gets none. Verified in fixstar_dist_speed (528 date-frame cases incl. Polaris) and the suites listed under D1 (swisseph-rs/229).
+- **Port:** `calc.rs` `ecl_obliquity_rate` (deps) + `add_ecl_obliquity_rate`, passed to `app_pos_rest[_split_eps]` as `eps_rate`: `precess_and_rest` (all planet/Sun/Moon/fictitious/HELCTR tails), `ecl_of_date_pipeline` (mean elements only: `intp_apsides` has its own tail without the rate, sweph.c:5750-5815; 229 added it there by mistake, removed in swisseph-rs/233), `pctr_pipeline` (teps = retarded t, C's last `swed.oec`), and `context.rs` `calc_fixstar_inner` step 14. `nod_aps` has its own tail (swecl.c) and gets none. Verified in fixstar_dist_speed (528 date-frame cases incl. Polaris) and the suites listed under D1 (swisseph-rs/229).
 
 ### D4 — Moon light-time: second pass with barycentric observer distance
 - **Where:** `app_pos_etc_moon` 4198–4258.
@@ -138,6 +138,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `swi_check_ecliptic` 6104–6111, `swi_check_nutation` 6135–6141 (`hor_save`); `swe_set_interpolate_nut` 3730–3734; `swe_set_astro_models` 4443–4450.
 - **Change:** obliquity/nutation caches reset when `iflag & (JPLHOR|JPLHOR_APPROX)` differs from the previous call or models change.
 - **Effect:** removes the C-only obliquity/nutation leak from a prior JPLHOR `swe_calc` into `swe_nod_aps` (stateless tolerance #4, `nod_aps_after_calc`, swisseph-rs/207, /209). Against SE3 golden data the emulation should go.
+- **Port:** `nodaps::nod_aps` ignores `prior_calc_flags` unless `Se2Semantics::nodes_apsides`; `nod_aps_after_calc` is `#[doc(hidden)]`, equal to `nod_aps` under SE3, and swetest calls `nod_aps`. Verified: `nodes_se3` `after_calc` (JPL, JPLHOR/JPLHOR_APPROX ± SPEED, 1950/2000; swisseph-rs/233).
 - **API:** `swe_nod_aps[_ut]` after `swe_calc` with JPLHOR*.
 - **Attribution:** UNDOCUMENTED.
 
@@ -209,6 +210,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** SE2: one table (DE431-derived, zeros for 0–3000 CE), grid `J0 = -3063616.5` (1 Jan −13100 greg), `dayscty = 36524.25`, always applied in [JPL_DE431_START, END]. SE3: `denum = swi_get_denum(SEI_MOON, iflag)`; `denum < 430 → 0`; returns 0 for `2086307.5 < J < 2816807.5` (1000–3000 jul); grid `J0 = -3063717.5` (−13100 jul), `dayscty = 36525`; table DE441 (denum ≥ 440) or new DE431 (430–439, values differ from SE2's); at the band edges `dcor1 = 0` if `J0+(i+1)*cty == T1`, `dcor0 = 0` if `J0+i*cty == T2`; linear interpolation as before.
 - **Effect:** 0 for 1000–3000 CE; 0–1000 CE now nonzero (≤ ~1e-3 deg node); remote epochs up to ~1.5 deg (node), several deg (apogee). DE < 430 files: correction removed entirely.
 - **API:** `swe_calc` SE_MEAN_NODE / SE_MEAN_APOG (+ speed via MEAN_NODE_SPEED_INTV), `swe_nod_aps` Moon mean, anything using `swi_mean_lunar_elements`.
+- **Port:** `moshier::moon::MeanElementCorr` (`Se2` / `Uncorrected` / `De431` / `De441`, tables in `moon_tables.rs`), chosen by `Ephemeris::mean_element_corr`: the JPL file's DE number, else the first planet (or Moon) file's, else `DE_NUMBER` (441; also Moshier, which SE3 does not have). `Se2Semantics::nodes_apsides` selects `Se2`. SE3's `mean_apsis_corr_de441` has 305 entries with an out-of-sequence 8.60886055 at index 300; ported verbatim. Verified: `nodes_se3` `calc` and Moon `nodaps`, Swiss and JPL, -7450..15000 incl. both band edges (swisseph-rs/233).
 - **Attribution:** (a).
 
 ### D25 — `swe_nod_aps` mean perihelion latitude speed
@@ -216,6 +218,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** new `xpe[4] -= xpe[1]` after `xpe[3] = degnorm(xpe[3] - xpe[0])`. SE2 returned the aux latitude (a position at t+1 cty step) as latitude speed.
 - **Effect:** mean perihelion/aphelion latitude speed wrong by roughly the latitude itself (degrees/day scale) in SE2.
 - **API:** `swe_nod_aps[_ut]` SE_NODBIT_MEAN (or method 0), planets and Moon, SPEED.
+- **Port:** `nodaps::mean_branch`, under `!Se2Semantics::nodes_apsides`. Verified: nodaps files half, `nodes_se3` (swisseph-rs/233).
 - **Attribution:** UNDOCUMENTED.
 
 ### D26 — `swe_nod_aps`: obliquity of date with SEFLG_J2000
@@ -223,6 +226,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** ecliptic-of-date → equator uses `swed.oec` (obliquity at tjd) always; SE2 used `oe` = `oec2000` when SEFLG_J2000.
 - **Effect:** J2000 output latitudes off by `(eps(t) − eps(J2000))·sin(lon)` ≈ 0.47"/yr from 2000.
 - **API:** `swe_nod_aps[_ut]` + SEFLG_J2000 (mean and osculating).
+- **Port:** `oe_equ` in `nodaps::transform_nodaps_output`. Verified: `nodes_se3` J2000 rows (swisseph-rs/233).
 - **Attribution:** UNDOCUMENTED.
 
 ### D27 — `swe_nod_aps` osculating: no double frame bias
@@ -230,6 +234,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** `swi_plan_for_osc_elem(iflg0 | SEFLG_ICRS, t, xpos[i])` (xpos already J2000 from swe_calc).
 - **Effect:** 0.01–0.02" osculating nodes/apsides.
 - **API:** `swe_nod_aps[_ut]` SE_NODBIT_OSCU*/FOPOINT.
+- **Port:** `nodaps::osculating_branch` skips its `frame_bias` call. Verified: nodaps files half (swisseph-rs/233).
 - **Attribution:** UNDOCUMENTED.
 
 ### D28 — `swe_nod_aps`: NONUT for J2000 / SIDEREAL
@@ -237,6 +242,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** `if (iflag & (SEFLG_J2000|SEFLG_SIDEREAL)) iflag |= SEFLG_NONUT` (as plaus_iflag).
 - **Effect:** removes nutation (≤ 17") from those outputs where SE2 applied it.
 - **API:** `swe_nod_aps[_ut]` + J2000 or SIDEREAL.
+- **Port:** top of `nodaps::nod_aps`, before `iflg0`. Verified: `nodes_se3` (swisseph-rs/233). Both C versions subtract only the ayanamsa, not its rate, in the traditional sidereal branch (`swisseph-c-potential-bugs.md` §14); Rust now does the same (`apply_sidereal_with(.., false)`).
 - **Attribution:** UNDOCUMENTED.
 
 ### D29 — True node / osculating apogee: equatorial speed obliquity rate
@@ -244,6 +250,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** after the equatorial cartesian (xreturn+18) is built, `x[4] -= deps*x[2]; x[5] += deps*x[1]` (deps as D3). Ecliptic output untouched.
 - **Effect:** SE_TRUE_NODE / SE_OSCU_APOG EQUATORIAL speeds ≤ 1.1e-5 deg/day.
 - **API:** `swe_calc` + EQUATORIAL + SPEED for those bodies.
+- **Port:** `calc::osc_output_frame`, via `obliquity_rate` (the switch-free core of `ecl_obliquity_rate`). Verified: truenode files half, incl. ECL_T0/SSY_PLANE sidereal speeds built from xreturn+18 (swisseph-rs/233).
 - **Attribution:** UNDOCUMENTED.
 
 ### D30 — Interpolated apsides light-time on x
@@ -251,6 +258,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** `for (i = 1; i < 3; i++) xx[i] -= dt*xx[i+3]` → `for (i = 0; i <= 2; i++)`.
 - **Effect:** SE_INTP_APOG/PERG apparent position, sub-mas–mas.
 - **API:** `swe_calc` SE_INTP_APOG/SE_INTP_PERG without TRUEPOS.
+- **Port:** `calc::calc_intp_apsis`. Verified: intp_apsides files half (swisseph-rs/233).
 - **Attribution:** UNDOCUMENTED.
 
 ---
