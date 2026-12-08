@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/232 (SE3: TOPOCTR observer D9-D11; non-topocentric cases match SE3 since 229) */
+/* golden-oracle: se3 */
 /*
  * Generates golden reference data for planetary moon calc pipeline.
  *

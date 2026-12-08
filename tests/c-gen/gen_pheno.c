@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/235,232 (SE3: Saturn D41. HELCTR aberration (223), atan2 (225) and Moon light-time (230) landed, off via se2_config. As of 230, vs se3 only 8 SWIEPH Moon values fail: horizontal parallax 6.3e-8 relative = the WGS84 Earth radius D11, and apparent magnitude 1.4e-7, not yet attributed) */
+/* golden-oracle-files: se3 */
 /*
  * Generates golden reference data for the phenomena module: swe_pheno
  * (phase angle, illuminated fraction, elongation, apparent diameter,

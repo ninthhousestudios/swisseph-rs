@@ -110,19 +110,15 @@ fn golden_asteroid() {
 
     let eph_sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
-        // se2 oracle (gen_asteroid.c golden-oracle line).
-        ..crate::se2_config()
+        ..crate::se3_config()
     })
     .unwrap();
 
     let eph_jpl = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
-        ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
-        // se2 oracle (gen_asteroid.c golden-oracle line).
-        ..crate::se2_config()
+        ..crate::se3_config()
     })
     .expect("JPL ephemeris required for asteroid golden tests (de441.eph in ephe/)");
 

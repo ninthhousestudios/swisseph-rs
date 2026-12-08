@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/232 (SE3: topocentric observer D9-D11, every body; Moon D4-D6 landed in 230, speeds D1/D3/D13 in 229) */
+/* golden-oracle-files: se3 */
 /*
  * Generates golden reference data for topocentric swe_calc (SEFLG_TOPOCTR).
  *

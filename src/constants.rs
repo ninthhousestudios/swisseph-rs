@@ -24,10 +24,14 @@ pub const HELGRAVCONST: f64 = 1.32712440017987e20;
 pub const GEOGCONST: f64 = 3.98600448e14;
 /// Gaussian gravitational constant (radians/day).
 pub const KGAUSS: f64 = 0.01720209895;
-/// Earth's equatorial radius (meters).
-pub const EARTH_RADIUS: f64 = 6378136.6;
-/// Earth's flattening (oblateness), dimensionless.
-pub const EARTH_OBLATENESS: f64 = 1.0 / 298.25642;
+/// Earth's equatorial radius (meters), WGS84 (SE3 D11).
+pub const EARTH_RADIUS: f64 = 6378137.0;
+/// Earth's flattening (oblateness), dimensionless, WGS84 (SE3 D11).
+pub const EARTH_OBLATENESS: f64 = 1.0 / 298.257223563;
+/// SE 2.10.04 equatorial radius (meters), used under `Se2Semantics::earth_ellipsoid`.
+pub(crate) const EARTH_RADIUS_SE2: f64 = 6378136.6;
+/// SE 2.10.04 flattening, used under `Se2Semantics::earth_ellipsoid`.
+pub(crate) const EARTH_OBLATENESS_SE2: f64 = 1.0 / 298.25642;
 /// Earth's rotation speed (radians/day).
 pub const EARTH_ROT_SPEED: f64 = 7.2921151467e-5 * 86400.0;
 /// Sun-to-Earth mass ratio.

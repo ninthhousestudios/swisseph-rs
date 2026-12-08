@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/232 (Moon D4-D6 landed in 230; the remaining Moon diffs are attributed to the topocentric observer) */
+/* golden-oracle: se3 */
 /*
  * Generates golden reference data for the heliacal module's pure-math
  * atmospheric extinction and optics layer (swehel.c static functions).
@@ -18,9 +18,9 @@
 #include <math.h>
 #include <string.h>
 
-/* Include swehel.c to get access to static functions.
- * Use the full relative path since -I only covers headers. */
-#include "../../../swisseph/swehel.c"
+/* Include swehel.c to get access to static functions. Resolves through -I to the
+ * oracle's source copy (target/golden-oracle/<oracle>), not a fixed checkout. */
+#include "swehel.c"
 
 /* ── Helpers ──────────────────────────────────────────────────────── */
 

@@ -98,6 +98,8 @@ fn se2_config() -> EphemerisConfig {
             apparent_speeds: true,
             moon_light_time: true,
             speed3: true,
+            topo_observer: true,
+            earth_ellipsoid: true,
         },
         ..EphemerisConfig::default()
     }

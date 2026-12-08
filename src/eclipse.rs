@@ -10,8 +10,8 @@ use std::f64::consts::PI;
 
 use crate::config::{EphemerisConfig, Se2Semantics, TopoPosition};
 use crate::constants::{
-    AUNIT, DEARTH, DEGTORAD, DSUN, EARTH_OBLATENESS, J2000, LAPSE_RATE, PLANETARY_DIAMETERS,
-    RADTODEG, REARTH, RMOON, RSUN,
+    AUNIT, DEARTH, DEGTORAD, DSUN, J2000, LAPSE_RATE, PLANETARY_DIAMETERS, RADTODEG, REARTH, RMOON,
+    RSUN,
 };
 use crate::context::Ephemeris;
 use crate::error::Error;
@@ -248,7 +248,7 @@ pub(crate) fn eclipse_where(
     let dmoon = 2.0 * rmoon;
     let de = REARTH;
 
-    let mut earthobl = 1.0 - EARTH_OBLATENESS;
+    let mut earthobl = 1.0 - config.se2_semantics.earth_oblateness();
     let mut dcore = [0.0f64; 10];
     let mut retc = EclipseFlags::empty();
     let mut no_eclipse = false;
@@ -320,7 +320,7 @@ pub(crate) fn eclipse_where(
         if niter == 0 {
             let cosfi = xst_polar[1].cos();
             let sinfi = xst_polar[1].sin();
-            let eobl = EARTH_OBLATENESS;
+            let eobl = config.se2_semantics.earth_oblateness();
             let cc = 1.0 / (cosfi * cosfi + (1.0 - eobl) * (1.0 - eobl) * sinfi * sinfi).sqrt();
             earthobl = (1.0 - eobl) * (1.0 - eobl) * cc;
             continue;

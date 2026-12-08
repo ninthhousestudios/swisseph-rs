@@ -98,21 +98,17 @@ fn golden_plmoon() {
 
     let eph_sweph = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
         planet_moon_numbers: all_plmoon_ids(),
-        // se2 oracle (gen_plmoon.c golden-oracle line).
-        ..crate::se2_config()
+        ..crate::se3_config()
     })
     .unwrap();
 
     let eph_jpl = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Jpl,
-        ephe_path: Some(crate::ephe_dir()),
         topographic: Some(topo),
         planet_moon_numbers: all_plmoon_ids(),
-        // se2 oracle (gen_plmoon.c golden-oracle line).
-        ..crate::se2_config()
+        ..crate::se3_config()
     })
     .expect("JPL ephemeris required (de441.eph in ephe/)");
 

@@ -82,7 +82,7 @@ const LAPSE_SA: f64 = 0.0065; // [K/m] standard atmosphere
 const LOWEST_APP_ALT: f64 = -3.5; // [deg]
 const MIN2DEG: f64 = 1.0 / 60.0;
 
-const RA: f64 = 6378136.6; // [m] WGS84 equatorial radius
+const RA: f64 = crate::constants::EARTH_RADIUS; // [m] WGS84 equatorial radius (SE3 D46)
 
 // ── Object resolution (swehel.c:305–336) ───────────────────────────
 

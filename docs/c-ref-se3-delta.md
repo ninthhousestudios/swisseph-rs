@@ -89,6 +89,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** callers always pass SEFLG_NONUT, so SE2 used mean obliquity and `nut = 0` (mean sidereal time, mean equator). SE3: `epsm = swi_epsiln(tjd)`, `swi_nutation(tjd, iflag & ~NONUT)`, `eps = epsm + deps`, `nut = dpsi` always; `sidt = swe_sidtime0(tjd_ut, eps, nut)` (apparent); after building xobs (pos+speed), rotate true equator → mean equator of date by `R_x(eps)`, `R_z(nut)`, `R_x(-epsm)` (explicit 3-step, both pos and speed). SE2's `swi_coortrf2(-snut)`+`swi_nutate(backward)` path is gone.
 - **Effect:** observer misplaced by up to the nutation (9") in SE2 → topocentric Moon up to 0.16", planets far less; all topo speeds.
 - **API:** everything with SEFLG_TOPOCTR (`swe_calc`, `swe_fixstar*` topo, eclipses/occultations local, `swe_pheno` topo, rise/set via topo calc, heliacal).
+- **Port:** `topocentric.rs` `get_observer` (nutation with `flags - NONUT`, `true_to_mean_equator` as C's three explicit rotations); `Se2Semantics::topo_observer` keeps SE2 (also D10). Verified against SE3 C: asteroid, plmoon, azalt, heliacal_internals, calc_topo/heliacal/pheno files halves, incl. TOPOCTR SPEED (swisseph-rs/232).
 - **Attribution:** UNDOCUMENTED.
 
 ### D10 — Topocentric observer: frame bias
@@ -96,13 +97,15 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** new `if (!(iflag & SEFLG_ICRS) && swi_get_denum(SEI_EARTH, iflag) >= 403) swi_bias(xobs, tjd, iflag|SEFLG_SPEED, TRUE)` after precessing to J2000 (SE2 neglected bias).
 - **Effect:** ≤ 0.7 m observer; topocentric Moon ≤ 0.4 mas.
 - **API:** as D9.
+- **Port:** `get_observer` ends with `frame_bias(J2000ToGcrs, flags | SPEED)` unless ICRS; the denum ≥ 403 gate comes from the caller's `models` (`bias::models_for_denum`). swisseph-rs/232.
 - **Attribution:** UNDOCUMENTED.
 
 ### D11 — Earth ellipsoid WGS84
 - **Where:** `sweph.h:268–269`; used by `swi_get_observer` 7362–7363.
 - **Change:** `EARTH_RADIUS` 6378136.6 → 6378137.0; `EARTH_OBLATENESS` 1/298.25642 → 1/298.257223563.
-- **Effect:** observer 0.40–0.46 m farther from the centre; topocentric Moon ~0.2 mas. Also feeds D36 (eclipses) and D47 (heliacal uses its own constant).
+- **Effect:** observer 0.40–0.46 m farther from the centre; topocentric Moon ~0.2 mas. Also feeds D36 (eclipses) and D47 (heliacal uses its own constant). Also `swe_pheno` Moon horizontal parallax and magnitude (6.3e-8 relative, magnitude 1.4e-7) and the `swe_refrac_extended` dip of the horizon.
 - **API:** as D9.
+- **Port:** `constants::EARTH_RADIUS`/`EARTH_OBLATENESS` are WGS84; `Se2Semantics::earth_radius()`/`earth_oblateness()` return the SE2 values under `earth_ellipsoid` (observer, `pheno`, `eclipse_where` flattening). `azalt::calc_dip` uses the WGS84 constant unconditionally (no config; azalt and riseset suites pass). swisseph-rs/232.
 - **Attribution:** UNDOCUMENTED (mentioned in docs, not in §29.3).
 
 ---
@@ -367,6 +370,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** swehel.c 119 `Ra 6378136.6 → 6378137.0`; used 961–962 (airmass/scale-height), 1107 (Moon magnitude).
 - **Effect:** ~6e-8 relative in those terms; negligible but bit-changing. Topocentric inputs also via D9–D11.
 - **API:** `swe_heliacal_ut`, `swe_heliacal_pheno_ut`, `swe_vis_limit_mag`.
+- **Port:** `heliacal.rs` `RA = EARTH_RADIUS`, unconditional (the heliacal Moshier half stays within tolerance under se2). swisseph-rs/232.
 - **Attribution:** UNDOCUMENTED.
 
 ---

@@ -10,9 +10,7 @@
 
 use crate::calc;
 use crate::config::EphemerisConfig;
-use crate::constants::{
-    AST_OFFSET, AUNIT, CLIGHT, DEGTORAD, EARTH_RADIUS, J2000, PLANETARY_DIAMETERS, RADTODEG,
-};
+use crate::constants::{AST_OFFSET, AUNIT, CLIGHT, DEGTORAD, J2000, PLANETARY_DIAMETERS, RADTODEG};
 use crate::context::Ephemeris;
 use crate::error::Error;
 use crate::flags::CalcFlags;
@@ -216,7 +214,8 @@ pub(crate) fn pheno_with_config(
             } else {
                 attr[4] = -4.5444 - (2.5 * (180.0 - a).powf(3.0).log10());
             }
-            attr[4] += 5.0 * (lbr[2] * lbr2[2] * AUNIT / EARTH_RADIUS).log10();
+            attr[4] +=
+                5.0 * (lbr[2] * lbr2[2] * AUNIT / config.se2_semantics.earth_radius()).log10();
         } else if ipl == Body::Mercury {
             // §5c — Mallama 2018, powers by repeated multiplication (FP fidelity).
             let a2 = a * a;
@@ -343,7 +342,7 @@ pub(crate) fn pheno_with_config(
                 config,
             )?
             .data;
-        let sinhp = EARTH_RADIUS / xm[2] / AUNIT; // xm[2]: true geocentric distance, AU
+        let sinhp = config.se2_semantics.earth_radius() / xm[2] / AUNIT; // xm[2]: true geocentric distance, AU
         attr[5] = sinhp.asin() / DEGTORAD;
         if iflag.contains(CalcFlags::TOPOCTR) {
             // Topocentric: actual angular displacement between geocentric and topocentric apparent

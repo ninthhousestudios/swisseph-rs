@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/232 (SE3: topocentric D9-D11, Ra D46; Moon D4-D6 landed in 230; as heliacal_internals) */
+/* golden-oracle-files: se3 */
 /*
  * Generates golden reference data for the heliacal public API: swe_vis_limit_mag.
  * This harness links libswe.a normally (does NOT #include swehel.c).

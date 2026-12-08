@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Breaking (SE3, undocumented in §29.3):** the topocentric observer follows SE3 3.00. It is
+  placed with apparent sidereal time on the true equator and rotated to the mean equator of
+  date, also under `NONUT` (SE 2.10.04 used mean sidereal time on the mean equator and
+  misplaced it by up to the nutation, 9": topocentric Moon up to 0.16"). It gets the
+  J2000→ICRS frame bias for DE403+ ephemerides (≤ 0.7 m, Moon ≤ 0.4 mas). The Earth ellipsoid
+  is WGS84: `EARTH_RADIUS` 6378136.6 → 6378137.0 m, `EARTH_OBLATENESS` 1/298.25642 →
+  1/298.257223563 (observer, `refrac_extended` dip, `pheno` Moon horizontal parallax and
+  magnitude, the heliacal Earth radius). Every `TOPOCTR` result follows: `calc`, fixed stars,
+  eclipses and occultations at a place, rise/set, `pheno`, heliacal. (swisseph-rs/232)
+
 - **Breaking (SE3, undocumented in §29.3):** the apparent Moon on the Swiss and JPL backends
   follows SE3 3.00's light-time. A second pass takes the distance from the observer at t to the
   Moon at t − dt (up to ~2 mas; J2000 NONUT longitude 223.318740410903 → 223.318740171612);

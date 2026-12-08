@@ -17,8 +17,9 @@
 #include <math.h>
 #include <string.h>
 
-/* Include swemplan.c to get access to static functions. */
-#include "../../../swisseph/swemplan.c"
+/* Include swemplan.c to get access to static functions. Resolves through -I to the
+ * oracle's source copy (target/golden-oracle/<oracle>), not a fixed checkout. */
+#include "swemplan.c"
 
 static int g_first = 1;
 

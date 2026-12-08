@@ -147,7 +147,7 @@ src/
 │                          to apparent_planet. Dispatch in calc_inner (context.rs):
 │                          normalized moon_raw routes to plmoon pipeline before the
 │                          backend match; planet_moon_file_for helper on Ephemeris
-├── topocentric.rs      — get_observer: swi_get_observer port (NONUT-forced mean-frame path only, docs/c-ref-topocentric.md §3), geodetic→geocentric flattening + diurnal rotation + precession to J2000, returns observer position+velocity offset (AU/AU-day) from the geocenter
+├── topocentric.rs      — get_observer: SE3 swi_get_observer port (D9-D11): true pole + apparent sidereal time, WGS84 flattening + diurnal rotation, true→mean equator (true_to_mean_equator), precession to J2000, J2000→ICRS bias; returns observer position+velocity offset (AU/AU-day) from the geocenter. Se2Semantics::topo_observer/earth_ellipsoid keep the 2.10.04 mean-frame path (docs/c-ref-topocentric.md §3)
 ├── moshier/
 │   ├── mod.rs          — PlantTbl struct, PLANETS array re-export, element-count tests
 │   ├── backend.rs      — compute() public API, compute_pipeline() for calc.rs, embofs_mosh, planet/earth velocity helpers, Body dispatch; both entry points apply C's swi_moshmoon (Moon, ±0.2 d) then swi_moshplan (Earth, ±0.3 d) range gates (swisseph-rs/199)

@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/233,232 (SE3: light-time on x D30 ~1 mas, TOPOCTR D9-D11; far-epoch D12 already adopted) */
+/* golden-oracle-files: se2 pending swisseph-rs/233 (SE3: light-time on x D30 ~1 mas; far-epoch D12 already adopted; TOPOCTR D9-D11 landed in 232) */
 /*
  * Generates golden reference data for the interpolated lunar apsides
  * SE_INTP_APOG (21) / SE_INTP_PERG (22) through swe_calc (intp_apsides +

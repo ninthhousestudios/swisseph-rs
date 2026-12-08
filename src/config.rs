@@ -124,6 +124,14 @@ pub struct Se2Semantics {
     /// central difference at `t` divided by the representable half step
     /// `((t + dt) - (t - dt)) / 2`, and `NODE_CALC_INTV` for the nodes (D8).
     pub speed3: bool,
+    /// SE 2.10.04 topocentric observer (swisseph-rs/232): placed with mean sidereal time on the
+    /// mean equator of date and no frame bias; instead of apparent sidereal time on the true
+    /// equator rotated to the mean equator (D9), and the J2000→ICRS frame bias for DE403+
+    /// ephemerides (D10).
+    pub topo_observer: bool,
+    /// SE 2.10.04 Earth ellipsoid (swisseph-rs/232): equatorial radius 6378136.6 m and flattening
+    /// 1/298.25642, instead of WGS84 6378137.0 m and 1/298.257223563 (D11, heliacal `Ra` D46).
+    pub earth_ellipsoid: bool,
 }
 
 impl Se2Semantics {
@@ -134,6 +142,28 @@ impl Se2Semantics {
             &crate::deltat::data::DT_SE2
         } else {
             &crate::deltat::data::DT
+        }
+    }
+
+    /// Earth's equatorial radius in metres: [`EARTH_RADIUS`](crate::constants::EARTH_RADIUS)
+    /// (WGS84), or under [`Self::earth_ellipsoid`] SE 2.10.04's
+    /// [`EARTH_RADIUS_SE2`](crate::constants::EARTH_RADIUS_SE2).
+    pub(crate) fn earth_radius(self) -> f64 {
+        if self.earth_ellipsoid {
+            crate::constants::EARTH_RADIUS_SE2
+        } else {
+            crate::constants::EARTH_RADIUS
+        }
+    }
+
+    /// Earth's flattening: [`EARTH_OBLATENESS`](crate::constants::EARTH_OBLATENESS) (WGS84), or
+    /// under [`Self::earth_ellipsoid`] SE 2.10.04's
+    /// [`EARTH_OBLATENESS_SE2`](crate::constants::EARTH_OBLATENESS_SE2).
+    pub(crate) fn earth_oblateness(self) -> f64 {
+        if self.earth_ellipsoid {
+            crate::constants::EARTH_OBLATENESS_SE2
+        } else {
+            crate::constants::EARTH_OBLATENESS
         }
     }
 
