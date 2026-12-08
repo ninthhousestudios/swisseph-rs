@@ -1134,6 +1134,15 @@ pub struct UtcToJd {
 pub trait DeltaT {
     /// Returns Delta T in days for the given Julian Day (UT1).
     fn delta_t(&self, jd_ut: JdUt1) -> f64;
+
+    /// Transitional SE 2.10.04 semantics for the UTC conversions in [`crate::date`]: `true`
+    /// switches UTC to UT1 after the leap-second table where `ΔT − nleap − 32.184 s ≥ 1 s`
+    /// (`Se2Semantics::utc_ut1_after_table`, D23). `false` (SE3) keeps UTC = TAI − 37 s.
+    /// Not part of the stable API; goes away with the SE2 semantics (swisseph-rs/228).
+    #[doc(hidden)]
+    fn utc_ut1_after_table(&self) -> bool {
+        false
+    }
 }
 
 // ---------------------------------------------------------------------------

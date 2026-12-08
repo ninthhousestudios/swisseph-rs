@@ -168,6 +168,10 @@ pub struct Se2Semantics {
     /// epoch `2000` (FK5) instead of `ICRS` (D49, 34 mas). Moves every `",SgrA*"` lookup,
     /// including the galactic-centre ayanamshas.
     pub builtin_sgra_fk5: bool,
+    /// SE 2.10.04 UTC after the leap-second table (swisseph-rs/238): `utc_to_jd` and
+    /// `jdet_to_utc` treat UTC as UT1 once `ΔT − nleap − 32.184 s ≥ 1 s` (from ~2030), instead
+    /// of UTC = TAI − 37 s for every date after the last leap second (D23).
+    pub utc_ut1_after_table: bool,
 }
 
 impl Se2Semantics {

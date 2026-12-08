@@ -34,7 +34,7 @@ src/
 │                          fixed bodies, fictitious via catalog, asteroids via .se1 file +
 │                          seasnam.txt fallback)
 ├── math.rs             — pure math functions: normalize, chebyshev, cartpol, cotrans, poly_eval
-├── date.rs             — Julian Day ↔ calendar conversion, delta-T, UTC; jd_and_date (C's static "JD … = dd.mm.yyyy[j] [h:mm:ss TT]" error-text label, sweph.c:2237)
+├── date.rs             — Julian Day ↔ calendar conversion, delta-T, UTC (SE3: UTC = TAI − 37 s after the table, D23; DeltaT::utc_ut1_after_table = Se2Semantics::utc_ut1_after_table keeps 2.10.04's UT1 switch); jd_and_date (C's static "JD … = dd.mm.yyyy[j] [h:mm:ss TT]" error-text label, sweph.c:2237)
 ├── obliquity.rs        — swi_epsiln port: all 11 obliquity models
 ├── bias.rs             — swi_bias port: GCRS↔J2000 frame rotation; icrs2fk5 (RB matrix), fk4_fk5 (B1950 RA correction)
 │                          models_for_denum: C's swi_get_denum>=403 gate on every ICRS→J2000 bias — pre-DE403 JPL
@@ -437,7 +437,8 @@ src/
 │                          (round to nearest arcsecond with 30°-boundary guard),
 │                          cs2timestr (HH:MM:SS with configurable separator),
 │                          cs2lonlatstr (deg+direction+min'sec), cs2degstr
-│                          (degrees-within-sign, truncates not rounds)
+│                          (degrees-within-sign, rounds with 30°-boundary guard); SE3
+│                          negative wrap in cs2timestr/cs2degstr (D50/D51, swisseph-rs/238)
 ├── ayanamsa.rs         — EMPTY stub
 ├── azalt.rs            — atmospheric refraction + horizontal coordinates: refrac (swe_refrac,
 │                          Meeus true<->apparent, sea-level/no-dip), refrac_extended (swe_refrac_
@@ -724,7 +725,8 @@ tests/
 │                          Config: ephe_se3_install_dir()
 │   ├── deltat_se3.rs  — SE3 delta T table + fixed leap seconds (swisseph-rs/226, D18/D22,
 │                          gen_deltat_se3.c, se3 oracle): 6 models × 411 epochs 2015–2200
-│                          + utc_to_jd/jdet_to_utc/jdut1_to_utc to 2026, all bit-exact
+│                          + utc_to_jd/jdet_to_utc/jdut1_to_utc to 2200 (D23 post-table) + deltat_ex
+│                          tid acc flag 0/SWIEPH −3000..1900 (D20), all bit-exact (swisseph-rs/238)
 │   ├── vec_angle.rs   — SE3 swi_vec_angle (swisseph-rs/225, D31/D45, gen_vec_angle.c, se3
 │                          oracle): 768 ECL_T0/SSY_PLANE sidereal houses near the Lahiri t0
 │                          (bit-exact incl. speeds; houses_acos_misses_se3 proves sensitivity)

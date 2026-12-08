@@ -179,6 +179,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** denum taken from the SWIEPH file also when `epheflag == 0`; `SEFLG_MOSEPH` no longer selects `SE_TIDAL_DE404` (it now equals SWIEPH).
 - **Effect:** `swe_deltat_ex(t, 0|MOSEPH)` uses DE441 tid acc instead of DE404/default: seconds at −3000, ~0 after 1955.
 - **API:** `swe_deltat_ex`, `swe_calc_ut` etc. with MOSEPH.
+- **Port:** no change. The port has no ephemeris-flag argument for ΔT: a Swiss/JPL `Ephemeris` takes the tid acc from its Moon/JPL file's DE number at construction (C's SWIEPH branch), so the epheflag-0 case does not exist. The Moshier source keeps 2.10.04's DE404 (SE3 has no Moshier; the Moshier path stays SE2, `gen_deltat` Moshier half). Verified: `tests/golden/deltat_se3.rs::golden_deltat_tidacc_se3`, `swe_deltat_ex(t, 0|SWIEPH)` −3000..1900, cold and with files open, all DE441 and bit-exact against a Swiss `Ephemeris` (swisseph-rs/238).
 - **Attribution:** UNDOCUMENTED (MOSEPH part follows (a)).
 
 ### D21 — `swe_calc_ut` flag handling
@@ -198,6 +199,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `swe_utc_to_jd` (SE2 426–437 removed), `swe_jdet_to_utc` (SE2 547–562 removed); `swe_jdut1_to_utc` via jdet.
 - **Change:** SE2 treated input/output as UT1 when `ΔT − nleap − 32.184 ≥ 1 s` (future dates); SE3 always applies the table (37 s).
 - **Effect:** for dates where ΔT ≥ 70.184 s: SE2 vs SE3 differ by `ΔT − 69.184 s` (grows to minutes after ~2100). Round trip now consistent.
+- **Port:** the fallbacks in `date::utc_to_jd`/`jdet_to_utc` run only when `DeltaT::utc_ut1_after_table()` is true (`Ephemeris` returns `Se2Semantics::utc_ut1_after_table`; default false). `deltat_se3` covers 2030–2200 both directions plus a rejected 2100 :60, bit-exact; with the switch on they fail by ~2 s at 2035 (swisseph-rs/238).
 - **API:** `swe_utc_to_jd`, `swe_jdet_to_utc`, `swe_jdut1_to_utc`.
 - **Attribution:** UNDOCUMENTED (rationale = (e)).
 
@@ -432,12 +434,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `swe_cs2degstr` 4082–4103.
 - **Change:** SE2 `t = t/100 % (30*3600)` (truncate). SE3 `tr = floor((t+50)/100)` (floor division for negatives); if `tr` hits a multiple of 30° from below (`tr % 108000 == 0 && tr*100 > t`) fall back to `floor(t/100)` (no roll into the next sign); `t = tr mod 108000`, negatives wrapped into [0, 30°).
 - **Effect:** 150 cs → SE2 `" 0°00'01"`, SE3 `" 0°00'02"`; 29°59'59.50 stays 29°59'59; −1° → 29°00'00 (SE2 garbage).
+- **Port:** `format::cs2degstr` follows SE3 unconditionally (pure formatter, no config, no SE2 switch). `utilities` golden suite on se3 with negative inputs (swisseph-rs/238).
 - **Attribution:** UNDOCUMENTED.
 
 ### D51 — `swe_cs2timestr` negative wrap
 - **Where:** `swe_cs2timestr` 4022–4031.
 - **Change:** `t += 50`, floor division by 100 for negatives, `t %= 86400`, `if t < 0: t += 86400` (SE2 `((t+50)/100) % 86400`, C truncation).
 - **Effect:** only t < 0 (SE2 printed non-digits).
+- **Port:** `format::cs2timestr` follows SE3 (`div_euclid`/`rem_euclid`), covered by `utilities` (swisseph-rs/238).
 - **Attribution:** UNDOCUMENTED.
 
 ---

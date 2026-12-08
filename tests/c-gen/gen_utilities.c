@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/238 */
+/* golden-oracle: se3 */
 /*
  * Generates golden reference data for utility functions (swisseph-rs/124):
  * swe_time_equ, swe_lmt_to_lat, swe_lat_to_lmt, swe_get_planet_name,
@@ -176,6 +176,16 @@ int main(void) {
             1,             /* sub-second */
             99,
             43956789,      /* arbitrary value: 122d05m47.89s */
+            /* negatives (SE3 D50/D51 wrap them; SE2 printed non-digits) */
+            -1,
+            -50,
+            -51,
+            -100,
+            -150,
+            -360000,       /* -1 degree / -1h -> 29d00'00 / 23:00:00 */
+            -10800000,     /* -30 degrees */
+            -10800050,
+            -8640000 - 50, /* -24h - 0.5s */
         };
         int n = sizeof(cs_values)/sizeof(cs_values[0]);
         printf("  \"csroundsec\": [\n");

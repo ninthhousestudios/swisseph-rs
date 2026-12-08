@@ -7,12 +7,15 @@
  * - "deltat": swe_deltat_ex(tjd, -1) for every delta T model, 2015-2040 every 0.1 year (the
  *   2023.0 data correction, the IERS 2027.0 value, the start of the polynomial transition)
  *   and 2040-2200 every year (the 100-year transition to 2127 and beyond). Tidal acceleration
- *   only matters before 1955.5, so the -1 sentinel (D20, swisseph-rs/238) does not show here.
- * - "utc_to_jd": swe_utc_to_jd incl. leap seconds 1972-2016 and a rejected :60.
- * - "jdet_to_utc", "jdut1_to_utc": the inverse, around leap seconds and up to 2026.
- *
- * Kept out until swisseph-rs/238 lands: UTC after the leap-second table where
- * delta T - 69.184 s >= 1 s (SE2 switched to UT1 there, SE3 does not; D23), i.e. from ~2030.
+ *   only matters before 1955.5, so the -1 sentinel does not show here.
+ * - "deltat_tidacc": swe_deltat_ex(tjd, 0 | SEFLG_SWIEPH), -3000..1900, cold and after a
+ *   swe_calc_ut that opens the ephemeris files (D20, swisseph-rs/238: SE3 takes the tidal
+ *   acceleration for epheflag 0 from the SWIEPH file too). SE3 has no Moshier, so its
+ *   SEFLG_MOSEPH is SEFLG_SWIEPH; the port's Moshier path keeps 2.10.04's DE404 (gen_deltat).
+ * - "utc_to_jd": swe_utc_to_jd incl. leap seconds 1972-2016, a rejected :60, and dates after
+ *   the table up to 2200 where delta T - 69.184 s >= 1 s (SE2 switched to UT1 there, SE3 keeps
+ *   UTC = TAI - 37 s; D23, swisseph-rs/238).
+ * - "jdet_to_utc", "jdut1_to_utc": the inverse, around leap seconds and up to 2200.
  *
  * Build/run: tools/regen-golden.sh gen_deltat_se3
  */
@@ -46,6 +49,14 @@ static const struct utc utc_in[] = {
     {2023, 1, 1, 0, 0, 0.0},
     {2026, 6, 1, 18, 30, 15.25},
     {2026, 12, 31, 23, 59, 59.0},
+    /* after the table, delta T - 69.184 s >= 1 s (D23) */
+    {2030, 1, 1, 0, 0, 0.0},
+    {2035, 7, 1, 6, 15, 30.5},
+    {2050, 1, 1, 0, 0, 0.0},
+    {2100, 3, 1, 12, 0, 0.0},
+    {2150, 12, 31, 23, 59, 59.0},
+    {2200, 1, 1, 0, 0, 0.0},
+    {2100, 6, 30, 23, 59, 60.0}, /* no leap second: rejected */
 };
 #define NUTC ((int)(sizeof(utc_in) / sizeof(utc_in[0])))
 
@@ -60,6 +71,13 @@ static const double jd_in[] = {
     2460500.25,
     2461041.5,   /* 2026-01-01 */
     2461375.75,  /* 2026-12-01 */
+    /* after the table (D23) */
+    2462502.5,   /* 2030-01-01 */
+    2464500.25,
+    2469807.5,   /* 2050-01-01 */
+    2488128.0,   /* 2100-03-01 */
+    2506000.75,
+    2524593.5,   /* 2200-01-01 */
 };
 #define NJD ((int)(sizeof(jd_in) / sizeof(jd_in[0])))
 
@@ -93,6 +111,31 @@ int main(void)
     swe_close();
     swe_set_ephe_path(NULL);
     swe_set_astro_models("0,0,0,0,0,0,0,0", 0);
+
+    printf("\n  ],\n  \"deltat_tidacc\": [\n");
+    first = 1;
+    {
+        static const double years[] = {-3000, -1000, 500, 1000, 1600, 1900};
+        static const int32 flags[] = {0, SEFLG_SWIEPH};
+        double xx[6];
+        for (int warm = 0; warm < 2; warm++) {
+            swe_close();
+            swe_set_ephe_path(NULL);
+            if (warm)
+                swe_calc_ut(2451545.0, SE_MOON, SEFLG_SWIEPH, xx, serr);
+            for (int f = 0; f < 2; f++) {
+                for (int k = 0; k < (int)(sizeof(years) / sizeof(years[0])); k++) {
+                    double tjd = 2451544.5 + (years[k] - 2000.0) * 365.25;
+                    double dt = swe_deltat_ex(tjd, flags[f], serr);
+                    printf("%s    {\"warm\": %s, \"iflag\": %d, \"tjd\": %.17g, \"expected\": %.17g}",
+                           first ? "" : ",\n", warm ? "true" : "false", flags[f], tjd, dt);
+                    first = 0;
+                }
+            }
+        }
+    }
+    swe_close();
+    swe_set_ephe_path(NULL);
 
     printf("\n  ],\n  \"utc_to_jd\": [\n");
     for (int i = 0; i < NUTC; i++) {

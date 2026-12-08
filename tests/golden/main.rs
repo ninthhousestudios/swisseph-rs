@@ -106,6 +106,7 @@ fn se2_config() -> EphemerisConfig {
             saturn_ring_tilt: true,
             rise_trans: true,
             builtin_sgra_fk5: true,
+            utc_ut1_after_table: true,
         },
         ..EphemerisConfig::default()
     }

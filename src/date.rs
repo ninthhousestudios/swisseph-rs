@@ -213,7 +213,9 @@ pub fn utc_time_zone(input: &UtcComponents, tz_offset: f64) -> UtcComponents {
 // ---------------------------------------------------------------------------
 
 /// Convert UTC calendar date/time to Julian Day in both TT and UT1, accounting for leap seconds
-/// and (pre-1972) treating the input as UT1 directly. Port of `swe_utc_to_jd`.
+/// and (pre-1972) treating the input as UT1 directly. After the last leap second UTC = TAI − 37 s
+/// (SE3 D23; [`DeltaT::utc_ut1_after_table`] restores 2.10.04's switch to UT1). Port of
+/// `swe_utc_to_jd`.
 pub fn utc_to_jd(
     utc: &UtcComponents,
     cal: CalendarType,
@@ -270,12 +272,15 @@ pub fn utc_to_jd(
             day: gd,
         });
     }
-    // Phase 7: Stale-table fallback
-    let d = dt.delta_t(JdUt1(tjd_ut1)) * 86400.0;
-    if d - nleap as f64 - 32.184 >= 1.0 {
-        let ut1 = JdUt1(tjd_ut1 + dhour / 24.0);
-        let tt = JdTt(ut1.0 + dt.delta_t(ut1));
-        return Ok(UtcToJd { tt, ut1 });
+    // Phase 7: SE 2.10.04 only: after the leap-second table, treat the input as UT1 once
+    // ΔT drifts ≥ 1 s from TAI − nleap. SE3 takes the table as complete (D23).
+    if dt.utc_ut1_after_table() {
+        let d = dt.delta_t(JdUt1(tjd_ut1)) * 86400.0;
+        if d - nleap as f64 - 32.184 >= 1.0 {
+            let ut1 = JdUt1(tjd_ut1 + dhour / 24.0);
+            let tt = JdTt(ut1.0 + dt.delta_t(ut1));
+            return Ok(UtcToJd { tt, ut1 });
+        }
     }
     // Phase 8: Compute TT and UT1
     let d = tjd_ut1 - J1972
@@ -299,6 +304,7 @@ pub fn utc_to_jd(
 // ---------------------------------------------------------------------------
 
 /// Convert a Julian Day (TT) to UTC calendar date/time, counting accumulated leap seconds.
+/// After the last leap second UTC = TAI − 37 s, the inverse of [`utc_to_jd`] (SE3 D23).
 /// Port of `swe_jdet_to_utc`.
 pub fn jdet_to_utc(
     jd_tt: JdTt,
@@ -358,10 +364,13 @@ pub fn jdet_to_utc(
     let d = (d - hour as f64) * 60.0;
     let minute = d as i32;
     let second = (d - minute as f64) * 60.0 + second_60 as f64;
-    // Stale-table fallback
-    let d = dt.delta_t(JdUt1(jd_tt.0 - dt.delta_t(JdUt1(jd_tt.0))));
-    if d * 86400.0 - (nleap + NLEAP_INIT) as f64 - 32.184 >= 1.0 {
-        return split_jd_to_utc(jd_tt.0 - d, cal);
+    // SE 2.10.04 only: output UT1 after the leap-second table once ΔT drifts ≥ 1 s from
+    // TAI − nleap. SE3 takes the table as complete, so the round trip holds (D23).
+    if dt.utc_ut1_after_table() {
+        let d = dt.delta_t(JdUt1(jd_tt.0 - dt.delta_t(JdUt1(jd_tt.0))));
+        if d * 86400.0 - (nleap + NLEAP_INIT) as f64 - 32.184 >= 1.0 {
+            return split_jd_to_utc(jd_tt.0 - d, cal);
+        }
     }
     // Julian calendar output conversion
     if cal == CalendarType::Julian {

@@ -1,13 +1,16 @@
 //! Golden tests for the SE3 delta T table (2027.0 IERS value, table end 2027) and the fixed
 //! leap-second table (SE3 §29.3 j, e; swisseph-rs/226). Data: `tests/c-gen/gen_deltat_se3.c`
-//! (oracle se3). UTC after the leap-second table (D23) is swisseph-rs/238.
+//! (oracle se3). Also the tidal acceleration of `swe_deltat_ex(t, 0 | SWIEPH)` (D20) and UTC after
+//! the leap-second table, UTC = TAI − 37 s with no switch to UT1 (D23) (swisseph-rs/238).
 
 use serde::Deserialize;
 use swisseph::Ephemeris;
 use swisseph::config::EphemerisConfig;
 use swisseph::constants::TIDAL_DEFAULT;
 use swisseph::date::{jdet_to_utc, jdut1_to_utc, utc_to_jd};
-use swisseph::types::{AstroModels, CalendarType, JdTt, JdUt1, UtcComponents};
+use swisseph::types::{
+    AstroModels, CalendarType, DeltaT, EphemerisSource, JdTt, JdUt1, UtcComponents,
+};
 
 #[derive(Deserialize)]
 struct DeltaTCase {
@@ -43,8 +46,17 @@ struct JdToUtcCase {
 }
 
 #[derive(Deserialize)]
+struct TidAccCase {
+    warm: bool,
+    iflag: i32,
+    tjd: f64,
+    expected: f64,
+}
+
+#[derive(Deserialize)]
 struct Data {
     deltat: Vec<DeltaTCase>,
+    deltat_tidacc: Vec<TidAccCase>,
     utc_to_jd: Vec<UtcToJdCase>,
     jdet_to_utc: Vec<JdToUtcCase>,
     jdut1_to_utc: Vec<JdToUtcCase>,
@@ -107,6 +119,28 @@ fn assert_utc(label: &str, expected: &Utc, actual: &UtcComponents) {
         "{label}: date/hour/minute"
     );
     super::assert_f64_exact(&format!("{label}: second"), expected.second, actual.second);
+}
+
+/// D20: SE3 `swe_deltat_ex(t, 0 | SWIEPH)` takes the tidal acceleration from the SWIEPH file,
+/// cold or with the files open. The port has no ephemeris-flag argument: a Swiss `Ephemeris`
+/// resolves it from its Moon file at construction (stateless, so `warm` is moot).
+#[test]
+fn golden_deltat_tidacc_se3() {
+    let data = load();
+    assert!(!data.deltat_tidacc.is_empty());
+    let eph = Ephemeris::new(EphemerisConfig {
+        ephemeris_source: EphemerisSource::Swiss,
+        ..super::se3_config()
+    })
+    .expect("Ephemeris::new");
+    for c in &data.deltat_tidacc {
+        let actual = eph.delta_t(JdUt1(c.tjd));
+        super::assert_f64_exact(
+            &format!("deltat_ex iflag={} warm={} tjd={}", c.iflag, c.warm, c.tjd),
+            c.expected,
+            actual,
+        );
+    }
 }
 
 #[test]

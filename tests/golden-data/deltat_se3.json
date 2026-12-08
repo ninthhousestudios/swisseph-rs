@@ -2467,6 +2467,32 @@
     {"model": "StephensonEtc2020", "tjd": 2524229.25, "expected": 0.0018752957094907406},
     {"model": "StephensonEtc2020", "tjd": 2524594.5, "expected": 0.0018865740740740742}
   ],
+  "deltat_tidacc": [
+    {"warm": false, "iflag": 0, "tjd": 625294.5, "expected": 0.84854663405933106},
+    {"warm": false, "iflag": 0, "tjd": 1355794.5, "expected": 0.29142104349831771},
+    {"warm": false, "iflag": 0, "tjd": 1903669.5, "expected": 0.064922660954974343},
+    {"warm": false, "iflag": 0, "tjd": 2086294.5, "expected": 0.019215472277115949},
+    {"warm": false, "iflag": 0, "tjd": 2305444.5, "expected": 0.0012786466110161897},
+    {"warm": false, "iflag": 0, "tjd": 2415019.5, "expected": -2.2541505339005402e-05},
+    {"warm": false, "iflag": 2, "tjd": 625294.5, "expected": 0.84854663405933106},
+    {"warm": false, "iflag": 2, "tjd": 1355794.5, "expected": 0.29142104349831771},
+    {"warm": false, "iflag": 2, "tjd": 1903669.5, "expected": 0.064922660954974343},
+    {"warm": false, "iflag": 2, "tjd": 2086294.5, "expected": 0.019215472277115949},
+    {"warm": false, "iflag": 2, "tjd": 2305444.5, "expected": 0.0012786466110161897},
+    {"warm": false, "iflag": 2, "tjd": 2415019.5, "expected": -2.2541505339005402e-05},
+    {"warm": true, "iflag": 0, "tjd": 625294.5, "expected": 0.84854663405933106},
+    {"warm": true, "iflag": 0, "tjd": 1355794.5, "expected": 0.29142104349831771},
+    {"warm": true, "iflag": 0, "tjd": 1903669.5, "expected": 0.064922660954974343},
+    {"warm": true, "iflag": 0, "tjd": 2086294.5, "expected": 0.019215472277115949},
+    {"warm": true, "iflag": 0, "tjd": 2305444.5, "expected": 0.0012786466110161897},
+    {"warm": true, "iflag": 0, "tjd": 2415019.5, "expected": -2.2541505339005402e-05},
+    {"warm": true, "iflag": 2, "tjd": 625294.5, "expected": 0.84854663405933106},
+    {"warm": true, "iflag": 2, "tjd": 1355794.5, "expected": 0.29142104349831771},
+    {"warm": true, "iflag": 2, "tjd": 1903669.5, "expected": 0.064922660954974343},
+    {"warm": true, "iflag": 2, "tjd": 2086294.5, "expected": 0.019215472277115949},
+    {"warm": true, "iflag": 2, "tjd": 2305444.5, "expected": 0.0012786466110161897},
+    {"warm": true, "iflag": 2, "tjd": 2415019.5, "expected": -2.2541505339005402e-05}
+  ],
   "utc_to_jd": [
     {"year": 1956, "month": 3, "day": 1, "hour": 12, "minute": 0, "second": 0, "ok": true, "tt": 2435534.0003569624, "ut1": 2435534},
     {"year": 1971, "month": 12, "day": 31, "hour": 23, "minute": 59, "second": 59.5, "ok": true, "tt": 2441317.5004829857, "ut1": 2441317.4999942128},
@@ -2484,7 +2510,14 @@
     {"year": 2018, "month": 12, "day": 31, "hour": 23, "minute": 59, "second": 60, "ok": false, "tt": 0, "ut1": 0},
     {"year": 2023, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 0, "ok": true, "tt": 2459945.5008007409, "ut1": 2459945.4999997704},
     {"year": 2026, "month": 6, "day": 1, "hour": 18, "minute": 30, "second": 15.25, "ok": true, "tt": 2461193.2718105786, "ut1": 2461193.271009746},
-    {"year": 2026, "month": 12, "day": 31, "hour": 23, "minute": 59, "second": 59, "ok": true, "tt": 2461406.5007891669, "ut1": 2461406.4999870043}
+    {"year": 2026, "month": 12, "day": 31, "hour": 23, "minute": 59, "second": 59, "ok": true, "tt": 2461406.5007891669, "ut1": 2461406.4999870043},
+    {"year": 2030, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 0, "ok": true, "tt": 2462502.5008007409, "ut1": 2462502.4999906057},
+    {"year": 2035, "month": 7, "day": 1, "hour": 6, "minute": 15, "second": 30.5, "ok": true, "tt": 2464509.7615704169, "ut1": 2464509.7607450467},
+    {"year": 2050, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 0, "ok": true, "tt": 2469807.5008007409, "ut1": 2469807.4999309108},
+    {"year": 2100, "month": 3, "day": 1, "hour": 12, "minute": 0, "second": 0, "ok": true, "tt": 2488129.0008007409, "ut1": 2488128.9997190041},
+    {"year": 2150, "month": 12, "day": 31, "hour": 23, "minute": 59, "second": 59, "ok": true, "tt": 2506696.5007891669, "ut1": 2506696.4993730835},
+    {"year": 2200, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 0, "ok": true, "tt": 2524593.5008007409, "ut1": 2524593.498914198},
+    {"year": 2100, "month": 6, "day": 30, "hour": 23, "minute": 59, "second": 60, "ok": false, "tt": 0, "ut1": 0}
   ],
   "jdet_to_utc": [
     {"jd": 2435535, "year": 1956, "month": 3, "day": 2, "hour": 11, "minute": 59, "second": 29.157037138938904},
@@ -2499,7 +2532,13 @@
     {"jd": 2459945.5, "year": 2022, "month": 12, "day": 31, "hour": 23, "minute": 58, "second": 50.815985798835754},
     {"jd": 2460500.25, "year": 2024, "month": 7, "day": 8, "hour": 17, "minute": 58, "second": 50.815985798835754},
     {"jd": 2461041.5, "year": 2025, "month": 12, "day": 31, "hour": 23, "minute": 58, "second": 50.815985798835754},
-    {"jd": 2461375.75, "year": 2026, "month": 12, "day": 1, "hour": 5, "minute": 58, "second": 50.815985798835754}
+    {"jd": 2461375.75, "year": 2026, "month": 12, "day": 1, "hour": 5, "minute": 58, "second": 50.815985798835754},
+    {"jd": 2462502.5, "year": 2029, "month": 12, "day": 31, "hour": 23, "minute": 58, "second": 50.815985798835754},
+    {"jd": 2464500.25, "year": 2035, "month": 6, "day": 21, "hour": 17, "minute": 58, "second": 50.815985798835754},
+    {"jd": 2469807.5, "year": 2049, "month": 12, "day": 31, "hour": 23, "minute": 58, "second": 50.815985798835754},
+    {"jd": 2488128, "year": 2100, "month": 2, "day": 28, "hour": 11, "minute": 58, "second": 50.815985798835754},
+    {"jd": 2506000.75, "year": 2149, "month": 2, "day": 4, "hour": 5, "minute": 58, "second": 50.815985798835754},
+    {"jd": 2524593.5, "year": 2199, "month": 12, "day": 31, "hour": 23, "minute": 58, "second": 50.815985798835754}
   ],
   "jdut1_to_utc": [
     {"jd": 2435535, "year": 1956, "month": 3, "day": 2, "hour": 12, "minute": 0, "second": 0},
@@ -2514,6 +2553,12 @@
     {"jd": 2459945.5, "year": 2023, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 0.019834935665130615},
     {"jd": 2460500.25, "year": 2024, "month": 7, "day": 8, "hour": 17, "minute": 59, "second": 59.974974989891052},
     {"jd": 2461041.5, "year": 2025, "month": 12, "day": 31, "hour": 23, "minute": 59, "second": 59.926172196865082},
-    {"jd": 2461375.75, "year": 2026, "month": 12, "day": 1, "hour": 6, "minute": 0, "second": 0.10625571012496948}
+    {"jd": 2461375.75, "year": 2026, "month": 12, "day": 1, "hour": 6, "minute": 0, "second": 0.10625571012496948},
+    {"jd": 2462502.5, "year": 2030, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 0.81166326999664307},
+    {"jd": 2464500.25, "year": 2035, "month": 6, "day": 21, "hour": 18, "minute": 0, "second": 2.1215736865997314},
+    {"jd": 2469807.5, "year": 2050, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 5.9693098068237305},
+    {"jd": 2488128, "year": 2100, "month": 2, "day": 28, "hour": 12, "minute": 0, "second": 24.276794493198395},
+    {"jd": 2506000.75, "year": 2149, "month": 2, "day": 4, "hour": 6, "minute": 0, "second": 51.858580112457275},
+    {"jd": 2524593.5, "year": 2200, "month": 1, "day": 1, "hour": 0, "minute": 1, "second": 33.813291192054749}
   ]
 }

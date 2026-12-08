@@ -92,8 +92,7 @@ fn load() -> GoldenData {
 fn make_eph() -> Ephemeris {
     let config = EphemerisConfig {
         ephemeris_source: swisseph::types::EphemerisSource::Swiss,
-        ephe_path: Some(crate::ephe_dir()),
-        ..crate::se2_config()
+        ..crate::se3_config()
     };
     Ephemeris::new(config).expect("Ephemeris::new")
 }

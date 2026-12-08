@@ -24,9 +24,11 @@ pub fn csroundsec(x: i32) -> i32 {
 /// Format time-of-day centiseconds as `"HH:MM:SS"` (or `"HH:MM"` when
 /// `suppress_zero` is true and seconds are zero). `sep` is the separator
 /// character placed between HH/MM and MM/SS.
-/// Port of `swe_cs2timestr` (swephlib.c:3864–3886).
+/// Rounds to seconds; negative times wrap into `[0, 24h)` like times of 24h and more
+/// (SE3, D50/D51: floor division; SE 2.10.04 truncated toward zero and printed non-digits).
+/// Port of `swe_cs2timestr` (swisseph3 swephlib.c:4047–4076).
 pub fn cs2timestr(t: i32, sep: char, suppress_zero: bool) -> String {
-    let t = ((t as i64 + 50) / 100) % (24 * 3600);
+    let t = (t as i64 + 50).div_euclid(100).rem_euclid(24 * 3600);
     let s = t % 60;
     let m = (t / 60) % 60;
     let h = t / 3600 % 100;
@@ -57,10 +59,17 @@ pub fn cs2lonlatstr(t: i32, pchar: char, mchar: char) -> String {
 }
 
 /// Format arc centiseconds as degrees-within-sign (`" D°MM'SS"`).
-/// **Truncates** (no rounding) and wraps into `[0, 30°)`.
-/// Port of `swe_cs2degstr` (swephlib.c:3918–3929).
+/// Rounds to seconds, except that a value below a multiple of 30° is never rounded up to it
+/// (29°59'59.50 → 29°59'59, like [`csroundsec`]); wraps into `[0, 30°)`, negatives included
+/// (−1° → 29°00'00). SE3 D50; SE 2.10.04 truncated and printed negatives as garbage.
+/// Port of `swe_cs2degstr` (swisseph3 swephlib.c:4110–4140).
 pub fn cs2degstr(t: i32) -> String {
-    let t = (t as i64) / 100 % (30 * 3600);
+    let t = t as i64;
+    let mut tr = (t + 50).div_euclid(100);
+    if tr % (30 * 3600) == 0 && tr * 100 > t {
+        tr = t.div_euclid(100);
+    }
+    let t = tr.rem_euclid(30 * 3600);
     let s = t % 60;
     let m = (t / 60) % 60;
     let h = t / 3600 % 100;
@@ -122,9 +131,26 @@ mod tests {
     }
 
     #[test]
-    fn cs2degstr_truncates() {
-        let cs = 15 * 360000 + 30 * 6000 + 45 * 100 + 99;
-        assert_eq!(cs2degstr(cs), "15\u{b0}30'45");
+    fn cs2degstr_rounds() {
+        let cs = 15 * 360000 + 30 * 6000 + 45 * 100;
+        assert_eq!(cs2degstr(cs + 49), "15\u{b0}30'45");
+        assert_eq!(cs2degstr(cs + 50), "15\u{b0}30'46");
+    }
+
+    #[test]
+    fn cs2degstr_never_rounds_into_next_sign() {
+        assert_eq!(cs2degstr(DEG30 as i32 - 50), "29\u{b0}59'59");
+    }
+
+    #[test]
+    fn cs2degstr_wraps_negative() {
+        assert_eq!(cs2degstr(-360000), "29\u{b0}00'00");
+    }
+
+    #[test]
+    fn cs2timestr_wraps_negative() {
+        assert_eq!(cs2timestr(-100, ':', false), "23:59:59");
+        assert_eq!(cs2timestr(-50, ':', false), "00:00:00");
     }
 
     #[test]

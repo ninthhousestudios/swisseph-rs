@@ -4499,6 +4499,10 @@ impl DeltaT for Ephemeris {
     fn delta_t(&self, jd_ut: JdUt1) -> f64 {
         crate::deltat::calc_deltat(jd_ut.0, &self.config)
     }
+
+    fn utc_ut1_after_table(&self) -> bool {
+        self.config.se2_semantics.utc_ut1_after_table
+    }
 }
 
 /// Result of a planetary position calculation.

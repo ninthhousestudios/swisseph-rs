@@ -2,10 +2,10 @@
   "time_equ": [
     {"jd_ut": 2.45154500000000000000e+06, "E": -2.28142493129692217058e-03, "rc": 0},
     {"jd_ut": 2.41502000000000000000e+06, "E": -2.21605734982404083827e-03, "rc": 0},
-    {"jd_ut": 2.46060050000000000000e+06, "E": 1.01809851042763931106e-02, "rc": 0},
+    {"jd_ut": 2.46060050000000000000e+06, "E": 1.01809851852747903361e-02, "rc": 0},
     {"jd_ut": 2.30544750000000000000e+06, "E": -2.81067995179095459976e-03, "rc": 0},
-    {"jd_ut": 2.48806950000000000000e+06, "E": -2.20473881362579513313e-03, "rc": 0},
-    {"jd_ut": 2.37849650000000000000e+06, "E": -2.63266253658874438068e-03, "rc": 0},
+    {"jd_ut": 2.48806950000000000000e+06, "E": -2.20473125687306028761e-03, "rc": 0},
+    {"jd_ut": 2.37849650000000000000e+06, "E": -2.63266253658527059692e-03, "rc": 0},
     {"jd_ut": 2.43620450000000000000e+06, "E": -2.26921697155704456608e-03, "rc": 0},
     {"jd_ut": 2.44058750000000000000e+06, "E": -2.27180083113896411073e-03, "rc": 0},
     {"jd_ut": 2.44423950000000000000e+06, "E": -2.10564939193918446853e-03, "rc": 0},
@@ -16,10 +16,10 @@
   "lmt_to_lat": [
     {"jd_lmt": 2.45154500000000000000e+06, "geolon": 8.55000000000000071054e+00, "tjd_lat": 2.45154499772640923038e+06, "rc": 0},
     {"jd_lmt": 2.45154500000000000000e+06, "geolon": -7.10000000000000000000e+01, "tjd_lat": 2.45154499765359377488e+06, "rc": 0},
-    {"jd_lmt": 2.46060050000000000000e+06, "geolon": 1.39750000000000000000e+02, "tjd_lat": 2.46060051012547966093e+06, "rc": 0},
+    {"jd_lmt": 2.46060050000000000000e+06, "geolon": 1.39750000000000000000e+02, "tjd_lat": 2.46060051012548012659e+06, "rc": 0},
     {"jd_lmt": 2.41502000000000000000e+06, "geolon": -1.22400000000000005684e+02, "tjd_lat": 2.41501999767068075016e+06, "rc": 0},
     {"jd_lmt": 2.30544750000000000000e+06, "geolon": 0.00000000000000000000e+00, "tjd_lat": 2.30544749718932015821e+06, "rc": 0},
-    {"jd_lmt": 2.48806950000000000000e+06, "geolon": 1.80000000000000000000e+02, "tjd_lat": 2.48806949795926408842e+06, "rc": 0}
+    {"jd_lmt": 2.48806950000000000000e+06, "geolon": 1.80000000000000000000e+02, "tjd_lat": 2.48806949795927153900e+06, "rc": 0}
   ],
   "lat_to_lmt": [
     {"jd_lat": 2.45154500000000000000e+06, "geolon": 8.55000000000000071054e+00, "tjd_lmt": 2.45154500227434141561e+06, "rc": 0},
@@ -27,7 +27,7 @@
     {"jd_lat": 2.46060050000000000000e+06, "geolon": 1.39750000000000000000e+02, "tjd_lmt": 2.46060048987598158419e+06, "rc": 0},
     {"jd_lat": 2.41502000000000000000e+06, "geolon": -1.22400000000000005684e+02, "tjd_lmt": 2.41502000233009411022e+06, "rc": 0},
     {"jd_lat": 2.30544750000000000000e+06, "geolon": 0.00000000000000000000e+00, "tjd_lmt": 2.30544750281161163002e+06, "rc": 0},
-    {"jd_lat": 2.48806950000000000000e+06, "geolon": 1.80000000000000000000e+02, "tjd_lmt": 2.48806950204140739515e+06, "rc": 0}
+    {"jd_lat": 2.48806950000000000000e+06, "geolon": 1.80000000000000000000e+02, "tjd_lmt": 2.48806950204139947891e+06, "rc": 0}
   ],
   "planet_name": [
     {"ipl": 0, "name": "Sun"},
@@ -172,7 +172,16 @@
     {"input": 129600000, "output": 129600000},
     {"input": 1, "output": 0},
     {"input": 99, "output": 100},
-    {"input": 43956789, "output": 43956800}
+    {"input": 43956789, "output": 43956800},
+    {"input": -1, "output": 0},
+    {"input": -50, "output": 0},
+    {"input": -51, "output": 0},
+    {"input": -100, "output": -100},
+    {"input": -150, "output": -100},
+    {"input": -360000, "output": -359900},
+    {"input": -10800000, "output": -10799900},
+    {"input": -10800050, "output": -10800000},
+    {"input": -8640050, "output": -8640000}
   ],
   "cs2timestr": [
     {"input": 0, "suppress_zero": false, "output": "00:00:00"},
@@ -206,7 +215,25 @@
     {"input": 99, "suppress_zero": false, "output": "00:00:01"},
     {"input": 99, "suppress_zero": true, "output": "00:00:01"},
     {"input": 43956789, "suppress_zero": false, "output": "02:06:08"},
-    {"input": 43956789, "suppress_zero": true, "output": "02:06:08"}
+    {"input": 43956789, "suppress_zero": true, "output": "02:06:08"},
+    {"input": -1, "suppress_zero": false, "output": "00:00:00"},
+    {"input": -1, "suppress_zero": true, "output": "00:00"},
+    {"input": -50, "suppress_zero": false, "output": "00:00:00"},
+    {"input": -50, "suppress_zero": true, "output": "00:00"},
+    {"input": -51, "suppress_zero": false, "output": "23:59:59"},
+    {"input": -51, "suppress_zero": true, "output": "23:59:59"},
+    {"input": -100, "suppress_zero": false, "output": "23:59:59"},
+    {"input": -100, "suppress_zero": true, "output": "23:59:59"},
+    {"input": -150, "suppress_zero": false, "output": "23:59:59"},
+    {"input": -150, "suppress_zero": true, "output": "23:59:59"},
+    {"input": -360000, "suppress_zero": false, "output": "23:00:00"},
+    {"input": -360000, "suppress_zero": true, "output": "23:00"},
+    {"input": -10800000, "suppress_zero": false, "output": "18:00:00"},
+    {"input": -10800000, "suppress_zero": true, "output": "18:00"},
+    {"input": -10800050, "suppress_zero": false, "output": "18:00:00"},
+    {"input": -10800050, "suppress_zero": true, "output": "18:00"},
+    {"input": -8640050, "suppress_zero": false, "output": "00:00:00"},
+    {"input": -8640050, "suppress_zero": true, "output": "00:00"}
   ],
   "cs2lonlatstr": [
     {"input": 0, "pchar": "E", "mchar": "W", "output": "0E00"},
@@ -224,24 +251,42 @@
     {"input": 129600000, "pchar": "E", "mchar": "W", "output": "360E00"},
     {"input": 1, "pchar": "E", "mchar": "W", "output": "0E00"},
     {"input": 99, "pchar": "E", "mchar": "W", "output": "0E00'01"},
-    {"input": 43956789, "pchar": "E", "mchar": "W", "output": "122E06'08"}
+    {"input": 43956789, "pchar": "E", "mchar": "W", "output": "122E06'08"},
+    {"input": -1, "pchar": "E", "mchar": "W", "output": "0W00"},
+    {"input": -50, "pchar": "E", "mchar": "W", "output": "0W00'01"},
+    {"input": -51, "pchar": "E", "mchar": "W", "output": "0W00'01"},
+    {"input": -100, "pchar": "E", "mchar": "W", "output": "0W00'01"},
+    {"input": -150, "pchar": "E", "mchar": "W", "output": "0W00'02"},
+    {"input": -360000, "pchar": "E", "mchar": "W", "output": "1W00"},
+    {"input": -10800000, "pchar": "E", "mchar": "W", "output": "30W00"},
+    {"input": -10800050, "pchar": "E", "mchar": "W", "output": "30W00'01"},
+    {"input": -8640050, "pchar": "E", "mchar": "W", "output": "24W00'01"}
   ],
   "cs2degstr": [
     {"input": 0, "output": " 0°00'00"},
     {"input": 100, "output": " 0°00'01"},
     {"input": 149, "output": " 0°00'01"},
-    {"input": 150, "output": " 0°00'01"},
+    {"input": 150, "output": " 0°00'02"},
     {"input": 6000, "output": " 0°01'00"},
     {"input": 360000, "output": " 1°00'00"},
     {"input": 4500000, "output": "12°30'00"},
     {"input": 4504500, "output": "12°30'45"},
     {"input": 10799950, "output": "29°59'59"},
     {"input": 10800000, "output": " 0°00'00"},
-    {"input": 10800050, "output": " 0°00'00"},
+    {"input": 10800050, "output": " 0°00'01"},
     {"input": 129599950, "output": "29°59'59"},
     {"input": 129600000, "output": " 0°00'00"},
     {"input": 1, "output": " 0°00'00"},
-    {"input": 99, "output": " 0°00'00"},
-    {"input": 43956789, "output": " 2°06'07"}
+    {"input": 99, "output": " 0°00'01"},
+    {"input": 43956789, "output": " 2°06'08"},
+    {"input": -1, "output": "29°59'59"},
+    {"input": -50, "output": "29°59'59"},
+    {"input": -51, "output": "29°59'59"},
+    {"input": -100, "output": "29°59'59"},
+    {"input": -150, "output": "29°59'59"},
+    {"input": -360000, "output": "29°00'00"},
+    {"input": -10800000, "output": " 0°00'00"},
+    {"input": -10800050, "output": "29°59'59"},
+    {"input": -8640050, "output": " 6°00'00"}
   ]
 }

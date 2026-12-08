@@ -186,7 +186,9 @@ radius 6378140 m, limb-angle maxima in the glob/occultation/lunar searches, sing
 `ifltype` normalisation; se3 suite: the eclipse files half, every section run on Swiss plus the
 files-only `sol_glob_ifltype`, `sol_at_max`, `occ_at_max`); `builtin_sgra_fk5` (swisseph-rs/237:
 SE2 built-in ",SgrA*" record in FK5 epoch 2000, D49; se3 suites fixstar_dist_speed and the fixstar
-and fixstar_ayanamsa files halves). They go away
+and fixstar_ayanamsa files halves); `utc_ut1_after_table` (swisseph-rs/238: SE2 UTC treated as
+UT1 after the leap-second table once ΔT − nleap − 32.184 s ≥ 1 s, D23, read by the `date`
+UTC functions through `DeltaT::utc_ut1_after_table`; se3 suite deltat_se3). They go away
 with the last se2 pin (swisseph-rs/228). A pinned suite must use `se2_config()`, not
 `EphemerisConfig::default()`. A suite built from the defaults silently gets SE3 semantics
 against se2 data. asteroid and plmoon did that until 223, jpl_denum and partial_files until 224, ten more
@@ -202,8 +204,7 @@ UNDOCUMENTED in §29.3).
 | Outcome | Suites |
 |---|---|
 | se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
-| se3, flipped by its task | nodes_se3 (233, new) · asteroid, plmoon, azalt, heliacal_internals (232) · sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) · calc_sweph, calc_jpl, file_boundary, fixstar_aya_boundary (231) |
-| se2 pending | utilities (238) |
+| se3, flipped by its task | nodes_se3 (233, new) · asteroid, plmoon, azalt, heliacal_internals (232) · sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) · calc_sweph, calc_jpl, file_boundary, fixstar_aya_boundary (231) · utilities (238; adds negative centiseconds) |
 | se2 moshier | 13 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
 | split, files half se3 | fixstar, fixstar_ayanamsa (237; the ayanamsa files half is new, Swiss only) · riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) · calc_topo, heliacal, pheno (232) · truenode, nodaps, intp_apsides (233) · eclipse (234; files half now runs every section on Swiss) · houses (236) |
 | split, files half se2 pending | fictitious (241) |
@@ -284,7 +285,7 @@ When golden tests fail for a multi-step pipeline, **measure before reasoning**:
 
 ## Deferred
 
-- `utc_to_jd` / `jdet_to_utc` — these depend on a `DeltaT` provider. Golden testing deferred until our delta-T implementation matches the C library's `swe_deltat`. The JSON structure and Rust test stubs will be added at that point.
+- (none: `utc_to_jd` / `jdet_to_utc` / `jdut1_to_utc` are covered by `deltat_se3`, swisseph-rs/226, 238.)
 
 ## Edge case coverage strategy
 
