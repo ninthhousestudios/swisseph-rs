@@ -962,7 +962,7 @@ tests/
 │                          descending-node singularity). maxmin: 30 Moshier cases — Mercury/Venus/
 │                          Mars/Jupiter/Pluto × 3 epochs × {geocentric two-ellipse, heliocentric};
 │                          dmax/dmin 1e-8 (actual ~1e-10 after the 300-iter refine), dtrue 1e-9.
-│   ├── ephemeris_fallback_se3.rs — SE3 (no fallback) vs Se2Semantics::ephemeris_fallback: unserved SWIEPH/JPLEPH requests, de200 beyond range, sepl_18-only subset, missing Moon file, D56 Ceres..Vesta range (swisseph-rs/248)
+│   ├── ephemeris_fallback_se3.rs — SE3 (no fallback) vs Se2Semantics::ephemeris_fallback: unserved SWIEPH/JPLEPH requests, de200 beyond range, sepl_18-only subset, missing Moon file, D56 Ceres..Vesta range (swisseph-rs/248); golden_ephemeris_fallback_se3 vs C SE3 (gen_ephemeris_fallback_se3.c: se3/empty/jpl_missing/de200 scenarios, calc+pctr+nod_aps, Err variant per case; swisseph-rs/249)
 │   ├── baryctr_fallback.rs — BARYCTR with a requested Swiss/JPL ephemeris and no files
 │                          (C 2.10.04, empty ephe dir; swisseph-rs/211, 212): calc (Moon/Mars bitwise,
 │                          Earth 1e-9/1e-7, Sun errors), nod_aps OSCU_BAR (osc_tolerance), calc_pctr

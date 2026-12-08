@@ -212,3 +212,244 @@ fn main_asteroid_range() {
         r.err()
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Golden: C SE3 (swisseph-rs/249). Generator `tests/c-gen/gen_ephemeris_fallback_se3.c`.
+// ---------------------------------------------------------------------------------------------
+
+#[derive(serde::Deserialize)]
+struct GoldenCase {
+    #[serde(rename = "fn")]
+    func: String,
+    scenario: String,
+    body: i32,
+    center: i32,
+    jd: f64,
+    flags: u32,
+    retflag: i32,
+    serr: String,
+    output: Vec<f64>,
+}
+
+/// Embedded 1200-01-01 .. 2400-01-01 (C SE3's built-in sepl_12/sepl_18, D54).
+const BUILTIN: std::ops::Range<f64> = 2_159_357.5..2_597_641.5;
+
+/// The config C's scenario sees (see the generator header). The port opens numbered asteroid
+/// files only when declared, so every scenario declares Eros; in the empty dir that makes
+/// `Ephemeris::new` fail with `FileNotFound`, the port's form of C's "se00433s.se1 not found".
+fn scenario_ephemeris(scenario: &str, asteroid: bool) -> Result<Ephemeris, Error> {
+    let se3_dir = crate::ephe_se3_install_dir();
+    let config = match scenario {
+        "se3" => swiss(se3_dir),
+        "empty" => swiss(subset("fallback-se3-golden-empty", &[])),
+        // `Ephemeris::new` rejects a missing JPL file; the port's "JPL requested, none
+        // loaded" is a Swiss config asked for JPLEPH (the `effective_config` clamp).
+        "jpl_missing" => swiss(se3_dir),
+        "de200" => EphemerisConfig {
+            ephemeris_source: EphemerisSource::Jpl,
+            ephe_path: Some(se3_dir),
+            jpl_filename: Some("de200.eph".into()),
+            ..EphemerisConfig::default()
+        },
+        other => panic!("unknown scenario {other}"),
+    };
+    Ephemeris::new(EphemerisConfig {
+        asteroid_numbers: if asteroid { vec![433] } else { Vec::new() },
+        ..config
+    })
+}
+
+/// The error variants this suite distinguishes (`swisseph::ErrorKind` is not exported).
+#[derive(Debug, PartialEq, Eq)]
+enum ErrorKind {
+    EphemerisNotAvailable,
+    FileNotFound,
+    BeyondEphemerisLimits,
+    Other,
+}
+
+fn kind(e: &Error) -> ErrorKind {
+    match e {
+        Error::EphemerisNotAvailable { .. } => ErrorKind::EphemerisNotAvailable,
+        Error::FileNotFound(_) => ErrorKind::FileNotFound,
+        Error::BeyondEphemerisLimits { .. } => ErrorKind::BeyondEphemerisLimits,
+        _ => ErrorKind::Other,
+    }
+}
+
+/// The error variant the port returns for C's ERR, from the scenario and C's message.
+fn expected_kind(scenario: &str, body: Body, serr: &str) -> ErrorKind {
+    if scenario == "empty" && matches!(body, Body::Asteroid(_)) {
+        // Construction fails: the declared asteroid file is not installed.
+        ErrorKind::FileNotFound
+    } else if scenario == "empty" && !cfg!(feature = "embedded-ephe") {
+        // No Swiss file at all: the requested source is not served (check_source_served).
+        // With `embedded-ephe` the built-in files are loaded and the date decides (below).
+        ErrorKind::EphemerisNotAvailable
+    } else if matches!(
+        body,
+        Body::Chiron
+            | Body::Pholus
+            | Body::Ceres
+            | Body::Pallas
+            | Body::Juno
+            | Body::Vesta
+            | Body::Asteroid(_)
+    ) && (serr.contains(".se3' not found")
+        || serr.contains("upper limit")
+        || serr.contains("lower limit"))
+    {
+        // An asteroid with no file for the date: `asteroid_file_for` reports the
+        // body unavailable (no 2.10.04 Moshier redo keys on it), where C names whichever
+        // file it missed first (the planet file for Earth, or the asteroid's range).
+        ErrorKind::EphemerisNotAvailable
+    } else if serr.contains("de_missing.eph' not found") {
+        // D53: the requested JPL file is not loaded.
+        ErrorKind::EphemerisNotAvailable
+    } else if serr.contains(".se1' not found") {
+        // A numbered asteroid's own file is missing.
+        ErrorKind::FileNotFound
+    } else if serr.contains(".se3' not found")
+        || serr.contains("outside JPL eph. range")
+        || serr.contains("outside mean node range")
+        || serr.contains("not available at JD")
+        // C's stale message when a light-time point lands before de200 (fictitious body).
+        || serr.contains("geographic position has not been set")
+    {
+        // D52/D56: no file serves the date, or the date is outside the body's range.
+        ErrorKind::BeyondEphemerisLimits
+    } else {
+        panic!("unmapped C error message: {serr}")
+    }
+}
+
+/// Every D52/D53/D56 path against C SE3: an ERR in C is the mapped `Err` variant in the port;
+/// an OK (file-free bodies, the barycentric Sun's Swiss retry, in-range control dates, the
+/// built-in 1200-2400 data) matches C's values and ephemeris bit.
+#[test]
+fn golden_ephemeris_fallback_se3() {
+    use swisseph::NodApsMethod;
+    let cases: Vec<GoldenCase> = serde_json::from_str(
+        &std::fs::read_to_string(crate::golden_data_path("ephemeris_fallback_se3.json"))
+            .expect("ephemeris_fallback_se3.json readable"),
+    )
+    .expect("ephemeris_fallback_se3.json parses");
+    assert!(cases.iter().any(|c| c.retflag < 0) && cases.iter().any(|c| c.retflag >= 0));
+
+    let mut ephs = std::collections::HashMap::new();
+    let mut failures = Vec::new();
+    let (mut errs, mut oks, mut skipped) = (0, 0, 0);
+    for (i, c) in cases.iter().enumerate() {
+        let body = Body::try_from(c.body).expect("valid body id");
+        let asteroid = matches!(body, Body::Asteroid(_));
+        let eph = match ephs
+            .entry((c.scenario.as_str(), asteroid))
+            .or_insert_with(|| scenario_ephemeris(&c.scenario, asteroid))
+        {
+            Ok(eph) => eph,
+            Err(e) => {
+                // Only the empty dir may fail to construct, and C errors there too.
+                assert_eq!(c.scenario, "empty", "{e}");
+                let want = expected_kind(&c.scenario, body, &c.serr);
+                if c.retflag >= 0 || kind(e) != want {
+                    failures.push(format!(
+                        "case {i}: C rc {} {}, port new() {e}",
+                        c.retflag, c.serr
+                    ));
+                }
+                errs += 1;
+                continue;
+            }
+        };
+        let flags = CalcFlags::from_bits_truncate(c.flags);
+        let label = format!(
+            "case {i} {} {} body={} center={} jd={} flags={:#x}",
+            c.func, c.scenario, c.body, c.center, c.jd, c.flags
+        );
+        let got: Result<(Vec<f64>, Option<CalcFlags>), Error> = match c.func.as_str() {
+            "calc" => eph
+                .calc(c.jd, body, flags)
+                .map(|r| (r.data.to_vec(), Some(r.flags_used))),
+            "pctr" => {
+                let center = Body::try_from(c.center).expect("valid center id");
+                eph.calc_pctr(c.jd, body, center, flags)
+                    .map(|r| (r.data.to_vec(), Some(r.flags_used)))
+            }
+            "nodaps" => eph
+                .nod_aps(c.jd, body, flags, NodApsMethod::OSCU_BAR)
+                .map(|r| {
+                    let v = [r.ascending, r.descending, r.perihelion, r.aphelion].concat();
+                    (v, None)
+                }),
+            other => panic!("unknown fn {other}"),
+        };
+
+        if c.retflag < 0 {
+            errs += 1;
+            let want = expected_kind(&c.scenario, body, &c.serr);
+            match got {
+                Err(e) if kind(&e) == want => {}
+                Err(e) => failures.push(format!("{label}: want {want:?}, got {e} ({})", c.serr)),
+                Ok(_) => failures.push(format!("{label}: want {want:?}, got Ok ({})", c.serr)),
+            }
+            continue;
+        }
+        let (data, flags_used) = match got {
+            Ok(v) => v,
+            // C SE3 always has the built-in 1200-2400 files; without `embedded-ephe` the port
+            // has no data for an empty directory there.
+            Err(Error::EphemerisNotAvailable { .. })
+                if !cfg!(feature = "embedded-ephe")
+                    && c.scenario == "empty"
+                    && BUILTIN.contains(&c.jd) =>
+            {
+                skipped += 1;
+                continue;
+            }
+            Err(e) => {
+                failures.push(format!("{label}: want Ok, got {e}"));
+                continue;
+            }
+        };
+        oks += 1;
+        if let Some(fu) = flags_used {
+            // C's barycentric Sun, on a JPL file that fails to open, jumps to its Swiss code
+            // without clearing JPLEPH (sweph.c `sweph_sbar`); the port reports the source
+            // used, SWIEPH, as its pleph NOT_AVAILABLE branch does.
+            let c_eph = if c.scenario == "jpl_missing" && body == Body::Sun {
+                CalcFlags::SWIEPH.bits()
+            } else {
+                c.retflag as u32 & 7
+            };
+            let r_eph = fu.bits() & 7;
+            if c_eph != r_eph {
+                failures.push(format!(
+                    "{label}: ephemeris bits C {c_eph:#x} vs port {r_eph:#x}"
+                ));
+            }
+        }
+        for (k, (&e, &g)) in c.output.iter().zip(&data).enumerate() {
+            let eps = if c.func == "nodaps" {
+                let point = ["asc", "desc", "peri", "aphe"][k / 6];
+                crate::nodaps::osc_tolerance(point, k % 6, body, flags)
+            } else if k >= 3 {
+                1e-7
+            } else {
+                1e-9
+            };
+            let diff = (e - g).abs();
+            if diff > eps {
+                failures.push(format!(
+                    "{label} [{k}]: C {e:.15e} port {g:.15e} diff {diff:.3e} > {eps:.0e}"
+                ));
+            }
+        }
+    }
+    eprintln!("ephemeris_fallback_se3: {errs} ERR, {oks} OK, {skipped} skipped (no embedded-ephe)");
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}

@@ -82,8 +82,11 @@ declared_oracle() {
 }
 
 # SE_EPHE_PATH overrides swe_set_ephe_path(), so se3 generators must not need a custom path.
+# A generator that declares `golden-se3-paths: own (<why>)` manages SE_EPHE_PATH itself (it unsets it
+# for a custom-dir scenario and restores it) and is exempt.
 check_se3_paths() {
     local bad
+    grep -q 'golden-se3-paths: own' "$1" && return 0
     bad="$(grep -oE 'swe_set_ephe_path\([^)]*\)' "$1" | grep -vE '\("\.\./\.\./ephe"\)|\(NULL\)' || true)"
     [ -z "$bad" ] || { echo "$1: se3 oracle but sets a custom ephe path ($bad)" >&2; return 1; }
 }

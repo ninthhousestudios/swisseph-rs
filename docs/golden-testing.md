@@ -140,7 +140,29 @@ in `ephe/` except for the following, measured in `tests/golden/se3.rs` (swisseph
 - Chiron in `sepl_06.se3` and Pholus in `seplm30.se3` differ from the `seas` data.
 
 Because `SE_EPHE_PATH` overrides every `swe_set_ephe_path()`, a se3 generator may only use
-`"../../ephe"` or `NULL`. The script refuses anything else.
+`"../../ephe"` or `NULL`. The script refuses anything else, unless the generator declares
+`golden-se3-paths: own (<why>)`: then it manages `SE_EPHE_PATH` itself, unsetting it around its
+own `swe_set_ephe_path` and restoring it after. `gen_ephemeris_fallback_se3.c` does this for its
+empty-dir scenario (swisseph-rs/249).
+
+**SE3 fallback errors (`ephemeris_fallback_se3`, swisseph-rs/249).** The se2 fallback suites'
+inputs run against C SE3 in four scenarios: the full SE3 install, an empty dir, a missing JPL
+file, and de200 out of range. Where C returns ERR the Rust test asserts a specific `Err` variant,
+mapped from the scenario and C's `serr`:
+- An empty dir without `embedded-ephe` has no Swiss source, so the error is
+  `EphemerisNotAvailable` (`check_source_served`). C's built-in 1200-2400 data answers there, so
+  those OK rows are skipped without the feature and compared with it.
+- A declared numbered asteroid that is not installed fails `Ephemeris::new` with `FileNotFound`.
+- An asteroid with no file for the date gives `EphemerisNotAvailable`. `asteroid_file_for` does
+  not use `BeyondEphemerisLimits`, because the 2.10.04 Moshier redo keys on that variant.
+- A missing JPL file gives `EphemerisNotAvailable`. The port rejects a missing `jpl_filename` at
+  construction, so the test models this as a Swiss config with a JPLEPH request.
+- Dates outside a file, the JPL range, the mean node range or the D56 range give
+  `BeyondEphemerisLimits`.
+
+One flag deviation is deliberate. For the barycentric Sun with the JPL file missing, C computes
+Swiss but keeps JPLEPH in retflag: the open failure jumps to `sweph_sbar` without clearing it.
+The port reports SWIEPH, the source it actually used.
 
 **No-oracle combinations.** Moshier combined with an SE3-only pipeline change has no C oracle.
 Examples: Moshier + `VondrakOwen` precession, Moshier + the SE3 apparent-speed terms. These are
@@ -204,7 +226,7 @@ UNDOCUMENTED in §29.3).
 | Outcome | Suites |
 |---|---|
 | se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
-| se3, flipped by its task | nodes_se3 (233, new) · asteroid, plmoon, azalt, heliacal_internals (232) · sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) · calc_sweph, calc_jpl, file_boundary, fixstar_aya_boundary (231) · utilities (238; adds negative centiseconds) |
+| se3, flipped by its task | ephemeris_fallback_se3 (249, new) · nodes_se3 (233, new) · asteroid, plmoon, azalt, heliacal_internals (232) · sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) · calc_sweph, calc_jpl, file_boundary, fixstar_aya_boundary (231) · utilities (238; adds negative centiseconds) |
 | se2 moshier | 13 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
 | split, files half se3 | fixstar, fixstar_ayanamsa (237; the ayanamsa files half is new, Swiss only) · riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) · calc_topo, heliacal, pheno (232) · truenode, nodaps, intp_apsides (233) · eclipse (234; files half now runs every section on Swiss) · houses (236) · fictitious (241; upstream fixed D59) |
 
