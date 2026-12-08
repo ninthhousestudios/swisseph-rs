@@ -27,6 +27,12 @@ tests/
 
 1. **C side**: add a `gen_<module>()` function in `golden_gen.c` and a new `argv[1]` case in `main()`. Add a Makefile target for the new JSON file.
 2. **Generate**: `cd tools && make generate`
+   **Star names**: C functions that take a star name (`swe_rise_trans*`, `swe_lun_occult_*`,
+   `swe_heliacal_*`, `swe_vis_limit_mag`, `swe_gauquelin_sector`) use the legacy *prefix*
+   lookup, so an inexact name makes C silently compute a different star ("Polaris" → Polaris
+   Australis, swisseph-rs/235). Pass every star name through `gen_require_star` /
+   `gen_star_buf` / `gen_require_heliacal_object` (`tests/c-gen/golden_star.h`), which abort
+   the generator unless the exact (fixstar2) and legacy lookups resolve to the same record.
 3. **Rust side**: add `tests/golden/<module>.rs` with typed `#[derive(Deserialize)]` case structs, a `load()` helper, and one `#[test]` per function. Add `mod <module>;` to `tests/golden/main.rs`.
 
 ## Assertion helpers (in `tests/golden/main.rs`)

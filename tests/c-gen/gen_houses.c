@@ -15,6 +15,7 @@
 #include <math.h>
 #include "swephexp.h"
 #include "golden_split.h"
+#include "golden_star.h"
 
 /* Pre-fill for the swisseph-rs/163 sections: any element C leaves unwritten shows up as -999
  * in the golden instead of passing for a deliberate 0 (e.g. Gauquelin 13..36 on failure). */
@@ -852,7 +853,7 @@ int main(void) {
                     int32 retc;
                     char starname[256];
 
-                    strcpy(starname, "Aldebaran");
+                    gen_star_buf(starname, sizeof(starname), "Aldebaran");
                     geopos[0] = ut_triples[idx].geolon;
                     geopos[1] = ut_triples[idx].geolat;
                     geopos[2] = 0.0;

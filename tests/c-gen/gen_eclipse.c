@@ -28,6 +28,7 @@
 #include <string.h>
 #include "swephexp.h"
 #include "golden_split.h"
+#include "golden_star.h"
 
 /* swi_test_eclipse_where_dcore: see ../swisseph/swecl.c patch note above. Not declared in any
  * public header. */
@@ -308,9 +309,7 @@ int main(void) {
          * buffer in place (e.g. resolving traditional names) -- must be a writable buffer, not a
          * string-literal pointer, or it segfaults. */
         char starbuf[AS_MAXCH] = { 0 };
-        if (occ_bodies[i].starname != NULL)
-            strcpy(starbuf, occ_bodies[i].starname);
-        char *starname = occ_bodies[i].starname != NULL ? starbuf : NULL;
+        char *starname = gen_star_buf(starbuf, sizeof(starbuf), occ_bodies[i].starname);
         int32 ifl = EPH;
         double geopos[10] = { 0 };
         double attr[20] = { 0 };
@@ -351,9 +350,7 @@ int main(void) {
             double tjd_start = occ_when_glob_tjd_start;
             int32 ipl = occ_bodies[i].ipl;
             char starbuf[AS_MAXCH] = { 0 };
-            if (occ_bodies[i].starname != NULL)
-                strcpy(starbuf, occ_bodies[i].starname);
-            char *starname = occ_bodies[i].starname != NULL ? starbuf : NULL;
+            char *starname = gen_star_buf(starbuf, sizeof(starbuf), occ_bodies[i].starname);
             int32 ifltype = 0;
             double tret[10] = { 0 };
             char serr[256] = { 0 };
@@ -406,9 +403,7 @@ int main(void) {
         int backward = occ_when_loc_cases[i].backward;
         int32 ipl = occ_when_loc_cases[i].body.ipl;
         char starbuf[AS_MAXCH] = { 0 };
-        if (occ_when_loc_cases[i].body.starname != NULL)
-            strcpy(starbuf, occ_when_loc_cases[i].body.starname);
-        char *starname = occ_when_loc_cases[i].body.starname != NULL ? starbuf : NULL;
+        char *starname = gen_star_buf(starbuf, sizeof(starbuf), occ_when_loc_cases[i].body.starname);
         double tret[10] = { 0 };
         double attr[20] = { 0 };
         char serr[256] = { 0 };
@@ -449,9 +444,7 @@ int main(void) {
         double tjd_start = occ_ifltype_tjd_start;
         int32 ipl = occ_ifltype_cases[i].ipl;
         char starbuf[AS_MAXCH] = { 0 };
-        if (occ_ifltype_cases[i].starname != NULL)
-            strcpy(starbuf, occ_ifltype_cases[i].starname);
-        char *starname = occ_ifltype_cases[i].starname != NULL ? starbuf : NULL;
+        char *starname = gen_star_buf(starbuf, sizeof(starbuf), occ_ifltype_cases[i].starname);
         int32 ifltype = occ_ifltype_cases[i].ifltype;
         double tret[10] = { 0 };
         char serr[256] = { 0 };
@@ -486,9 +479,7 @@ int main(void) {
         double tjd_start = occ_ifltype_files[i].tjd_start;
         int32 ipl = occ_ifltype_files[i].ipl;
         char starbuf[AS_MAXCH] = { 0 };
-        if (occ_ifltype_files[i].starname != NULL)
-            strcpy(starbuf, occ_ifltype_files[i].starname);
-        char *starname = occ_ifltype_files[i].starname != NULL ? starbuf : NULL;
+        char *starname = gen_star_buf(starbuf, sizeof(starbuf), occ_ifltype_files[i].starname);
         int32 ifltype = occ_ifltype_files[i].ifltype;
         double tret[10] = { 0 };
         char serr[256] = { 0 };
@@ -610,9 +601,7 @@ int main(void) {
     for (size_t i = 0; i < sizeof(occ_max_cases) / sizeof(occ_max_cases[0]); i++) {
         int32 ipl = occ_max_cases[i].ipl;
         char starbuf[AS_MAXCH] = { 0 };
-        if (occ_max_cases[i].starname != NULL)
-            strcpy(starbuf, occ_max_cases[i].starname);
-        char *starname = occ_max_cases[i].starname != NULL ? starbuf : NULL;
+        char *starname = gen_star_buf(starbuf, sizeof(starbuf), occ_max_cases[i].starname);
         double tret[10] = { 0 };
         char serr[256] = { 0 };
         int32 glob_retval = swe_lun_occult_when_glob(occ_max_cases[i].tjd_start, ipl, starname,

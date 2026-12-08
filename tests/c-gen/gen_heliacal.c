@@ -20,6 +20,7 @@
 #include <string.h>
 #include "swephexp.h"
 #include "golden_split.h"
+#include "golden_star.h"
 
 /* Cairo observer */
 static double dgeo[3] = {31.25, 30.1, 30.0};
@@ -49,6 +50,7 @@ static void run_case(int *first, double tjd, const char *obj,
     memcpy(datm, datm_default, sizeof(datm));
     memcpy(dobs, dobs_default, sizeof(dobs));
     memset(dret, 0, sizeof(dret));
+    gen_require_heliacal_object(obj);
     strncpy(objname, obj, sizeof(objname)-1);
     objname[sizeof(objname)-1] = '\0';
     int retval = swe_vis_limit_mag(tjd, dgeo, datm, dobs,
@@ -70,6 +72,7 @@ static void run_case_optic(int *first, double tjd, const char *obj,
     memcpy(datm, datm_default, sizeof(datm));
     memcpy(dobs, dobs_custom, 6 * sizeof(double));
     memset(dret, 0, sizeof(dret));
+    gen_require_heliacal_object(obj);
     strncpy(objname, obj, sizeof(objname)-1);
     objname[sizeof(objname)-1] = '\0';
     int retval = swe_vis_limit_mag(tjd, dgeo, datm, dobs,
@@ -491,6 +494,7 @@ int main(void) {
             memcpy(datm, datm_default, sizeof(datm));
             memcpy(dobs, dobs_default, sizeof(dobs));
             memset(darr, 0, sizeof(darr));
+            gen_require_heliacal_object(cases[i].obj);
             strncpy(objname, cases[i].obj, sizeof(objname)-1);
             objname[sizeof(objname)-1] = '\0';
             serr[0] = '\0';
@@ -581,6 +585,7 @@ int main(void) {
             memcpy(datm, datm_default, sizeof(datm));
             memcpy(dobs, dobs_default, sizeof(dobs));
             memset(dret, 0, sizeof(dret));
+            gen_require_heliacal_object(cases[i].obj);
             strncpy(objname, cases[i].obj, sizeof(objname)-1);
             objname[sizeof(objname)-1] = '\0';
             serr[0] = '\0';

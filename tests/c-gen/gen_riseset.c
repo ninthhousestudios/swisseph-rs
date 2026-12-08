@@ -16,6 +16,7 @@
 #include <string.h>
 #include "swephexp.h"
 #include "golden_split.h"
+#include "golden_star.h"
 
 struct geopos_t { double lon, lat, height; const char *name; };
 static struct geopos_t geoposs[] = {
@@ -240,7 +241,7 @@ int main(void) {
                         char serr[256] = { 0 };
                         int32 retval;
                         if (ipl < 0) {
-                            strcpy(star, sw_body_names[ib]);
+                            gen_star_buf(star, sizeof(star), sw_body_names[ib]);
                             ipl = 0;
                         }
                         retval = swe_rise_trans(

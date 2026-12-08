@@ -21,6 +21,7 @@
 /* Include swehel.c to get access to static functions. Resolves through -I to the
  * oracle's source copy (target/golden-oracle/<oracle>), not a fixed checkout. */
 #include "swehel.c"
+#include "golden_star.h"
 
 /* ── Helpers ──────────────────────────────────────────────────────── */
 
@@ -336,6 +337,8 @@ static void print_objectloc(void) {
             for (int ij = 0; ij < n_jd; ij++) {
                 double jd_ut = jd_ut_vals[ij];
 
+                gen_require_heliacal_object(objects[io]);
+
                 strcpy(object_name, objects[io]);
                 double dret = 0;
                 int32 retval = ObjectLoc(jd_ut, dgeo, datm, object_name, Angle, helflag, &dret, serr);
@@ -378,6 +381,8 @@ static void print_magnitude(void) {
         for (int ij = 0; ij < n_jd; ij++) {
             double jd_ut = jd_ut_vals[ij];
 
+            gen_require_heliacal_object(objects[io]);
+
             strcpy(object_name, objects[io]);
             double dmag = 0;
             int32 retval = Magnitude(jd_ut, dgeo, object_name, helflag, &dmag, serr);
@@ -417,6 +422,8 @@ static void print_azaltcart(void) {
     for (int io = 0; io < n_obj; io++) {
         for (int ij = 0; ij < n_jd; ij++) {
             double jd_ut = jd_ut_vals[ij];
+
+            gen_require_heliacal_object(objects[io]);
 
             strcpy(object_name, objects[io]);
             double dret[6] = {0};
