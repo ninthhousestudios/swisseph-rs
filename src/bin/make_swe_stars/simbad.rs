@@ -39,19 +39,52 @@ const PARALLAX_LABEL: &str = "Parallax:";
 const RV_LABEL: &str = "Radial Velocity:";
 const FLUX_V_LABEL: &str = "Flux V";
 
+/// Queries each `sim-id` base in `mirrors` in turn through `fetch` (base -> body).
+/// Moves on only when this mirror is not answering as SIMBAD: a transport error
+/// (incl. HTTP error status) or a body that is not SIMBAD ASCII. Any SIMBAD ASCII body
+/// is final, so a SIMBAD-level error such as `!! Identifier not found` is not retried.
+pub fn query_mirrors(
+    mirrors: &[&str],
+    mut fetch: impl FnMut(&str) -> Result<String, String>,
+) -> Result<SimbadResult, String> {
+    let mut failures = Vec::new();
+    for &base in mirrors {
+        match fetch(base) {
+            Ok(body) if is_simbad_ascii(&body) => return parse_simbad_response(&body),
+            Ok(body) => failures.push(format!("{base}: {}", not_ascii_error(&body))),
+            Err(e) => failures.push(format!("{base}: {e}")),
+        }
+    }
+    Err(format!(
+        "no SIMBAD mirror answered: {}",
+        failures.join("; ")
+    ))
+}
+
+fn is_simbad_ascii(text: &str) -> bool {
+    first_line(text).is_some_and(|l| l.starts_with(ASCII_HEADER))
+}
+
+fn first_line(text: &str) -> Option<&str> {
+    text.lines().map(str::trim).find(|l| !l.is_empty())
+}
+
+fn not_ascii_error(text: &str) -> String {
+    let what = if text.trim_start().starts_with('<') {
+        "an HTML page"
+    } else {
+        "not SIMBAD ASCII"
+    };
+    format!(
+        "response is {what} (expected a `{ASCII_HEADER}` header line); first line: {:?}",
+        first_line(text).unwrap_or("")
+    )
+}
+
 /// Parses one SIMBAD ASCII `sim-id` response.
 pub fn parse_simbad_response(text: &str) -> Result<SimbadResult, String> {
-    let first = text.lines().map(str::trim).find(|l| !l.is_empty());
-    if !first.is_some_and(|l| l.starts_with(ASCII_HEADER)) {
-        let what = if text.trim_start().starts_with('<') {
-            "an HTML page"
-        } else {
-            "not SIMBAD ASCII"
-        };
-        return Err(format!(
-            "response is {what} (expected a `{ASCII_HEADER}` header line); first line: {:?}",
-            first.unwrap_or("")
-        ));
+    if !is_simbad_ascii(text) {
+        return Err(not_ascii_error(text));
     }
     if let Some(err) = text.lines().find(|l| l.trim_start().starts_with("!!")) {
         return Err(format!("SIMBAD error: {}", err.trim()));
@@ -254,6 +287,73 @@ mod tests {
         let text = ALF_UMI.replace("Radial Velocity: -16.42", "Radial Velocity: ~");
         let err = parse_simbad_response(&text).expect_err("`~` RV");
         assert!(err.contains(RV_LABEL), "{err}");
+    }
+
+    const OUTAGE_HTML: &str = "<!doctype html>\n<title>Page unavailable \u{2014} CDS</title>";
+    const MIRRORS: [&str; 2] = ["cds", "harvard"];
+
+    /// Fetches through a fixed per-base response table, recording which bases were tried.
+    fn fetch_from<'a>(
+        tried: &'a mut Vec<String>,
+        responses: &'a [(&str, Result<&str, &str>)],
+    ) -> impl FnMut(&str) -> Result<String, String> + 'a {
+        move |base| {
+            tried.push(base.to_owned());
+            let (_, r) = responses
+                .iter()
+                .find(|(b, _)| *b == base)
+                .expect("invariant: every mirror has a scripted response");
+            r.map(str::to_owned).map_err(str::to_owned)
+        }
+    }
+
+    #[test]
+    fn healthy_first_mirror_is_not_bypassed() {
+        let mut tried = Vec::new();
+        let responses = [("cds", Ok(ALF_UMI)), ("harvard", Err("unused"))];
+        let r = query_mirrors(&MIRRORS, fetch_from(&mut tried, &responses));
+        assert_eq!(r, parse_simbad_response(ALF_UMI));
+        assert_eq!(tried, ["cds"]);
+    }
+
+    #[test]
+    fn outage_page_falls_back() {
+        let mut tried = Vec::new();
+        let responses = [("cds", Ok(OUTAGE_HTML)), ("harvard", Ok(ALF_UMI))];
+        let r = query_mirrors(&MIRRORS, fetch_from(&mut tried, &responses));
+        assert_eq!(r, parse_simbad_response(ALF_UMI));
+        assert_eq!(tried, ["cds", "harvard"]);
+    }
+
+    #[test]
+    fn transport_error_falls_back() {
+        let mut tried = Vec::new();
+        let responses = [("cds", Err("http status: 404")), ("harvard", Ok(ALF_UMI))];
+        let r = query_mirrors(&MIRRORS, fetch_from(&mut tried, &responses));
+        assert_eq!(r, parse_simbad_response(ALF_UMI));
+        assert_eq!(tried, ["cds", "harvard"]);
+    }
+
+    #[test]
+    fn simbad_error_does_not_fall_back() {
+        let mut tried = Vec::new();
+        let not_found =
+            "C.D.S.  -  SIMBAD4\n\n!! Identifier not found in the database : NAME Nostar\n";
+        let responses = [("cds", Ok(not_found)), ("harvard", Ok(ALF_UMI))];
+        let err = query_mirrors(&MIRRORS, fetch_from(&mut tried, &responses))
+            .expect_err("not-found is final");
+        assert!(err.contains("Identifier not found"), "{err}");
+        assert_eq!(tried, ["cds"]);
+    }
+
+    #[test]
+    fn all_mirrors_down_reports_each() {
+        let mut tried = Vec::new();
+        let responses = [("cds", Ok(OUTAGE_HTML)), ("harvard", Err("timeout"))];
+        let err = query_mirrors(&MIRRORS, fetch_from(&mut tried, &responses))
+            .expect_err("nothing answered");
+        assert!(err.contains("cds: response is an HTML page"), "{err}");
+        assert!(err.contains("harvard: timeout"), "{err}");
     }
 
     #[test]

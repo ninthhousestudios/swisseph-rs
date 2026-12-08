@@ -25,9 +25,16 @@ mod sefstars_file;
 mod simbad;
 
 use sefstars_file::{run_check_order, run_merge};
-use simbad::{SimbadResult, parse_simbad_response};
+use simbad::{SimbadResult, query_mirrors};
 
-const SIMBAD_BASE: &str = "https://simbad.cds.unistra.fr/simbad/sim-id";
+/// `sim-id` endpoints in the order tried: CDS, then its official Harvard mirror, which
+/// stayed up while CDS served only an HTML "Page unavailable" page (swisseph-rs/252).
+const SIMBAD_MIRRORS: [&str; 2] = [
+    "https://simbad.cds.unistra.fr/simbad/sim-id",
+    "https://simbad.harvard.edu/simbad/sim-id",
+];
+
+const SIMBAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 const EXPECTED_FIELD_COUNT: usize = 14;
 
 #[derive(Parser)]
@@ -184,24 +191,30 @@ fn main() {
     }
 }
 
-fn simbad_url(name: &str) -> String {
+fn simbad_url(base: &str, name: &str) -> String {
     let encoded = name.replace(' ', "+");
     format!(
-        "{SIMBAD_BASE}?Ident={encoded}&NbIdent=1&Radius=2&Radius.unit=arcmin\
+        "{base}?Ident={encoded}&NbIdent=1&Radius=2&Radius.unit=arcmin\
          &submit=submit%20id&output.format=ASCII"
     )
 }
 
+/// CDS first, then the Harvard mirror (see `simbad::query_mirrors` for when it falls back).
 fn query_simbad(name: &str) -> Result<SimbadResult, String> {
-    let url = simbad_url(name);
-    let body = ureq::get(&url)
+    query_mirrors(&SIMBAD_MIRRORS, |base| fetch_body(&simbad_url(base, name)))
+}
+
+/// GET with a timeout, so a hung mirror falls back instead of stalling the run.
+fn fetch_body(url: &str) -> Result<String, String> {
+    ureq::get(url)
+        .config()
+        .timeout_global(Some(SIMBAD_TIMEOUT))
+        .build()
         .call()
-        .map_err(|e| format!("Network error: {e}"))?
+        .map_err(|e| format!("network error: {e}"))?
         .body_mut()
         .read_to_string()
-        .map_err(|e| format!("Read error: {e}"))?;
-
-    parse_simbad_response(&body).map_err(|e| format!("Could not parse SIMBAD response: {e}"))
+        .map_err(|e| format!("read error: {e}"))
 }
 
 fn build_entry_lines(parsed: &SimbadResult) -> Vec<String> {
@@ -549,6 +562,7 @@ fn nomen_to_long_form(nomen: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::simbad::parse_simbad_response;
 
     #[test]
     fn bayer_designation() {
@@ -624,13 +638,14 @@ mod tests {
             .collect();
         assert_eq!(
             firsts,
+            // SIMBAD's ident order in the live capture (swisseph-rs/247); it lists no
+            // "Pole Star", which the old hand-made fixture invented.
             [
                 "alfUMi",
                 "Alpha Ursae Minoris",
+                "Lodestar",
                 "Polaris",
                 "North Star",
-                "Lodestar",
-                "Pole Star",
                 "HIP 11767"
             ]
         );
