@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- **Breaking (SE3):** Swiss and JPL requests no longer fall back silently. With the default
+  semantics, a requested `.se1`/`.se3` or JPL file that is missing, or a date outside the
+  range the files cover, returns `Error::EphemerisNotAvailable` or
+  `Error::BeyondEphemerisLimits`. Before, the port (like SE 2.10.04) computed with Moshier,
+  or for a missing JPL file with the Swiss files, and reported it only in
+  `CalcResult::flags_used`. This applies to planets, the Moon (including the Moon inside a
+  planet calculation), TrueNode/OscuApogee, asteroids, fictitious bodies and planetary moons,
+  in `calc`, `calc_pctr`, `nod_aps` and `fixstar2`, and to everything built on them. The one
+  exception, as in C SE3: the barycentric Sun (`BARYCTR`) still retries JPL → Swiss when no
+  JPL file is loaded. Bodies that read no file (mean node/apogee, interpolated apsides,
+  `EclipticNutation`, geocentric Earth, heliocentric Sun) are unaffected, and so is an
+  explicit `EphemerisSource::Moshier` or `CalcFlags::MOSEPH`. Ceres..Vesta now error outside
+  -7800..8400 whatever the files cover (SE3 `MAINAST_START`/`MAINAST_END`). `pheno_ut` with
+  no ephemeris flag uses the config's source, where it used to force `SWIEPH`.
+  To migrate, either retry with Moshier when you get one of these errors:
+
+  ```rust
+  use swisseph::{Body, CalcFlags, CalcResult, Ephemeris, Error};
+
+  fn calc_or_moshier(eph: &Ephemeris, jd_tt: f64, body: Body, flags: CalcFlags)
+      -> Result<CalcResult, Error> {
+      match eph.calc(jd_tt, body, flags) {
+          Err(Error::EphemerisNotAvailable { .. } | Error::BeyondEphemerisLimits { .. }) => {
+              let flags = (flags - (CalcFlags::SWIEPH | CalcFlags::JPLEPH)) | CalcFlags::MOSEPH;
+              eph.calc(jd_tt, body, flags)
+          }
+          other => other,
+      }
+  }
+  ```
+
+  or restore the 2.10.04 behaviour for now with
+  `se2_semantics: Se2Semantics { ephemeris_fallback: true, helctr_noaberr: true, ..Default::default() }`
+  in `EphemerisConfig`. Set both switches together. `Se2Semantics` is transitional, not part
+  of the stable API, and goes away with the SE2 semantics (swisseph-rs/228). If you only need
+  Swiss positions for 1200–2400 CE without installing files, enable the `embedded-ephe`
+  feature (below). (swisseph-rs/248)
+
 - **Breaking (SE3, undocumented in §29.3):** solar eclipses, occultations and the lunar
   eclipse search follow SE3 3.00. The umbra uses the reduced lunar radius
   (`constants::MOON_UMBRA_FACTOR`, 0.99916) for every umbral quantity: the core shadow, the
@@ -99,8 +137,8 @@
 - New opt-in `embedded-ephe` feature (implies `swisseph-files`): the C SE3 built-in ephemeris,
   `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE), compiled in from the new `swisseph-se3-data`
   crate. On-disk files take precedence per 600-year block and file family; `EphemerisConfig`
-  with `EphemerisSource::Swiss` no longer needs `ephe_path`. Outside the range the Moshier
-  fallback applies (C SE3 errors). `swetest`/`swisseph-ffi` forward the feature (off by default).
+  with `EphemerisSource::Swiss` no longer needs `ephe_path`. Outside the range a calc returns
+  `BeyondEphemerisLimits`, as in C SE3 (swisseph-rs/248). `swetest`/`swisseph-ffi` forward the feature (off by default).
   `sweph_file::ephemeris_files(dir: Option<&Path>, prefix)` returns disk + embedded files;
   `SwissEphFile::is_embedded`; an embedded file's `path()` is its bare file name.
   (swisseph-rs/221)
