@@ -155,7 +155,7 @@ fn nodaps_oscu_bar_fallback_matches_c() {
                 ] {
                     for k in 0..6 {
                         let diff = (got[k] - want[k]).abs();
-                        if diff > super::nodaps::osc_tolerance(name, k) {
+                        if diff > super::nodaps::osc_tolerance(name, k, body, flags) {
                             failures.push(format!(
                                 "{tag} {name}[{k}]: {} != C {}, diff {diff:.3e}",
                                 got[k], want[k]

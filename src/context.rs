@@ -338,8 +338,25 @@ impl Ephemeris {
         }
     }
 
+    /// The DE number of the file backing `source`, an effective (clamped) source: the
+    /// JPL file's, or the first loaded Swiss planet file's; `None` for Moshier or when no
+    /// such file is loaded. Port of C `swi_get_denum` for the planet file, made
+    /// deterministic: C reads `fidat[SEI_FILE_PLANET].sweph_denum`, i.e. whichever planet
+    /// file the call history left open (and `SE_DE_NUMBER` before any is), while Rust reads
+    /// the loaded planet file. They agree whenever the loaded files share one DE number.
+    /// There is no moon-file fallback: C has none.
+    pub(crate) fn denum_for_source(&self, source: EphemerisSource) -> Option<i32> {
+        match source {
+            #[cfg(feature = "jpl")]
+            EphemerisSource::Jpl => self.jpl_file.as_ref().map(|f| f.header().denum),
+            #[cfg(feature = "swisseph-files")]
+            EphemerisSource::Swiss => self.planet_files.first().map(|f| f.header().denum),
+            _ => None,
+        }
+    }
+
     /// `models` for a computation on `source`, with the ICRS→J2000 frame bias
-    /// disabled when that source is a pre-DE403 JPL file (C's
+    /// disabled when that source's file is pre-DE403 (C's
     /// `swi_get_denum(..) >= 403` gate, see [`crate::bias::models_for_denum`]).
     /// Pass the source actually used: a Moshier fallback is denum 403 again.
     pub(crate) fn models_for_source(
@@ -347,20 +364,17 @@ impl Ephemeris {
         source: EphemerisSource,
         models: &crate::types::AstroModels,
     ) -> crate::types::AstroModels {
-        match source {
-            #[cfg(feature = "jpl")]
-            EphemerisSource::Jpl => match self.jpl_file.as_ref() {
-                Some(f) => crate::bias::models_for_denum(models, f.header().denum),
-                None => *models,
-            },
-            _ => *models,
+        match self.denum_for_source(source) {
+            Some(denum) => crate::bias::models_for_denum(models, denum),
+            None => *models,
         }
     }
 
     /// The correction table for the Moshier mean node and mean apogee on `source`, an
     /// effective (clamped) source (swisseph-rs/233, D24). SE3 picks it by
     /// `swi_get_denum(SEI_MOON, iflag)`: the JPL file's DE number, or the open planet file's,
-    /// else [`DE_NUMBER`](crate::constants::DE_NUMBER). SE3 has no Moshier, where a
+    /// else [`DE_NUMBER`](crate::constants::DE_NUMBER) — see [`Self::denum_for_source`] for
+    /// how Rust's deterministic pick differs from C's history-dependent one. SE3 has no Moshier, where a
     /// `SEFLG_MOSEPH` call is a Swiss call; with no file open it gets `DE_NUMBER`, and so
     /// does Moshier here.
     pub(crate) fn mean_element_corr(
@@ -371,18 +385,10 @@ impl Ephemeris {
         if sem.nodes_apsides {
             return crate::calc::MeanElementCorr::Se2;
         }
-        let denum = match source {
-            #[cfg(feature = "jpl")]
-            EphemerisSource::Jpl => self.jpl_file.as_ref().map(|f| f.header().denum),
-            #[cfg(feature = "swisseph-files")]
-            EphemerisSource::Swiss => self
-                .planet_files
-                .first()
-                .or(self.moon_files.first())
-                .map(|f| f.header().denum),
-            _ => None,
-        };
-        crate::calc::MeanElementCorr::for_denum(denum.unwrap_or(crate::constants::DE_NUMBER))
+        crate::calc::MeanElementCorr::for_denum(
+            self.denum_for_source(source)
+                .unwrap_or(crate::constants::DE_NUMBER),
+        )
     }
 
     /// Clamp a requested source to what this `Ephemeris` actually loaded.

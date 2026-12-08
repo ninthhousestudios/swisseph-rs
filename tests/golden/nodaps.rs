@@ -93,12 +93,15 @@ fn ephemeris_for(
 /// residual is not chased further. The Moon's NONUT samples (also J2000/SIDEREAL, which force
 /// NONUT in SE3) differ from C's by ~1e-14 relative (Swiss Moon evaluation, measured
 /// sample by sample), which reaches 5.2e-7 deg/day on the 2024 perigee speed
-/// (nodes_se3, swisseph-rs/233).
-pub(super) fn osc_tolerance(point: &str, k: usize) -> f64 {
+/// (nodes_se3, swisseph-rs/233); only those get 6e-7 (swisseph-rs/242).
+pub(super) fn osc_tolerance(point: &str, k: usize, body: Body, flags: CalcFlags) -> f64 {
+    let moon_nonut = body == Body::Moon
+        && flags.intersects(CalcFlags::NONUT | CalcFlags::J2000 | CalcFlags::SIDEREAL);
     match (point, k >= 3) {
         (_, false) => 1e-10,
         ("desc", true) => 1e-5,
-        (_, true) => 6e-7,
+        (_, true) if moon_nonut => 6e-7,
+        (_, true) => 5e-7,
     }
 }
 
@@ -150,7 +153,7 @@ fn check_case_with(
         ("aphe", &c.aphe, &aphelion),
     ] {
         for k in 0..6 {
-            let eps = osc_tolerance(name, k);
+            let eps = osc_tolerance(name, k, body, flags);
             let diff = (expected[k] - got[k]).abs();
             if diff > eps {
                 failures.push(format!(
@@ -603,7 +606,7 @@ fn oscu_speed_jplhor_approx_pre1962_cold() {
             for (j, k) in [0usize, 1, 3].into_iter().enumerate() {
                 let d = (g[k] - w[j]).abs();
                 let d = if k == 0 { d.min(360.0 - d) } else { d };
-                if d > osc_tolerance(POINTS[p], k) {
+                if d > osc_tolerance(POINTS[p], k, body, hor) {
                     failures.push(format!(
                         "jd={jd} ipl={ipl} {}[{k}]: got {} want {} (diff {d:e})",
                         POINTS[p], g[k], w[j]

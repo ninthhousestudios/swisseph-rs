@@ -1657,9 +1657,14 @@ fn osc_output_frame(
         xr[21..24].copy_from_slice(&v);
     }
 
+    // Nutation at tjd and tjd - NUT_SPEED_INTV, each evaluated at most once and shared by
+    // the nutation removal, D29 and the SIDEREAL x2000 block below.
+    let nut_now = (!flags.contains(CalcFlags::NONUT)).then(|| nutation(tjd, flags, models));
+    let nut_prev = std::cell::OnceCell::new();
+    let nutv = || nut_prev.get_or_init(|| nutation(tjd - NUT_SPEED_INTV, flags, models));
+
     // Remove ecliptic-nutation rotation from the equatorial vector (unless NONUT).
-    if !flags.contains(CalcFlags::NONUT) {
-        let nut_val = nutation(tjd, flags, models);
+    if let Some(nut_val) = &nut_now {
         let (sn, cn) = (nut_val.deps.sin(), nut_val.deps.cos());
         let p = rotate_x_sincos([xr[18], xr[19], xr[20]], -sn, cn);
         xr[18..21].copy_from_slice(&p);
@@ -1672,18 +1677,12 @@ fn osc_output_frame(
     // SE3 `equ_speed_obliquity_rate` (D29, sweph.c:5603-5604): the equatorial speed of
     // date gets the rotation rate of the obliquity, with the sign opposite to D3's ecliptic
     // form. The ECL_T0/SSY_PLANE vector below is built from it.
-    if !sem.nodes_apsides {
-        let nut = (!flags.contains(CalcFlags::NONUT)).then(|| {
-            (
-                nutation(tjd, flags, models),
-                nutation(tjd - NUT_SPEED_INTV, flags, models),
-            )
-        });
-        if let Some(deps) = obliquity_rate(tjd, flags, models, nut.as_ref().map(|(n, nv)| (n, nv)))
-        {
-            xr[22] -= deps * xr[20];
-            xr[23] += deps * xr[19];
-        }
+    if !sem.nodes_apsides
+        && let Some(deps) =
+            obliquity_rate(tjd, flags, models, nut_now.as_ref().map(|n| (n, nutv())))
+    {
+        xr[22] -= deps * xr[20];
+        xr[23] += deps * xr[19];
     }
 
     // Equatorial polar.
@@ -1698,14 +1697,8 @@ fn osc_output_frame(
     // below overwrites xr[18..24] — and only when SIDEREAL is requested.
     let x2000 = if flags.contains(CalcFlags::SIDEREAL) {
         let mut x = [xr[18], xr[19], xr[20], xr[21], xr[22], xr[23]];
-        if !flags.contains(CalcFlags::NONUT) {
-            let nut_val = nutation(tjd, flags, models);
-            let nutv = if has_speed {
-                Some(nutation(tjd - NUT_SPEED_INTV, flags, models))
-            } else {
-                None
-            };
-            nutate(&mut x, oe, &nut_val, nutv.as_ref(), has_speed, true);
+        if let Some(nut_val) = &nut_now {
+            nutate(&mut x, oe, nut_val, has_speed.then(nutv), has_speed, true);
         }
         let mut pos3 = [x[0], x[1], x[2]];
         precess(

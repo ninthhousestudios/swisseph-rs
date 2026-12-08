@@ -129,7 +129,7 @@ fn check_nodaps(
     c: &NodApsCase,
     label: &str,
     failures: &mut Vec<String>,
-    tol: impl Fn(&str, usize) -> f64,
+    tol: impl Fn(&str, usize, Body, CalcFlags) -> f64,
 ) {
     let body = Body::try_from(c.body).expect("C body id");
     let flags = CalcFlags::from_bits_truncate(c.flags);
@@ -153,7 +153,7 @@ fn check_nodaps(
         ("aphe", &c.aphe, &aphelion),
     ] {
         for k in 0..6 {
-            let eps = tol(name, k);
+            let eps = tol(name, k, body, flags);
             let diff = (expected[k] - got[k]).abs();
             if diff > eps {
                 failures.push(format!(
@@ -179,8 +179,8 @@ fn golden_nodes_se3_nodaps() {
             "case {i} {} body={} method={} jd={:.1} {}",
             c.backend, c.body, c.method, c.jd, c.flag_name
         );
-        check_nodaps(eph, c, &label, &mut failures, |point, k| {
-            tolerance(c.method, point, k)
+        check_nodaps(eph, c, &label, &mut failures, |point, k, body, flags| {
+            tolerance(c.method, point, k, body, flags)
         });
     }
     report(&failures);
@@ -190,7 +190,7 @@ fn golden_nodes_se3_nodaps() {
 /// J2000 lies 0.02 deg from the Sun. Deflection then gives it 4e-3 deg/day of speed and a
 /// 1.1e-7 deg/day rounding floor, as in nodaps.rs `HELCTR_DEFL_SPEED_FLOOR`. Osculating points:
 /// [`crate::nodaps::osc_tolerance`].
-fn tolerance(method: u32, point: &str, k: usize) -> f64 {
+fn tolerance(method: u32, point: &str, k: usize, body: Body, flags: CalcFlags) -> f64 {
     if method == NodApsMethod::MEAN.bits() {
         match (point, k >= 3) {
             (_, false) => 1e-10,
@@ -198,7 +198,7 @@ fn tolerance(method: u32, point: &str, k: usize) -> f64 {
             (_, true) => 1e-8,
         }
     } else {
-        crate::nodaps::osc_tolerance(point, k)
+        crate::nodaps::osc_tolerance(point, k, body, flags)
     }
 }
 
@@ -213,8 +213,8 @@ fn golden_nodes_se3_after_calc() {
     for (i, c) in data.after_calc.iter().enumerate() {
         let eph = ephs.get(&c.backend, c.sid_mode);
         let label = format!("case {i} body={} jd={:.1} {}", c.body, c.jd, c.flag_name);
-        check_nodaps(eph, c, &label, &mut failures, |point, k| {
-            crate::nodaps::osc_tolerance(point, k)
+        check_nodaps(eph, c, &label, &mut failures, |point, k, body, flags| {
+            crate::nodaps::osc_tolerance(point, k, body, flags)
         });
     }
     report(&failures);
