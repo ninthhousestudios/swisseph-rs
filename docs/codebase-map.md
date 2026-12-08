@@ -673,7 +673,9 @@ src/bin/make_swe_stars.rs — `make-swe-stars` (feature `star-tools`): SIMBAD en
     offline --merge-stock / --fix-order / --check-order over ephe/sefstars.txt. The offline file
     model (SefFile, prefix-order invariant, stock Bayer map) lives in std-only
     make_swe_stars/sefstars_file.rs, which tests/sefstars_file.rs includes via #[path] so its
-    shipped-catalogue tests run under default features.
+    shipped-catalogue tests run under default features. The SIMBAD ASCII parser (label-based,
+    every `NAME` ident in full, non-ASCII responses rejected) is make_swe_stars/simbad.rs, included
+    the same way by tests/simbad_parse.rs; fixture in make_swe_stars/fixtures/.
 
 tests/
 ├── golden/

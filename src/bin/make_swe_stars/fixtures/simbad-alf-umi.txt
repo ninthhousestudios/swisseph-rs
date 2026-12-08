@@ -1,0 +1,40 @@
+C.D.S.  -  SIMBAD4 rel 1.8  -  2026.12.08CET12:00:00
+
+alf UMi
+-------
+
+Object * alf UMi  ---  ** ---  OID=@2470318   (@@2475120,0)  ---  coobox=1123
+
+Coordinates(ICRS,ep=J2000,eq=2000): 02 31 49.09456  +89 15 50.7923 (Opt ) A [1.67 1.76 90] 2007A&A...474..653V
+Coordinates(FK4,ep=B1950,eq=1950): 01 48 48.786  +89 01 43.37
+Coordinates(Gal,ep=J2000) : 123.2805913107  +26.4613826591
+hierarchy counts: #parents=1, #children=3, #siblings=0
+Proper motions: 44.48 -11.85 [0.11 0.13 90] A 2007A&A...474..653V
+Parallax: 7.54 [0.11] A 2007A&A...474..653V
+Radial Velocity: -16.42 [0.03] A 2018A&A...616A...1G
+Redshift: -0.000055 [0.000001] A 2018A&A...616A...1G
+cz: -16.42 [0.03] A 2018A&A...616A...1G
+Spectral type: F7Ib-IIv SB C 1989ApJS...71..245K
+Morphological type: ~ ~ ~
+Flux U : 2.49 [~] D 2002yCat.2237....0D
+Flux B : 2.62 [~] D 2002yCat.2237....0D
+Flux V : 2.02 [~] D 2002yCat.2237....0D
+Flux R : 1.53 [~] D 2002yCat.2237....0D
+
+Identifiers (36):
+   ADS  1477 A                       AG+89    4                        ** STF   93A
+   *   1 UMi                         * alf UMi                         NAME Polaris
+   NAME North Star                   NAME Lodestar                     NAME Pole Star
+   V* alf UMi                        BD+88     8                       FK5  907
+   GC   2243                         HD   8890                         HIP 11767
+   HR   424                          IDS 01226+8846 A                  PPM    431
+   SAO    308                        TYC 4628-237-1                    WDS J02318+8916A
+   Gaia DR3 576402619921510144       2MASS J02314822+8915503           UBV    2382
+
+Bibcodes  1850-2026 () (n=2045):
+
+Measures (distance:52 diameter:3 Fe_H:20 IRAS:1 PLX:4 PM:5 ROT:11 RVEL:9 TEFF:16 velocities:2):
+
+Notes (0) :
+
+================================================================================

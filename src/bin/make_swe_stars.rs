@@ -21,7 +21,11 @@ use clap::Parser;
 #[path = "make_swe_stars/sefstars_file.rs"]
 mod sefstars_file;
 
+#[path = "make_swe_stars/simbad.rs"]
+mod simbad;
+
 use sefstars_file::{run_check_order, run_merge};
+use simbad::{SimbadResult, parse_simbad_response};
 
 const SIMBAD_BASE: &str = "https://simbad.cds.unistra.fr/simbad/sim-id";
 const EXPECTED_FIELD_COUNT: usize = 14;
@@ -180,24 +184,6 @@ fn main() {
     }
 }
 
-#[derive(Debug)]
-struct SimbadResult {
-    trad_name: String,
-    nomen_name: String,
-    hip_id: String,
-    ra_hour: String,
-    ra_minute: String,
-    ra_sec: String,
-    dec_degree: String,
-    dec_minute: String,
-    dec_sec: String,
-    pmra: String,
-    pmde: String,
-    rad_vel: String,
-    parallax: String,
-    mag_v: String,
-}
-
 fn simbad_url(name: &str) -> String {
     let encoded = name.replace(' ', "+");
     format!(
@@ -215,118 +201,7 @@ fn query_simbad(name: &str) -> Result<SimbadResult, String> {
         .read_to_string()
         .map_err(|e| format!("Read error: {e}"))?;
 
-    parse_simbad_response(&body)
-        .ok_or_else(|| format!("Could not parse SIMBAD response for '{name}'"))
-}
-
-fn parse_simbad_response(text: &str) -> Option<SimbadResult> {
-    let lines: Vec<&str> = text.lines().collect();
-
-    let mut mag_v = None;
-    let mut hip_id = String::from("no hip id");
-    let mut trad_name = String::new();
-    let mut nomen_name = String::from("noMen");
-    let mut ra_hour = None;
-    let mut ra_minute = None;
-    let mut ra_sec = None;
-    let mut dec_degree = None;
-    let mut dec_minute = None;
-    let mut dec_sec = None;
-    let mut pmra = None;
-    let mut pmde = None;
-    let mut parallax = None;
-    let mut rad_vel = None;
-
-    for (n, line) in lines.iter().enumerate() {
-        if n > 28 {
-            for tail_line in lines.iter().take(lines.len().min(50)).skip(28) {
-                if tail_line.contains("HIP") {
-                    let parts: Vec<&str> = tail_line.split_whitespace().collect();
-                    for (i, element) in parts.iter().enumerate() {
-                        if *element == "HIP"
-                            && let Some(num) = parts.get(i + 1)
-                        {
-                            hip_id = format!("HIP {num}");
-                        }
-                    }
-                }
-                if tail_line.contains("NAME") {
-                    let parts: Vec<&str> = tail_line.split_whitespace().collect();
-                    for (i, element) in parts.iter().enumerate() {
-                        if *element == "NAME"
-                            && let Some(val) = parts.get(i + 1)
-                        {
-                            trad_name = val.to_string();
-                        }
-                    }
-                }
-            }
-            break;
-        }
-        match n {
-            2 => trad_name = line.to_string(),
-            5 => {
-                let tokens: Vec<&str> = line.split(' ').collect();
-                if tokens.len() > 3 {
-                    nomen_name = format!("{}{}", tokens[2], tokens[3]);
-                }
-            }
-            7 => {
-                let icrs: Vec<&str> = line.split(' ').collect();
-                if icrs.len() > 7 {
-                    ra_hour = Some(icrs[1].to_string());
-                    ra_minute = Some(icrs[2].to_string());
-                    ra_sec = Some(icrs[3].to_string());
-                    dec_degree = Some(icrs[5].to_string());
-                    dec_minute = Some(icrs[6].to_string());
-                    dec_sec = Some(icrs[7].to_string());
-                }
-            }
-            11 => {
-                let pm: Vec<&str> = line.split(' ').collect();
-                if pm.len() > 3 {
-                    pmra = Some(pm[2].to_string());
-                    pmde = Some(pm[3].to_string());
-                }
-            }
-            12 => {
-                let para: Vec<&str> = line.split(' ').collect();
-                if para.len() > 1 {
-                    parallax = Some(para[1].to_string());
-                }
-            }
-            13 => {
-                let rv: Vec<&str> = line.split(' ').collect();
-                if rv.len() > 2 {
-                    rad_vel = Some(rv[2].to_string());
-                }
-            }
-            _ => {}
-        }
-        if line.contains("Flux V") {
-            let flux: Vec<&str> = line.split(' ').collect();
-            if flux.len() > 3 {
-                mag_v = Some(flux[3].to_string());
-            }
-        }
-    }
-
-    Some(SimbadResult {
-        trad_name,
-        nomen_name,
-        hip_id,
-        ra_hour: ra_hour?,
-        ra_minute: ra_minute?,
-        ra_sec: ra_sec?,
-        dec_degree: dec_degree?,
-        dec_minute: dec_minute?,
-        dec_sec: dec_sec?,
-        pmra: pmra?,
-        pmde: pmde?,
-        rad_vel: rad_vel?,
-        parallax: parallax?,
-        mag_v: mag_v.unwrap_or_else(|| "0".to_string()),
-    })
+    parse_simbad_response(&body).map_err(|e| format!("Could not parse SIMBAD response: {e}"))
 }
 
 fn build_entry_lines(parsed: &SimbadResult) -> Vec<String> {
@@ -347,11 +222,13 @@ fn build_entry_lines(parsed: &SimbadResult) -> Vec<String> {
         parsed.mag_v
     );
 
-    let mut comment = format!("#0# {nomen}, {long_form}");
-    let extra_ids: Vec<&str> = [parsed.trad_name.as_str(), parsed.hip_id.as_str()]
-        .into_iter()
-        .filter(|id| !id.is_empty() && *id != "no hip id")
+    let extra_ids: Vec<&str> = parsed
+        .names
+        .iter()
+        .map(String::as_str)
+        .chain(parsed.hip_id.as_deref())
         .collect();
+    let mut comment = format!("#0# {nomen}, {long_form}");
     for id in &extra_ids {
         write!(comment, ", {id}").expect("invariant: writing to a String cannot fail");
     }
@@ -732,6 +609,33 @@ mod tests {
     fn validate_short_entry() {
         let line = "alfTau,alfTau,ICRS,4,35\n";
         assert!(!validate_entry(&[line], "alfTau"));
+    }
+
+    #[test]
+    fn one_line_per_simbad_name() {
+        let parsed =
+            parse_simbad_response(include_str!("make_swe_stars/fixtures/simbad-alf-umi.txt"))
+                .expect("fixture parses");
+        let lines = build_entry_lines(&parsed);
+        let firsts: Vec<&str> = lines
+            .iter()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| l.split(',').next())
+            .collect();
+        assert_eq!(
+            firsts,
+            [
+                "alfUMi",
+                "Alpha Ursae Minoris",
+                "Polaris",
+                "North Star",
+                "Lodestar",
+                "Pole Star",
+                "HIP 11767"
+            ]
+        );
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        assert!(validate_entry(&refs, "alfUMi"));
     }
 
     #[test]
