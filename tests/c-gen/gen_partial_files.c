@@ -70,6 +70,24 @@ static void json_str(const char *s) {
     putchar('"');
 }
 
+/* json_str(), with the random mkdtemp() directory written as "<dir>" so that
+ * regenerating does not rewrite every serr (the Rust test ignores serr). */
+static void json_serr(const char *s, const char *dir) {
+    char buf[AS_MAXCH * 2], *o = buf;
+    size_t n = strlen(dir);
+    while (*s && o < buf + sizeof(buf) - 8) {
+        if (strncmp(s, dir, n) == 0) {
+            memcpy(o, "<dir>", 5);
+            o += 5;
+            s += n;
+        } else {
+            *o++ = *s++;
+        }
+    }
+    *o = '\0';
+    json_str(buf);
+}
+
 int main(void) {
     char cwd[PATH_MAX], src[PATH_MAX + 64], dst[PATH_MAX + 64];
     char dirs[NSCEN][64];
@@ -113,7 +131,7 @@ int main(void) {
                     printf("  {\"scenario\": \"%s\", \"body\": %d, \"jd\": %.17g, "
                            "\"flags\": %d, \"retflags\": %d, \"serr\": ",
                            scenarios[is].name, bodies[ib], jds[ij], flagsets[ifl], rc);
-                    json_str(serr);
+                    json_serr(serr, dirs[is]);
                     printf(", \"output\": [%.17g, %.17g, %.17g, %.17g, %.17g, %.17g]}",
                            xx[0], xx[1], xx[2], xx[3], xx[4], xx[5]);
                 }
