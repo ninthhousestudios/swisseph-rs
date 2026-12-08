@@ -18,6 +18,11 @@ use std::process;
 
 use clap::Parser;
 
+#[path = "make_swe_stars/sefstars_file.rs"]
+mod sefstars_file;
+
+use sefstars_file::{run_check_order, run_merge};
+
 const SIMBAD_BASE: &str = "https://simbad.cds.unistra.fr/simbad/sim-id";
 const EXPECTED_FIELD_COUNT: usize = 14;
 
@@ -43,12 +48,39 @@ struct Cli {
     #[arg(long, num_args = 1..)]
     verify: Vec<String>,
 
+    /// Offline: add every traditional name of this stock sefstars.txt that the
+    /// --output-file lacks, as an alias line carrying the output file's astrometry,
+    /// then reorder (as --fix-order). Rewrites --output-file in place.
+    #[arg(long, value_name = "STOCK_SEFSTARS")]
+    merge_stock: Option<String>,
+
+    /// Offline: reorder --output-file in place so that no star name is a strict
+    /// prefix of an earlier star's name (C legacy swe_fixstar first-prefix match).
+    #[arg(long)]
+    fix_order: bool,
+
+    /// Offline: report prefix-order violations in this file; exit 1 if any.
+    #[arg(long, value_name = "SEFSTARS")]
+    check_order: Option<String>,
+
     /// Star identifiers (Bayer, Flamsteed, HIP, name).
     stars: Vec<String>,
 }
 
 fn main() {
     let cli = Cli::parse();
+
+    if let Some(ref path) = cli.check_order {
+        process::exit(run_check_order(path));
+    }
+
+    if cli.merge_stock.is_some() || cli.fix_order {
+        let Some(ref target) = cli.output_file else {
+            eprintln!("--merge-stock / --fix-order need --output-file (rewritten in place)");
+            process::exit(2);
+        };
+        process::exit(run_merge(cli.merge_stock.as_deref(), target, cli.dry_run));
+    }
 
     if !cli.verify.is_empty() {
         let path = cli.output_file.as_deref().unwrap_or("sefstars.txt");
@@ -321,7 +353,7 @@ fn build_entry_lines(parsed: &SimbadResult) -> Vec<String> {
         .filter(|id| !id.is_empty() && *id != "no hip id")
         .collect();
     for id in &extra_ids {
-        write!(comment, ", {id}").unwrap();
+        write!(comment, ", {id}").expect("invariant: writing to a String cannot fail");
     }
     comment.push('\n');
 

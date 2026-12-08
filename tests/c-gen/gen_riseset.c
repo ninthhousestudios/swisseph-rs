@@ -225,7 +225,7 @@ int main(void) {
             { 14.4, 64.0, 20.0, "lat64" },
         };
         static int32 sw_bodies[] = { SE_SUN, SE_MOON, SE_JUPITER, -1, -1 };
-        static const char *sw_body_names[] = { "Sun", "Moon", "Jupiter", ",alfUMi", "Sirius" };
+        static const char *sw_body_names[] = { "Sun", "Moon", "Jupiter", "Polaris", "Sirius" };
         static double sw_tjds[] = { 2451545.0, 2460700.5 };
         static int32 sw_rsmis[] = { SE_CALC_RISE, SE_CALC_SET, SE_CALC_MTRANSIT, SE_CALC_ITRANSIT };
         static const char *sw_rsmi_names[] = { "RISE", "SET", "MTRANSIT", "ITRANSIT" };

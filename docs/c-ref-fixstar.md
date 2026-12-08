@@ -699,6 +699,33 @@ scan the file line-by-line on every call (via `swi_fixstar_load_record`) and cal
 to `fixstar_calc_from_struct`. Port `swe_fixstar2` and friends; the legacy functions can be
 thin wrappers that call `swe_fixstar2` for the Rust port, or can be omitted if not needed.
 
+#### Name matching differs: first prefix, not exact (swisseph-rs/245)
+
+The legacy scan (SE3 sweph.c ~7690–7703) strips spaces, lowercases, and compares
+`strncmp(fstar, sstar, strlen(sstar))`. So it returns the **first line in file order whose name
+starts with the search string**. `swe_fixstar2` (and Rust `StarCatalog::search`) use exact
+match on the sorted key. On the port's catalog, `swe_fixstar("Polaris")` returned Polaris
+Australis (sigOct) while `swe_fixstar2("Polaris")` returned not-found. A partial name like
+`"Alde"` also resolves in legacy C and is rejected by Rust.
+
+C's internals all call the legacy function: `swe_rise_trans` / `calc_mer_trans` (swecl.c
+4443/4699/4737), occultations (swecl.c:881), heliacal (`call_swe_fixstar`, swehel.c), and the
+true-star ayanamsas (sweph.c 3208–3295). Golden data for those paths therefore reflects
+first-prefix matching.
+
+Rust keeps exact match; prefix matching is a C footgun, not semantics to port. The shipped
+`ephe/sefstars.txt` instead satisfies an order invariant that makes the two agree on every exact
+name: **for each name key, no line of a different star that comes before the key's first
+occurrence may have a name with that key as a strict prefix.** Exact duplicates are allowed,
+because both lookups return the first one. "Different star" means a different Bayer key *and*
+more than 60" apart. Duplicate records of one star under two keys (`gamLeo`/`gam01Leo`,
+`nuVir`/`nu.Vir`) are exempt: reordering them would change which duplicate an existing name
+resolves to, for a sub-arcsecond gain. Under the legacy path, "Gamma Leonis" still resolves to
+the `gam01Leo` record (about 1" from `gamLeo`). The invariant is enforced by
+`shipped_sefstars_prefix_order` (`tests/sefstars_file.rs`). `make-swe-stars --fix-order
+-o ephe/sefstars.txt` restores it by moving the later star's block, comments included, to just
+before the earlier one. `--check-order FILE` reports violations.
+
 ---
 
 ## `swe_fixstar2_mag` — Magnitude Lookup

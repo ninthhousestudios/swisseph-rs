@@ -669,6 +669,12 @@ src/
 │                          MoonCrossing re-exported in lib.rs. Ephemeris delegates in context.rs.
 └── stars.rs            — StarCatalog, Star, load_catalog, builtin_star (8 ayanamsa ref stars), search, parse
 
+src/bin/make_swe_stars.rs — `make-swe-stars` (feature `star-tools`): SIMBAD entry generation, plus
+    offline --merge-stock / --fix-order / --check-order over ephe/sefstars.txt. The offline file
+    model (SefFile, prefix-order invariant, stock Bayer map) lives in std-only
+    make_swe_stars/sefstars_file.rs, which tests/sefstars_file.rs includes via #[path] so its
+    shipped-catalogue tests run under default features.
+
 tests/
 ├── golden/
 │   ├── main.rs         — test harness: golden_data_path(), assert_f64_exact(), assert_f64_eps()

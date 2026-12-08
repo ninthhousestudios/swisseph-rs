@@ -313,7 +313,7 @@ fn swiss() {
         for (i, c) in data.swiss.iter().enumerate() {
             let (body, star) = match c.body.as_str() {
                 "Jupiter" => (Body::Jupiter, None),
-                ",alfUMi" | "Sirius" => (Body::Sun, Some(c.body.as_str())),
+                "Polaris" | "Sirius" => (Body::Sun, Some(c.body.as_str())),
                 b => (body_of(b), None),
             };
             let label = format!(
@@ -353,7 +353,7 @@ fn swiss() {
     assert!(
         se2_failures
             .iter()
-            .any(|f| f.contains("alfUMi") && f.contains("TRANSIT")),
+            .any(|f| f.contains("Polaris") && f.contains("TRANSIT")),
         "D43 not exercised: {se2_failures:#?}"
     );
 }
