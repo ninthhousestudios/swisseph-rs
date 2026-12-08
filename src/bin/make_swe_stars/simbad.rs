@@ -150,6 +150,9 @@ fn take_numbers<const N: usize>(values: &[&str], label: &str) -> Result<[String;
 
 /// The `Identifiers (n):` section up to the next blank line, split on runs of two or
 /// more spaces (SIMBAD pads idents into columns; one ident's own words are single-spaced).
+/// Live captures (swisseph-rs/247: alf UMi, alf Cen, alf CMa) show three fixed 37-char
+/// columns after a 3-space indent, so the split holds for idents up to 35 chars; the
+/// longest seen was 28.
 fn identifiers(text: &str) -> Result<Vec<&str>, String> {
     let mut lines = text
         .lines()
@@ -170,6 +173,9 @@ fn identifiers(text: &str) -> Result<Vec<&str>, String> {
 mod tests {
     use super::*;
 
+    /// Byte-for-byte live capture of `sim-id?Ident=alf+UMi&...&output.format=ASCII` from
+    /// the simbad.harvard.edu mirror on 2026-12-08, while simbad.cds.unistra.fr served only
+    /// its "Page unavailable" page (swisseph-rs/247). Do not hand-edit.
     const ALF_UMI: &str = include_str!("fixtures/simbad-alf-umi.txt");
 
     #[test]
