@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Breaking (SE3, undocumented in §29.3):** solar eclipses, occultations and the lunar
+  eclipse search follow SE3 3.00. The umbra uses the reduced lunar radius
+  (`constants::MOON_UMBRA_FACTOR`, 0.99916) for every umbral quantity: the core shadow, the
+  eclipse type, `diameter_ratio` (attr[1]) and the local type that decides on 2nd/3rd contacts
+  (~8e-4 relative; types can flip near the annular/total limit). `nasa_magnitude` (attr[8]) is
+  NASA's fraction of the diameter for partial and non-central eclipses (≤ 5e-4 below
+  attr[0]). `sol_eclipse_where`/`lun_occult_where` put the place on the shadow axis on the
+  ellipsoid (up to 45 km; contacts and central-line limits up to 16 s; the partial occultation
+  of Jupiter on 2001-05-21 is found). The eclipse Earth radius is WGS84 (`constants::DEARTH`/
+  `REARTH` were 6378140 m). The global solar and occultation searches put the maximum at the
+  least distance of the geocentre from the shadow axis (≤ 6 s), the local occultation search at
+  the least distance between the centres (≤ 1.1 s), and the lunar eclipse search at the Moon's
+  least distance from the shadow axis (≤ 6 s; also `lun_eclipse_when_loc`). Global search
+  `ifltype` masks: CENTRAL or NONCENTRAL alone now finds every type possible with it, and
+  combinations of types (e.g. TOTAL|ANNULAR) find eclipses (SE 2.10.04 found nothing and
+  searched to the end of the ephemeris); an occultation search with TOTAL|CENTRAL no longer
+  returns non-central occultations. (swisseph-rs/234)
+
 - **Breaking (SE3 §29.3 a, and undocumented):** nodes, apsides and the mean lunar elements
   follow SE3 3.00. The mean node and mean apogee corrections come from tables for the
   ephemeris's DE number (DE441 or DE431; none before DE430), zero for 1000-3000 Julian and

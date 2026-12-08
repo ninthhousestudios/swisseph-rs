@@ -174,7 +174,11 @@ flattening; se3 suites asteroid, plmoon, azalt, heliacal_internals and the calc_
 pheno files halves); `nodes_apsides` (swisseph-rs/233: SE2 mean node/apogee correction table,
 `nod_aps` without the D25-D28 fixes and with the `nod_aps_after_calc` obliquity leak, no
 equatorial obliquity rate on the true node, intp apsides light-time skipping x; se3 suites
-nodes_se3 and the nodaps, truenode and intp_apsides files halves). They go away
+nodes_se3 and the nodaps, truenode and intp_apsides files halves); `eclipses` (swisseph-rs/234:
+SE2 full lunar radius for the umbra, `attr[8] = attr[0]`, two-pass `eclipse_where` place, Earth
+radius 6378140 m, limb-angle maxima in the glob/occultation/lunar searches, single-type
+`ifltype` normalisation; se3 suite: the eclipse files half, every section run on Swiss plus the
+files-only `sol_glob_ifltype`, `sol_at_max`, `occ_at_max`). They go away
 with the last se2 pin (swisseph-rs/228). A pinned suite must use `se2_config()`, not
 `EphemerisConfig::default()`. A suite built from the defaults silently gets SE3 semantics
 against se2 data. asteroid and plmoon did that until 223, jpl_denum and partial_files until 224, ten more
@@ -193,8 +197,8 @@ UNDOCUMENTED in §29.3).
 | se3, flipped by its task | nodes_se3 (233, new) · asteroid, plmoon, azalt, heliacal_internals (232) · sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) · calc_sweph, calc_jpl, file_boundary, fixstar_aya_boundary (231) |
 | se2 pending | utilities (238) |
 | se2 moshier | 14 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, fixstar_ayanamsa, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
-| split, files half se3 | riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) · calc_topo, heliacal, pheno (232) · truenode, nodaps, intp_apsides (233) |
-| split, files half se2 pending | eclipse (234) · houses (236) · fixstar (237) · fictitious (241) |
+| split, files half se3 | riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) · calc_topo, heliacal, pheno (232) · truenode, nodaps, intp_apsides (233) · eclipse (234; files half now runs every section on Swiss) |
+| split, files half se2 pending | houses (236) · fixstar (237) · fictitious (241) |
 
 Re-attributed when 222 landed, by C probes against both oracles' `libswe.a` with model 9 forced
 in SE3. jpl_moon_edge: SE3 with model 9 still moves the apparent Moon by 2.5e-7° at the DE441

@@ -10,8 +10,8 @@ use std::f64::consts::PI;
 
 use crate::config::{EphemerisConfig, Se2Semantics, TopoPosition};
 use crate::constants::{
-    AUNIT, DEARTH, DEGTORAD, DSUN, J2000, LAPSE_RATE, PLANETARY_DIAMETERS, RADTODEG, REARTH, RMOON,
-    RSUN,
+    AUNIT, DEGTORAD, DSUN, J2000, LAPSE_RATE, MOON_UMBRA_FACTOR, PLANETARY_DIAMETERS, RADTODEG,
+    RMOON, RSUN,
 };
 use crate::context::Ephemeris;
 use crate::error::Error;
@@ -243,12 +243,17 @@ pub(crate) fn eclipse_where(
         crate::sidereal_time::sidereal_time(tjd_ut, config) * 15.0 * DEGTORAD
     };
 
+    let sem = config.se2_semantics;
     let drad = body_radius_au(eph, ipl, starname);
     let rmoon = RMOON;
     let dmoon = 2.0 * rmoon;
-    let de = REARTH;
+    // Umbra with the reduced lunar radius (SE3 D32).
+    let rmoon_u = rmoon * sem.moon_umbra_factor();
+    let dmoon_u = 2.0 * rmoon_u;
+    let de = sem.eclipse_earth_radius() / AUNIT;
+    let oblateness = sem.earth_oblateness();
 
-    let mut earthobl = 1.0 - config.se2_semantics.earth_oblateness();
+    let mut earthobl = 1.0 - oblateness;
     let mut dcore = [0.0f64; 10];
     let mut retc = EclipseFlags::empty();
     let mut no_eclipse = false;
@@ -256,11 +261,13 @@ pub(crate) fn eclipse_where(
     let mut dsmt = 0.0f64;
     let mut xst_cart = [0.0f64; 3];
 
-    // Earth-oblateness substitution (swecl.c:705-787, label `iter_where`): executes this whole
-    // block exactly twice, refining `earthobl` from an ellipsoid-normal factor at the latitude
-    // found on pass 1. Only pass 2's `geopos`/`xst_cart` are used; C reaches them by falling
-    // through the `goto` only when `niter > 0`.
-    for niter in 0..2 {
+    // Earth-oblateness substitution. SE3 (swecl.c:723-842): one pass, then the shadow axis
+    // intersected with the ellipsoid (D34). SE 2.10.04 (`Se2Semantics::eclipses`, SE2
+    // swecl.c:705-787, label `iter_where`): the whole block twice, refining `earthobl` from an
+    // ellipsoid-normal factor at the latitude found on pass 1; only pass 2's `geopos`/`xst_cart`
+    // are used.
+    let npass = if sem.eclipses { 2 } else { 1 };
+    for niter in 0..npass {
         let mut rm = polar_to_cartesian([lm[0], lm[1], lm[2]]);
         rm[2] /= earthobl;
         let dm = (rm[0] * rm[0] + rm[1] * rm[1] + rm[2] * rm[2]).sqrt();
@@ -276,7 +283,7 @@ pub(crate) fn eclipse_where(
             *v /= dsm;
         }
 
-        let sinf1 = (drad - rmoon) / dsm;
+        let sinf1 = (drad - rmoon_u) / dsm;
         let cosf1 = (1.0 - sinf1 * sinf1).sqrt();
         let sinf2 = (drad + rmoon) / dsm;
         let cosf2 = (1.0 - sinf2 * sinf2).sqrt();
@@ -285,7 +292,7 @@ pub(crate) fn eclipse_where(
         // diameters on the fundamental plane.
         let s0 = -(rm[0] * e[0] + rm[1] * e[1] + rm[2] * e[2]);
         let r0 = (dm * dm - s0 * s0).sqrt();
-        let d0 = (s0 / dsm * (drad * 2.0 - dmoon) - dmoon) / cosf1;
+        let d0 = (s0 / dsm * (drad * 2.0 - dmoon_u) - dmoon_u) / cosf1;
         let cap_d0 = (s0 / dsm * (drad * 2.0 + dmoon) + dmoon) / cosf2;
 
         dcore[2] = r0 * (AUNIT / 1000.0);
@@ -315,25 +322,30 @@ pub(crate) fn eclipse_where(
         let xs = [rm[0] + s * e[0], rm[1] + s * e[1], rm[2] + s * e[2]];
         let mut xst = xs;
         xst[2] *= earthobl;
-        let xst_polar = cartesian_to_polar(xst);
 
-        if niter == 0 {
-            let cosfi = xst_polar[1].cos();
-            let sinfi = xst_polar[1].sin();
-            let eobl = config.se2_semantics.earth_oblateness();
-            let cc = 1.0 / (cosfi * cosfi + (1.0 - eobl) * (1.0 - eobl) * sinfi * sinfi).sqrt();
-            earthobl = (1.0 - eobl) * (1.0 - eobl) * cc;
-            continue;
-        }
+        let (lon, lat) = if sem.eclipses {
+            let xst_polar = cartesian_to_polar(xst);
+            if niter == 0 {
+                let cosfi = xst_polar[1].cos();
+                let sinfi = xst_polar[1].sin();
+                let eobl = oblateness;
+                let cc = 1.0 / (cosfi * cosfi + (1.0 - eobl) * (1.0 - eobl) * sinfi * sinfi).sqrt();
+                earthobl = (1.0 - eobl) * (1.0 - eobl) * cc;
+                continue;
+            }
+            xst_cart = polar_to_cartesian(xst_polar);
+            let xs_polar = cartesian_to_polar(xs);
+            (xs_polar[0], xs_polar[1])
+        } else {
+            xst_cart = xst;
+            shadow_axis_on_ellipsoid(rmt, rst, de, oblateness)
+        };
 
-        xst_cart = polar_to_cartesian(xst_polar);
-        let mut xs_polar = cartesian_to_polar(xs);
-        xs_polar[0] -= sidt;
-        let mut lon_deg = normalize_degrees(xs_polar[0] * RADTODEG);
+        let mut lon_deg = normalize_degrees((lon - sidt) * RADTODEG);
         if lon_deg > 180.0 {
             lon_deg -= 360.0;
         }
-        geopos = [lon_deg, xs_polar[1] * RADTODEG];
+        geopos = [lon_deg, lat * RADTODEG];
     }
 
     // Core-shadow diameter at the point of maximum eclipse (swecl.c:865-875), using the raw
@@ -346,7 +358,7 @@ pub(crate) fn eclipse_where(
     let s = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt();
     let cosf1 = dcore[5];
     let cosf2 = dcore[6];
-    dcore[0] = (s / dsmt * (drad * 2.0 - dmoon) - dmoon) * cosf1 * (AUNIT / 1000.0);
+    dcore[0] = (s / dsmt * (drad * 2.0 - dmoon_u) - dmoon_u) * cosf1 * (AUNIT / 1000.0);
     dcore[1] = (s / dsmt * (drad * 2.0 + dmoon) + dmoon) * cosf2 * (AUNIT / 1000.0);
 
     if !retc.contains(EclipseFlags::PARTIAL) && !no_eclipse {
@@ -369,6 +381,109 @@ pub(crate) fn eclipse_where(
         cos_penumbra_half_angle: dcore[6],
         flags: retc,
     })
+}
+
+/// Geographic point of the shadow axis on the Earth ellipsoid (SE3 `eclipse_where`,
+/// swecl.c:820-842, D34), as `(right ascension, geodetic latitude)` in radians. `rmt`/`rst` are
+/// the geocentric equatorial cartesian Moon and eclipsed body (AU), `de` the equatorial radius
+/// (AU), `oblateness` the flattening f. z scaled by 1/(1-f) maps the ellipsoid to the sphere of
+/// radius `de`; the axis is intersected with that sphere, or, if it misses, the point of the
+/// sphere below the axis point closest to the geocentre is taken. Rescaled back to the
+/// ellipsoid, the geodetic latitude is `atan2(z, (1-f)^2 * rho)`.
+fn shadow_axis_on_ellipsoid(rmt: [f64; 3], rst: [f64; 3], de: f64, oblateness: f64) -> (f64, f64) {
+    let f1 = 1.0 - oblateness;
+    let mut xm = rmt;
+    let mut xe = [rmt[0] - rst[0], rmt[1] - rst[1], rmt[2] - rst[2]];
+    xm[2] /= f1;
+    xe[2] /= f1;
+    let rr = (xe[0] * xe[0] + xe[1] * xe[1] + xe[2] * xe[2]).sqrt();
+    for v in &mut xe {
+        *v /= rr;
+    }
+    let ss0 = -(xm[0] * xe[0] + xm[1] * xe[1] + xm[2] * xe[2]);
+    let dd = ss0 * ss0 + de * de - (xm[0] * xm[0] + xm[1] * xm[1] + xm[2] * xm[2]);
+    let dd = if dd > 0.0 { dd.sqrt() } else { 0.0 };
+    let mut xp = [
+        xm[0] + (ss0 - dd) * xe[0],
+        xm[1] + (ss0 - dd) * xe[1],
+        xm[2] + (ss0 - dd) * xe[2],
+    ];
+    let rr = (xp[0] * xp[0] + xp[1] * xp[1] + xp[2] * xp[2]).sqrt();
+    for v in &mut xp {
+        *v *= de / rr;
+    }
+    xp[2] *= f1;
+    (
+        xp[1].atan2(xp[0]),
+        xp[2].atan2(f1 * f1 * (xp[0] * xp[0] + xp[1] * xp[1]).sqrt()),
+    )
+}
+
+/// Squared distance of the geocentre from the Moon's shadow axis, the line through the occulted
+/// body `xs` and the Moon `xm` (geocentric cartesian, AU²). SE3 `shadow_axis_dist2`
+/// (swecl.c:4120-4128): the global searches' time of greatest eclipse is its minimum (D36).
+fn shadow_axis_dist2(xs: [f64; 3], xm: [f64; 3]) -> f64 {
+    let d = [xs[0] - xm[0], xs[1] - xm[1], xs[2] - xm[2]];
+    let c = crate::math::cross_prod(xm, d);
+    (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+}
+
+/// SE3 NASA magnitude (`nasa_magnitude`, swecl.c:970-973, D33): fraction of the solar diameter
+/// covered with the penumbra of the full and the umbra of the reduced lunar radius,
+/// `attr[0] / (1 + (1-f)/f * attr[1]/2)`, f = [`MOON_UMBRA_FACTOR`]. SE 2.10.04
+/// (`Se2Semantics::eclipses`): `attr[0]`.
+fn nasa_magnitude(magnitude: f64, diameter_ratio: f64, sem: Se2Semantics) -> f64 {
+    if sem.eclipses {
+        magnitude
+    } else {
+        magnitude / (1.0 + (1.0 - MOON_UMBRA_FACTOR) / MOON_UMBRA_FACTOR * diameter_ratio / 2.0)
+    }
+}
+
+/// SE3 `attr[8]` of a non-central eclipse (`swe_sol_eclipse_how`/`_when_loc`, swecl.c:940-943,
+/// 2063-2066, D33): NASA gives the fraction of the diameter, not the ratio, when the shadow axis
+/// misses the Earth, so a total/annular eclipse seen near the umbra's edge gets
+/// [`nasa_magnitude`] too. SE 2.10.04 (`Se2Semantics::eclipses`) kept `eclipse_how`'s value.
+fn noncentral_nasa_magnitude(eph: &Ephemeris, how: &mut EclipseHow, where_flags: EclipseFlags) {
+    let sem = eph.config().se2_semantics;
+    if !sem.eclipses && where_flags.contains(EclipseFlags::NONCENTRAL) {
+        how.nasa_magnitude = nasa_magnitude(how.magnitude, how.diameter_ratio, sem);
+    }
+}
+
+/// SE3 normalisation of a global search's `ifltype` (`swe_sol_eclipse_when_glob` swecl.c:1234-
+/// 1252, `swe_lun_occult_when_glob` 1647-1663, D37), after the empty mask became "all types".
+/// Without a type bit, CENTRAL/NONCENTRAL each add every type possible with them (an
+/// occultation of a body other than the Sun is never annular); without CENTRAL and NONCENTRAL,
+/// any of them is wanted. `sun` is false for occultations of anything but the Sun (the solar
+/// search always passes true, which gives the same masks as its own C block).
+fn normalize_glob_ifltype(ifltype: EclipseFlags, sun: bool) -> EclipseFlags {
+    let types =
+        EclipseFlags::TOTAL | EclipseFlags::ANNULAR | EclipseFlags::HYBRID | EclipseFlags::PARTIAL;
+    let mut ifltype = ifltype;
+    if !ifltype.intersects(types) {
+        if ifltype.contains(EclipseFlags::CENTRAL) {
+            ifltype |= EclipseFlags::TOTAL;
+            if sun {
+                ifltype |= EclipseFlags::ANNULAR | EclipseFlags::HYBRID;
+            }
+        }
+        if ifltype.contains(EclipseFlags::NONCENTRAL) {
+            ifltype |= EclipseFlags::TOTAL | EclipseFlags::PARTIAL;
+            if sun {
+                ifltype |= EclipseFlags::ANNULAR;
+            }
+        }
+    }
+    if !ifltype.intersects(EclipseFlags::CENTRAL | EclipseFlags::NONCENTRAL) {
+        if ifltype.intersects(EclipseFlags::TOTAL | EclipseFlags::ANNULAR | EclipseFlags::HYBRID) {
+            ifltype |= EclipseFlags::NONCENTRAL | EclipseFlags::CENTRAL;
+        }
+        if ifltype.contains(EclipseFlags::PARTIAL) {
+            ifltype |= EclipseFlags::NONCENTRAL;
+        }
+    }
+    ifltype
 }
 
 /// Public wrapper pinning `ipl=Sun`, `starname=None` (`swe_sol_eclipse_where`, swecl.c:565-582).
@@ -399,7 +514,8 @@ pub(crate) fn sol_eclipse_where(
 pub struct EclipseHow {
     /// Magnitude: fraction of the eclipsed body's diameter covered by the Moon (IMCCE convention).
     pub magnitude: f64,
-    /// Ratio of the Moon's angular diameter to the eclipsed body's angular diameter.
+    /// Ratio of the Moon's angular diameter to the eclipsed body's angular diameter, with the
+    /// lunar radius of the umbra ([`MOON_UMBRA_FACTOR`]).
     pub diameter_ratio: f64,
     /// Obscuration: fraction of the eclipsed body's disc area covered by the Moon.
     pub obscuration: f64,
@@ -414,8 +530,9 @@ pub struct EclipseHow {
     pub apparent_altitude: f64,
     /// Angular separation ("elongation") of the Moon from the eclipsed body's center, degrees.
     pub elongation: f64,
-    /// Magnitude per the NASA convention (`= magnitude` for partial; `= diameter_ratio` for
-    /// total/annular).
+    /// Magnitude as in NASA's catalogs: `= diameter_ratio` for a central total/annular
+    /// eclipse; otherwise the fraction of the diameter covered with the penumbra of the full and
+    /// the umbra of the reduced lunar radius, up to 5e-4 below `magnitude`.
     pub nasa_magnitude: f64,
     /// Saros series number (solar eclipses of the Sun only; `-99999999.0` if none found).
     pub saros_series: f64,
@@ -506,10 +623,14 @@ pub(crate) fn eclipse_how(
         [ls[0], ls[1]],
     );
 
+    let sem = config.se2_semantics;
     let rmoon = (RMOON / lm[2]).asin() * RADTODEG;
     let rsun = (drad / ls[2]).asin() * RADTODEG;
+    // Total or annular phase and ratio of the diameters with the lunar radius of the umbra
+    // (SE3 D32).
+    let rmoon_u = rmoon * sem.moon_umbra_factor();
     let rsplusrm = rsun + rmoon;
-    let rsminusrm = rsun - rmoon;
+    let rsminusrm = rsun - rmoon_u;
     let x1 = [xs[0] / ls[2], xs[1] / ls[2], xs[2] / ls[2]];
     let x2 = [xm[0] / lm[2], xm[1] / lm[2], xm[2] / lm[2]];
     let dctr = eph.config().se2_semantics.vec_angle(x1, x2) * RADTODEG;
@@ -523,7 +644,7 @@ pub(crate) fn eclipse_how(
         retc = EclipseFlags::PARTIAL;
     }
 
-    let diameter_ratio = if rsun > 0.0 { rmoon / rsun } else { 0.0 };
+    let diameter_ratio = if rsun > 0.0 { rmoon_u / rsun } else { 0.0 };
 
     let lsunleft = -dctr + rsun + rmoon;
     let magnitude = if rsun > 0.0 {
@@ -574,7 +695,7 @@ pub(crate) fn eclipse_how(
         nasa_magnitude = if retc.intersects(EclipseFlags::TOTAL | EclipseFlags::ANNULAR) {
             diameter_ratio
         } else {
-            magnitude
+            self::nasa_magnitude(magnitude, diameter_ratio, sem)
         };
 
         let (s, m) = saros_lookup(tjd_ut, &SAROS_DATA_SOLAR);
@@ -640,6 +761,7 @@ pub(crate) fn sol_eclipse_how(
         retflag |= where_result.flags & (EclipseFlags::CENTRAL | EclipseFlags::NONCENTRAL);
     }
     how.core_diameter_km = where_result.core_diameter_km;
+    noncentral_nasa_magnitude(eph, &mut how, where_result.flags);
 
     let topo_config = {
         let mut c = eph.effective_config(ifl, eph.config()).into_owned();
@@ -799,24 +921,29 @@ pub(crate) fn sol_eclipse_when_glob(
         ));
     }
 
+    let sem = config.se2_semantics;
     let mut ifltype = ifltype;
     if ifltype.is_empty() {
         ifltype = EclipseFlags::ALLTYPES_SOLAR;
     }
-    if ifltype == EclipseFlags::TOTAL
-        || ifltype == EclipseFlags::ANNULAR
-        || ifltype == EclipseFlags::HYBRID
-    {
-        ifltype |= EclipseFlags::NONCENTRAL | EclipseFlags::CENTRAL;
-    }
-    if ifltype == EclipseFlags::PARTIAL {
-        ifltype |= EclipseFlags::NONCENTRAL;
+    if sem.eclipses {
+        if ifltype == EclipseFlags::TOTAL
+            || ifltype == EclipseFlags::ANNULAR
+            || ifltype == EclipseFlags::HYBRID
+        {
+            ifltype |= EclipseFlags::NONCENTRAL | EclipseFlags::CENTRAL;
+        }
+        if ifltype == EclipseFlags::PARTIAL {
+            ifltype |= EclipseFlags::NONCENTRAL;
+        }
+    } else {
+        ifltype = normalize_glob_ifltype(ifltype, true);
     }
 
     let direction = if backward { -1.0 } else { 1.0 };
     let iflag = CalcFlags::EQUATORIAL | ifl;
     let iflag_cart = iflag | CalcFlags::XYZ;
-    let de_km = 6378.140;
+    let de_km = sem.eclipse_earth_radius() / 1000.0;
 
     let mut k = ((tjd_start - J2000) / 365.2425 * 12.3685).trunc();
     k -= direction;
@@ -845,15 +972,22 @@ pub(crate) fn sol_eclipse_when_glob(
             let mut dc = [0.0f64; 3];
             let mut t = tjd - dt;
             for dc_i in dc.iter_mut() {
-                let ls = eph.calc(t, Body::Sun, iflag)?.data;
-                let lm = eph.calc(t, Body::Moon, iflag)?.data;
-                let xs = eph.calc(t, Body::Sun, iflag_cart)?.data;
-                let xm = eph.calc(t, Body::Moon, iflag_cart)?.data;
-                let xa = [xs[0] / ls[2], xs[1] / ls[2], xs[2] / ls[2]];
-                let xb = [xm[0] / lm[2], xm[1] / lm[2], xm[2] / lm[2]];
-                let rmoon = (RMOON / lm[2]).asin() * RADTODEG;
-                let rsun = (RSUN / ls[2]).asin() * RADTODEG;
-                *dc_i = dot_prod_unit(xa, xb).acos() * RADTODEG - (rmoon + rsun);
+                if sem.eclipses {
+                    let ls = eph.calc(t, Body::Sun, iflag)?.data;
+                    let lm = eph.calc(t, Body::Moon, iflag)?.data;
+                    let xs = eph.calc(t, Body::Sun, iflag_cart)?.data;
+                    let xm = eph.calc(t, Body::Moon, iflag_cart)?.data;
+                    let xa = [xs[0] / ls[2], xs[1] / ls[2], xs[2] / ls[2]];
+                    let xb = [xm[0] / lm[2], xm[1] / lm[2], xm[2] / lm[2]];
+                    let rmoon = (RMOON / lm[2]).asin() * RADTODEG;
+                    let rsun = (RSUN / ls[2]).asin() * RADTODEG;
+                    *dc_i = dot_prod_unit(xa, xb).acos() * RADTODEG - (rmoon + rsun);
+                } else {
+                    // Least distance of the geocentre from the shadow axis (SE3 D36).
+                    let xs = eph.calc(t, Body::Sun, iflag_cart)?.data;
+                    let xm = eph.calc(t, Body::Moon, iflag_cart)?.data;
+                    *dc_i = shadow_axis_dist2([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]);
+                }
                 t += dt;
             }
             let (dtint, _) = crate::math::find_maximum(dc[0], dc[1], dc[2], dt);
@@ -1231,14 +1365,17 @@ pub(crate) fn eclipse_when_loc(
             .se2_semantics
             .vec_angle([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]])
             * RADTODEG;
+        let sem = eph.config().se2_semantics;
         let rmoon = (RMOON / lm[2]).asin() * RADTODEG;
         let rsun = (RSUN / ls[2]).asin() * RADTODEG;
         let rsplusrm = rsun + rmoon;
-        let rsminusrm = rsun - rmoon;
         if dctr > rsplusrm {
             k += direction;
             continue 'next_try;
         }
+        // Type with the lunar radius of the umbra, as the 2nd and 3rd contacts (SE3 D32).
+        let rmoon23 = rmoon * sem.moon_umbra_factor();
+        let rsminusrm = rsun - rmoon23;
 
         let mut tret = [0.0f64; 7];
         // 2-pass fixed-point ET->UT conversion (fewer passes than §5.3's 3-pass global-search
@@ -1267,8 +1404,14 @@ pub(crate) fn eclipse_when_loc(
         let dctrmin = dctr;
 
         // Contacts 2/3 (swecl.c:2242-2300): skipped (tret[2]=tret[3]=0) if only a partial
-        // eclipse is visible from this location (umbra never reaches here).
-        if dctrmin <= rsminusrm.abs() {
+        // eclipse is visible from this location (umbra never reaches here). SE3 skips at
+        // equality too (`dctrmin >= fabs(rsminusrm)`, swecl.c:2270); SE 2.10.04 only for `>`.
+        let has_contacts_23 = if sem.eclipses {
+            dctrmin <= rsminusrm.abs()
+        } else {
+            dctrmin < rsminusrm.abs()
+        };
+        if has_contacts_23 {
             let twomin = 2.0 / 24.0 / 60.0;
             let mut dc = [0.0f64; 3];
             dc[1] = rsminusrm.abs() - dctrmin;
@@ -1282,7 +1425,7 @@ pub(crate) fn eclipse_when_loc(
                 let ds = (xs[0] * xs[0] + xs[1] * xs[1] + xs[2] * xs[2]).sqrt();
                 let dm = (xm[0] * xm[0] + xm[1] * xm[1] + xm[2] * xm[2]).sqrt();
                 let mut rmoon = (RMOON / dm).asin() * RADTODEG;
-                rmoon *= 0.99916; // "gives better accuracy for 2nd/3rd contacts" (swecl.c)
+                rmoon *= MOON_UMBRA_FACTOR; // "gives better accuracy for 2nd/3rd contacts" (swecl.c)
                 let rsun = (RSUN / ds).asin() * RADTODEG;
                 let dctr_i = topo_angular_separation(
                     eph.config().se2_semantics,
@@ -1315,7 +1458,7 @@ pub(crate) fn eclipse_when_loc(
                             let ds = (xs[0] * xs[0] + xs[1] * xs[1] + xs[2] * xs[2]).sqrt();
                             let dm = (xm[0] * xm[0] + xm[1] * xm[1] + xm[2] * xm[2]).sqrt();
                             let mut rmoon = (RMOON / dm).asin() * RADTODEG;
-                            rmoon *= 0.99916;
+                            rmoon *= MOON_UMBRA_FACTOR;
                             let rsun = (RSUN / ds).asin() * RADTODEG;
                             let dctr_i = topo_angular_separation(
                                 eph.config().se2_semantics,
@@ -1598,6 +1741,7 @@ pub(crate) fn sol_eclipse_when_loc(
     let where_result = eclipse_where(eph, result.time_maximum, Body::Sun, None, ifl)?;
     result.flags |= where_result.flags & EclipseFlags::NONCENTRAL;
     result.attr.core_diameter_km = where_result.core_diameter_km;
+    noncentral_nasa_magnitude(eph, &mut result.attr, where_result.flags);
 
     Ok(result)
 }
@@ -1675,9 +1819,12 @@ pub(crate) fn lun_eclipse_how(
     let dsm = (e_raw[0] * e_raw[0] + e_raw[1] * e_raw[1] + e_raw[2] * e_raw[2]).sqrt();
     let e = [e_raw[0] / dsm, e_raw[1] / dsm, e_raw[2] / dsm];
 
-    let f1 = (RSUN - REARTH) / dsm;
+    // Earth's diameter/radius in AU, C `DEARTH`/`REARTH` (WGS84 in SE3, D35).
+    let dearth = eph.config().se2_semantics.eclipse_earth_radius() * 2.0 / AUNIT;
+    let rearth = dearth / 2.0;
+    let f1 = (RSUN - rearth) / dsm;
     let cosf1 = (1.0 - f1 * f1).sqrt();
-    let f2 = (RSUN + REARTH) / dsm;
+    let f2 = (RSUN + rearth) / dsm;
     let cosf2 = (1.0 - f2 * f2).sqrt();
 
     // Position of the Moon relative to the shadow axis (§2.4). `dm` here is the Moon's
@@ -1688,8 +1835,8 @@ pub(crate) fn lun_eclipse_how(
 
     // Shadow diameters on the fundamental plane, with atmospheric enlargement (§2.5). Ordering
     // and the doubled cosf1/cosf2 division are literal C, not simplified -- see ref doc §2.5.
-    let mut d0 = (s0 / dsm * (DSUN - DEARTH) - DEARTH).abs() * (1.0 + 1.0 / 50.0) / cosf1;
-    let mut cap_d0 = (s0 / dsm * (DSUN + DEARTH) + DEARTH) * (1.0 + 1.0 / 50.0) / cosf2;
+    let mut d0 = (s0 / dsm * (DSUN - dearth) - dearth).abs() * (1.0 + 1.0 / 50.0) / cosf1;
+    let mut cap_d0 = (s0 / dsm * (DSUN + dearth) + dearth) * (1.0 + 1.0 / 50.0) / cosf2;
     d0 /= cosf1;
     cap_d0 /= cosf2;
     d0 *= 0.99405;
@@ -1901,6 +2048,7 @@ pub(crate) fn lun_eclipse_when(
     let ifl = ifl & crate::calc::EPHMASK;
     let _eff = eph.effective_config(ifl, eph.config());
     let config = &*_eff;
+    let sem = config.se2_semantics;
 
     // `ifltype` normalization (§4.1): solar-only CENTRAL/NONCENTRAL bits are meaningless here and
     // stripped unconditionally; ANNULAR/HYBRID (annular-total) don't exist for lunar eclipses --
@@ -1982,8 +2130,9 @@ pub(crate) fn lun_eclipse_when(
                 - 0.0002 * e * (2.0 * mm_rad - m_rad).sin()
                 - 0.0002 * om_rad.sin();
 
-        // Precise refinement to the instant of minimum selenocentric Sun/Earth-shadow angular
-        // separation (§4.5). `tjd` is ET/TT throughout; UT conversion happens once, after
+        // Precise refinement to the instant of maximum eclipse (§4.5): SE3 the extremum of
+        // `1 + cos` of the selenocentric Sun-Earth angle (Moon closest to the shadow axis, D40);
+        // SE 2.10.04 (`Se2Semantics::eclipses`) the least angle between the limbs. `tjd` is ET/TT throughout; UT conversion happens once, after
         // convergence.
         let dtstart = if !(2_100_000.0..=2_500_000.0).contains(&tjd) {
             5.0
@@ -2005,10 +2154,16 @@ pub(crate) fn lun_eclipse_when(
                     (xm_sel[0] * xm_sel[0] + xm_sel[1] * xm_sel[1] + xm_sel[2] * xm_sel[2]).sqrt();
                 let xa = [xs_sel[0] / ds, xs_sel[1] / ds, xs_sel[2] / ds];
                 let xb = [xm_sel[0] / dm, xm_sel[1] / dm, xm_sel[2] / dm];
-                let rearth = (REARTH / dm).asin() * RADTODEG;
-                let rsun = (RSUN / ds).asin() * RADTODEG;
-                *dc_i = dot_prod_unit(xa, xb).acos() * RADTODEG;
-                *dc_i -= rearth + rsun;
+                if sem.eclipses {
+                    let rearth =
+                        (sem.eclipse_earth_radius() * 2.0 / AUNIT / 2.0 / dm).asin() * RADTODEG;
+                    let rsun = (RSUN / ds).asin() * RADTODEG;
+                    *dc_i = dot_prod_unit(xa, xb).acos() * RADTODEG;
+                    *dc_i -= rearth + rsun;
+                } else {
+                    // Greatest 1 + cos of the selenocentric Sun-Earth angle (SE3 D40).
+                    *dc_i = 1.0 + dot_prod_unit(xa, xb);
+                }
                 t += dt;
             }
             let (dtint, _) = crate::math::find_maximum(dc[0], dc[1], dc[2], dt);
@@ -2465,19 +2620,25 @@ pub(crate) fn lun_occult_when_glob(
             ifltype |= EclipseFlags::ANNULAR | EclipseFlags::HYBRID;
         }
     }
-    // C tests these two with a bitwise `&` (any-bit-set), unlike solar's `==` (bare-type-only)
-    // expansion (swecl.c:1640-1642 vs swecl.c:1234-1236) -- literal divergence, not a typo.
-    if ifltype.intersects(EclipseFlags::TOTAL | EclipseFlags::ANNULAR | EclipseFlags::HYBRID) {
-        ifltype |= EclipseFlags::NONCENTRAL | EclipseFlags::CENTRAL;
-    }
-    if ifltype.contains(EclipseFlags::PARTIAL) {
-        ifltype |= EclipseFlags::NONCENTRAL;
+    let sem = config.se2_semantics;
+    if sem.eclipses {
+        // SE 2.10.04 tests these two with a bitwise `&` (any-bit-set), unlike solar's `==`
+        // (bare-type-only) expansion (SE2 swecl.c:1640-1642 vs 1234-1236), and always adds
+        // both CENTRAL and NONCENTRAL.
+        if ifltype.intersects(EclipseFlags::TOTAL | EclipseFlags::ANNULAR | EclipseFlags::HYBRID) {
+            ifltype |= EclipseFlags::NONCENTRAL | EclipseFlags::CENTRAL;
+        }
+        if ifltype.contains(EclipseFlags::PARTIAL) {
+            ifltype |= EclipseFlags::NONCENTRAL;
+        }
+    } else {
+        ifltype = normalize_glob_ifltype(ifltype, is_sun);
     }
 
     let direction = if backward { -1.0 } else { 1.0 };
     let iflag = CalcFlags::EQUATORIAL | ifl;
     let iflag_cart = iflag | CalcFlags::XYZ;
-    let de_km = 6378.140;
+    let de_km = sem.eclipse_earth_radius() / 1000.0;
 
     let mut t = tjd_start;
 
@@ -2527,15 +2688,22 @@ pub(crate) fn lun_occult_when_glob(
             let mut dc = [0.0f64; 3];
             let mut tt = tjd - dt;
             for dc_i in dc.iter_mut() {
-                let ls2 = calc_planet_star(eph, tt, ipl, starname, iflag)?;
-                let lm2 = eph.calc(tt, Body::Moon, iflag)?.data;
-                let xs = calc_planet_star(eph, tt, ipl, starname, iflag_cart)?;
-                let xm = eph.calc(tt, Body::Moon, iflag_cart)?.data;
-                let rmoon = (RMOON / lm2[2]).asin() * RADTODEG;
-                let rsun = (body_radius / ls2[2]).asin() * RADTODEG;
-                *dc_i = dot_prod_unit([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]).acos()
-                    * RADTODEG
-                    - (rmoon + rsun);
+                if sem.eclipses {
+                    let ls2 = calc_planet_star(eph, tt, ipl, starname, iflag)?;
+                    let lm2 = eph.calc(tt, Body::Moon, iflag)?.data;
+                    let xs = calc_planet_star(eph, tt, ipl, starname, iflag_cart)?;
+                    let xm = eph.calc(tt, Body::Moon, iflag_cart)?.data;
+                    let rmoon = (RMOON / lm2[2]).asin() * RADTODEG;
+                    let rsun = (body_radius / ls2[2]).asin() * RADTODEG;
+                    *dc_i = dot_prod_unit([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]).acos()
+                        * RADTODEG
+                        - (rmoon + rsun);
+                } else {
+                    // Least distance of the geocentre from the shadow axis (SE3 D36).
+                    let xs = calc_planet_star(eph, tt, ipl, starname, iflag_cart)?;
+                    let xm = eph.calc(tt, Body::Moon, iflag_cart)?.data;
+                    *dc_i = shadow_axis_dist2([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]);
+                }
                 tt += dt;
             }
             let (dtint, _) = crate::math::find_maximum(dc[0], dc[1], dc[2], dt);
@@ -2792,6 +2960,7 @@ pub(crate) fn occult_when_loc(
 ) -> Result<OccultLocal, Error> {
     let _eff = eph.effective_config(ifl, eph.config());
     let config = &*_eff;
+    let sem = config.se2_semantics;
     let direction = if backward { -1.0 } else { 1.0 };
     let is_planet = starname.unwrap_or("").is_empty();
 
@@ -2881,14 +3050,14 @@ pub(crate) fn occult_when_loc(
                     t = tjd + direction * 20.0;
                     continue 'next_try;
                 }
-                let rmoon = (RMOON / lm2[2]).asin() * RADTODEG;
-                let rsun = (body_radius / ls2[2]).asin() * RADTODEG;
-                *dc_i = eph
-                    .config()
-                    .se2_semantics
-                    .vec_angle([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]])
-                    * RADTODEG
-                    - (rmoon + rsun);
+                // Least topocentric distance between the centres (SE3 D38); SE 2.10.04
+                // subtracted the apparent radii.
+                *dc_i = sem.vec_angle([xs[0], xs[1], xs[2]], [xm[0], xm[1], xm[2]]) * RADTODEG;
+                if sem.eclipses {
+                    let rmoon = (RMOON / lm2[2]).asin() * RADTODEG;
+                    let rsun = (body_radius / ls2[2]).asin() * RADTODEG;
+                    *dc_i -= rmoon + rsun;
+                }
                 tt += dt;
             }
             let (dtint, _) = crate::math::find_maximum(dc[0], dc[1], dc[2], dt);
@@ -2915,11 +3084,13 @@ pub(crate) fn occult_when_loc(
         let rmoon = (RMOON / lm[2]).asin() * RADTODEG;
         let rsun = (body_radius / ls[2]).asin() * RADTODEG;
         let rsplusrm = rsun + rmoon;
-        let rsminusrm = rsun - rmoon;
         if dctr > rsplusrm {
             t = tjd + direction * 20.0;
             continue 'next_try;
         }
+        // Type with the lunar radius of the umbra, as the 2nd and 3rd contacts (SE3 D32).
+        let rmoon23 = rmoon * sem.moon_umbra_factor();
+        let rsminusrm = rsun - rmoon23;
 
         let mut tret = [0.0f64; 7];
         // §3 step 6: two-step iterated deltaT (unlike `lun_occult_when_glob`'s single pass --
@@ -2948,8 +3119,14 @@ pub(crate) fn occult_when_loc(
         let dctrmin = dctr;
 
         // Contacts 2/3 (§3 step 8, swecl.c:2591-2646): skipped (tret[2]=tret[3]=0) if only a
-        // partial occultation is visible from this location (umbra never reaches here).
-        if dctrmin <= rsminusrm.abs() {
+        // partial occultation is visible from this location (umbra never reaches here). SE3
+        // skips at equality too (swecl.c:2627); SE 2.10.04 only for `>`.
+        let has_contacts_23 = if sem.eclipses {
+            dctrmin <= rsminusrm.abs()
+        } else {
+            dctrmin < rsminusrm.abs()
+        };
+        if has_contacts_23 {
             let twomin = 2.0 / 24.0 / 60.0;
             let mut dc = [0.0f64; 3];
             dc[1] = rsminusrm.abs() - dctrmin;
@@ -2961,7 +3138,7 @@ pub(crate) fn occult_when_loc(
                 let ds = (xs[0] * xs[0] + xs[1] * xs[1] + xs[2] * xs[2]).sqrt();
                 let dm = (xm[0] * xm[0] + xm[1] * xm[1] + xm[2] * xm[2]).sqrt();
                 let mut rmoon = (RMOON / dm).asin() * RADTODEG;
-                rmoon *= 0.99916; // "gives better accuracy for 2nd/3rd contacts" (swecl.c)
+                rmoon *= MOON_UMBRA_FACTOR; // "gives better accuracy for 2nd/3rd contacts" (swecl.c)
                 let rsun = (body_radius / ds).asin() * RADTODEG;
                 let dctr_i = topo_angular_separation(
                     eph.config().se2_semantics,
@@ -3004,7 +3181,7 @@ pub(crate) fn occult_when_loc(
                             let ds = (xs[0] * xs[0] + xs[1] * xs[1] + xs[2] * xs[2]).sqrt();
                             let dm = (xm[0] * xm[0] + xm[1] * xm[1] + xm[2] * xm[2]).sqrt();
                             let mut rmoon = (RMOON / dm).asin() * RADTODEG;
-                            rmoon *= 0.99916;
+                            rmoon *= MOON_UMBRA_FACTOR;
                             let rsun = (body_radius / ds).asin() * RADTODEG;
                             let dctr_i = topo_angular_separation(
                                 eph.config().se2_semantics,

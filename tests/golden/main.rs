@@ -102,6 +102,7 @@ fn se2_config() -> EphemerisConfig {
             topo_observer: true,
             earth_ellipsoid: true,
             nodes_apsides: true,
+            eclipses: true,
         },
         ..EphemerisConfig::default()
     }

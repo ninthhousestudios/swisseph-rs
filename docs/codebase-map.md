@@ -223,9 +223,16 @@ src/
 │                          self.fixstar2, reused by lunar-eclipse/occultation modules);
 │                          eclipse_where (swi_polcart-rebuilt rm/rs from polar lm/ls, NOT the
 │                          direct swe_calc cartesian output — literal FP-fidelity hazard per
-│                          docs/c-ref-eclipse-solar.md §3.2; two-pass earthobl ellipsoid
-│                          refinement, `for niter in 0..2` with `continue` standing in for C's
-│                          `goto iter_where`); sol_eclipse_where (public wrapper, pins ipl=Sun —
+│                          docs/c-ref-eclipse-solar.md §3.2; SE3 one pass + shadow_axis_on_ellipsoid
+│                          for the place (D34); under Se2Semantics::eclipses the 2.10.04 two-pass
+│                          earthobl refinement, `for niter in 0..2` with `continue` standing in for
+│                          C's `goto iter_where`). SE3 eclipse deltas D32-D40 (swisseph-rs/234), all
+│                          switched by Se2Semantics::eclipses: moon_umbra_factor (D32, umbral
+│                          quantities in where/how/when_loc/occult_when_loc), nasa_magnitude +
+│                          noncentral_nasa_magnitude (D33), eclipse_earth_radius (D35; constants::
+│                          DEARTH/REARTH are WGS84), shadow_axis_dist2 (D36, glob maxima),
+│                          normalize_glob_ifltype (D37), occult_when_loc centre-distance maximum
+│                          (D38), lun_eclipse_when 1 + cos maximum (D40); sol_eclipse_where (public wrapper, pins ipl=Sun —
 │                          masks ifl to calc::EPHMASK before calling eclipse_where, matching C's
 │                          swe_sol_eclipse_where: this strips NONUT/TOPOCTR/etc. so eclipse_where's
 │                          own NONUT branch is unreachable through this entry point — the bug
@@ -759,7 +766,15 @@ tests/
 │   ├── corrections.rs — golden tests for corrections (30 meff + 40 aberr + 15 pipeline)
 │   ├── math.rs         — golden tests for math module
 │   ├── date.rs         — golden tests for date module
-│   ├── eclipse.rs     — golden tests for eclipse (sol_where: 4 cases — 1999/2021/2024 known
+│   ├── eclipse.rs     — golden tests for eclipse. Split (swisseph-rs/234): every section is a
+│                          `<section>_cases(data, eph, eflag)` fn run twice by `both_halves!`:
+│                          `<section>` (Moshier, eclipse.json, se2_config) and `<section>_files`
+│                          (Swiss, eclipse_files.json, files_config = se3); shared assertions
+│                          assert_where/assert_sol_how/assert_sol_glob/assert_sol_loc. Files-only:
+│                          occ_where_asteroid, sol_glob_ifltype (D37 masks, starts 1000-3000),
+│                          sol_at_max (where/how/when_loc at each glob maximum, D32-D34),
+│                          occ_at_max (occult where at glob maxima incl. Jupiter 2001-05-21).
+│                          Moshier cases: (sol_where: 4 cases — 1999/2021/2024 known
 │                          central solar eclipses at their actual maximum-eclipse UT instants
 │                          (CENTRAL|TOTAL, CENTRAL|ANNULAR ×2, one with NONUT set to confirm it's
 │                          masked away same as C) + a plain-noon no-eclipse epoch; asserts

@@ -269,7 +269,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `swephlib.c` 460–469 (`atan2(|x×y|, x·y)`); swecl.c 1051, 2216, 2229, 2287, 2316, 2342, 2370, 2584, 2647, 2676, 2704, 2732, 3259, 3849, 4052, 4070.
 - **Effect:** angles near 0 lose 1e-8 rad steps; attributes ≤ 3.1e-7, times ≤ 4.7e-10 d in setest.
 - **API:** `swe_sol_eclipse_how/when_loc`, `swe_lun_occult_when_loc`, `swe_lun_eclipse_how`, `swe_pheno[_ut]` attr[0], attr[2], attr[5].
-- **Port:** `math::vec_angle`, called through `Se2Semantics::vec_angle` (switch `acos_angles` keeps SE2 for pinned suites) at every listed site plus `occult_when_loc` 2567 (the D38 loop, still subtracting the radii until D38 lands): `eclipse_how`, `eclipse_when_loc` (incl. `topo_angular_separation`), `occult_when_loc`, `lun_eclipse_how`, `pheno_with_config`. Verified in `tests/golden/vec_angle.rs` (pheno) and by a se3 triage regen of eclipse/pheno (pass at existing tolerances except D34/D41/Moon). The global searches (SE2 swecl.c 1301, 1718, 3514) changed to other formulas in SE3 and are not D31 (swisseph-rs/225).
+- **Port:** `math::vec_angle`, called through `Se2Semantics::vec_angle` (switch `acos_angles` keeps SE2 for pinned suites) at every listed site plus `occult_when_loc` 2567 (the D38 loop; since swisseph-rs/234 the radii are subtracted only under `Se2Semantics::eclipses`): `eclipse_how`, `eclipse_when_loc` (incl. `topo_angular_separation`), `occult_when_loc`, `lun_eclipse_how`, `pheno_with_config`. Verified in `tests/golden/vec_angle.rs` (pheno) and by a se3 triage regen of eclipse/pheno (pass at existing tolerances except D34/D41/Moon). The global searches (SE2 swecl.c 1301, 1718, 3514) changed to other formulas in SE3 and are not D31 (swisseph-rs/225).
 - **Attribution:** (h).
 
 ### D32 — Lunar umbra radius `MOON_UMBRA_FACTOR` (0.99916) for all umbral quantities
@@ -277,12 +277,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** SE2 applied 0.99916 only to 2nd/3rd local contacts; SE3 to core shadow, type, attr[1], and (by analogy) occultations.
 - **Effect:** type/core-shadow diameter/attr[1] (~8e-4 relative), totality times; type flips near annular/total limits.
 - **API:** `swe_sol_eclipse_where/how/when_loc/when_glob`, `swe_lun_occult_where/when_loc/when_glob`.
+- **Port:** `Se2Semantics::moon_umbra_factor` (`constants::MOON_UMBRA_FACTOR`, 1.0 under `Se2Semantics::eclipses`): `eclipse_where` `rmoon_u`/`dmoon_u` in `sinf1`, `d0`, `dcore[0]`; `eclipse_how` `rsminusrm` and `diameter_ratio`; `eclipse_when_loc`/`occult_when_loc` `rmoon23` for the type and `dc[1]`, and the contacts 2/3 test `dctrmin >= |rsun - rmoon23|` (SE2 `>`). Verified: eclipse files half (Swiss, se3; every section of gen_eclipse.c plus sol_glob_ifltype, sol_at_max, occ_at_max; swisseph-rs/234).
 - **Attribution:** UNDOCUMENTED.
 
 ### D33 — attr[8] NASA magnitude
 - **Where:** `nasa_magnitude` 962–974; uses 590–593 (`swe_sol_eclipse_where`), 940–943 (`swe_sol_eclipse_how`), 1138 (`eclipse_how` partial), 2063–2066 (`swe_sol_eclipse_when_loc`).
 - **Change:** `attr[8] = attr[0] / (1 + (1−f)/f · attr[1]/2)`, f = 0.99916, for partial and for non-central total/annular (SE_ECL_NONCENTRAL); central total/annular keep `attr[1]`.
 - **Effect:** ≤ 5e-4 vs SE2 attr[8].
+- **Port:** `eclipse::nasa_magnitude` in `eclipse_how` (partial), and `noncentral_nasa_magnitude` in `sol_eclipse_how`/`sol_eclipse_when_loc` when `eclipse_where` says NONCENTRAL. `sol_eclipse_where` returns no `attr`, so its line 593 has no Rust counterpart. Verified: eclipse files half (Swiss, se3; every section of gen_eclipse.c plus sol_glob_ifltype, sol_at_max, occ_at_max; swisseph-rs/234).
 - **Attribution:** UNDOCUMENTED.
 
 ### D34 — `eclipse_where` geographic point on the ellipsoid
@@ -290,24 +292,28 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** SE2: second pass with latitude-dependent `earthobl` scale and latitude of the scaled point. SE3: scale z by 1/(1−f), intersect shadow axis with sphere `de` (or nearest point), rescale `xp[2] *= f1`, `lon = atan2(y,x)`, geodetic `lat = atan2(z, f1²·√(x²+y²))`.
 - **Effect:** place up to 45 km; central-line begin/end up to 13 s, penumbra contacts up to 16 s; an occultation previously missed now found.
 - **API:** `swe_sol_eclipse_where`, `swe_lun_occult_where`, `*_when_glob` (via where).
+- **Port:** `eclipse::shadow_axis_on_ellipsoid`; `eclipse_where` makes one pass under SE3, two (`iter_where`) under `Se2Semantics::eclipses`. `dcore[0..1]` use the first-pass `xst` (z × (1-f)), as in C. Verified: eclipse files half (Swiss, se3; every section of gen_eclipse.c plus sol_glob_ifltype, sol_at_max, occ_at_max; swisseph-rs/234). Includes the Jupiter occultation of 2001-05-21 (`occ_at_max`).
 - **Attribution:** UNDOCUMENTED.
 
 ### D35 — Earth radius in eclipse geometry
 - **Where:** swecl.c 79 `DEARTH = 2·EARTH_RADIUS/AU` (was 2·6378140 m); 662 `de = EARTH_RADIUS/AUNIT`; 1202, 1596 `de = EARTH_RADIUS/1000`; flattening via D11.
 - **Effect:** lunar-eclipse umbra/penumbra radii (`lun_eclipse_how` 3274–3286) ~5e-7 relative; solar where/glob tiny.
 - **API:** `swe_lun_eclipse_how/when/when_loc`, `swe_sol_eclipse_*`, `swe_lun_occult_*`.
+- **Port:** `Se2Semantics::eclipse_earth_radius` (`earth_radius()` = WGS84, or 6378140 m under `eclipses`): `eclipse_where` `de`, the glob searches' `de_km`, `lun_eclipse_how` `dearth`/`rearth`, and the SE2 `lun_eclipse_when` maximum. Public `constants::DEARTH`/`REARTH` are WGS84 now. Verified: eclipse files half (Swiss, se3; every section of gen_eclipse.c plus sol_glob_ifltype, sol_at_max, occ_at_max; swisseph-rs/234).
 - **Attribution:** UNDOCUMENTED.
 
 ### D36 — Time of maximum: shadow-axis distance
 - **Where:** `shadow_axis_dist2` 4112–4129 (`|xm × (xs−xm)|² / |xs−xm|²`); `swe_sol_eclipse_when_glob` 1294–1314; `swe_lun_occult_when_glob` 1710–1731 (drad no longer needed).
 - **Change:** SE2 minimised `angle(sun,moon) − r_moon − r_sun` (apparent radii); SE3 minimises squared distance of geocentre from the shadow axis.
 - **Effect:** tret[0] up to 5 s (solar), 6 s (occultation) vs SE2.
+- **Port:** `eclipse::shadow_axis_dist2` in `sol_eclipse_when_glob` and `lun_occult_when_glob` (SE2 limb angle under `Se2Semantics::eclipses`). Verified: eclipse files half (Swiss, se3; every section of gen_eclipse.c plus sol_glob_ifltype, sol_at_max, occ_at_max; swisseph-rs/234).
 - **Attribution:** UNDOCUMENTED.
 
 ### D37 — `ifltype` normalisation in global searches
 - **Where:** `swe_sol_eclipse_when_glob` 1234–1252; `swe_lun_occult_when_glob` 1647–1663.
 - **Change:** if no type bit: CENTRAL → TOTAL|ANNULAR|ANNULAR_TOTAL (occult: TOTAL, +ANNULAR* only for Sun); NONCENTRAL → TOTAL|ANNULAR|PARTIAL. If neither CENTRAL nor NONCENTRAL: add both when any of TOTAL/ANNULAR/ANNULAR_TOTAL (any combination, not just single), and NONCENTRAL when PARTIAL. SE2 only handled the single-type `==` cases (combinations found nothing; occult always added both).
 - **Effect:** which eclipse is found for combined/partial masks; SE2 searched to ephemeris end in several cases.
+- **Port:** `eclipse::normalize_glob_ifltype(ifltype, sun)`; both glob searches keep their SE2 blocks under `Se2Semantics::eclipses`. Verified: `sol_glob_ifltype` (CENTRAL, NONCENTRAL, TOTAL|ANNULAR, ANNULAR|NONCENTRAL, TOTAL|NONCENTRAL, PARTIAL, ANNULAR_TOTAL) and `occ_when_glob_ifltype` files cases (CENTRAL/NONCENTRAL alone and with TOTAL, Venus and Aldebaran) (swisseph-rs/234).
 - **Attribution:** UNDOCUMENTED.
 
 ### D38 — `occult_when_loc` maximum by centre distance
@@ -315,12 +321,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** `dc[i] = angle(xs,xm)` (SE2 subtracted apparent radii).
 - **Effect:** tret[0] ≤ 1.1 s.
 - **API:** `swe_lun_occult_when_loc`.
+- **Port:** `occult_when_loc` maximum loop: `vec_angle` only, the radii subtracted under `Se2Semantics::eclipses`. Verified: eclipse files half (Swiss, se3; every section of gen_eclipse.c plus sol_glob_ifltype, sol_at_max, occ_at_max; swisseph-rs/234).
 - **Attribution:** UNDOCUMENTED.
 
 ### D39 — `eclipse_when_loc` clears sunrise/sunset slots
 - **Where:** `eclipse_when_loc` 2408–2410.
 - **Change:** `tret[5] = tret[6] = 0` before the rise/set check (SE2 left caller values).
 - **API:** `swe_sol_eclipse_when_loc` tret[5], tret[6].
+- **Port:** nothing to do: the stateless `eclipse_when_loc` starts every try from a zeroed `tret`. Verified: the `sol_when_loc` files half passes C `tret[5] = tret[6] = 1` (swisseph-rs/234).
 - **Attribution:** UNDOCUMENTED.
 
 ### D40 — Lunar eclipse maximum criterion
@@ -328,6 +336,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** `dc[i] = 1 + dot_unit(xa, xb)` (selenocentric Sun/Earth centres) instead of `acos(...) − r_earth − r_sun`.
 - **Effect:** tret[0] ≤ 6 s.
 - **API:** `swe_lun_eclipse_when[_loc]`.
+- **Port:** `lun_eclipse_when` maximum loop: `1 + dot_prod_unit` (SE2 limb angle under `Se2Semantics::eclipses`). Verified: eclipse files half (Swiss, se3; every section of gen_eclipse.c plus sol_glob_ifltype, sol_at_max, occ_at_max; swisseph-rs/234).
 - **Attribution:** UNDOCUMENTED.
 
 ### D41 — Saturn ring tilt in `swe_pheno` magnitude

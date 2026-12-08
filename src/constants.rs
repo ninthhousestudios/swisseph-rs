@@ -68,14 +68,21 @@ pub const RISE_SET_GEOALT_MAX: f64 = 25000.0;
 pub const DSUN: f64 = 1392000000.0 / AUNIT;
 /// Moon's mean diameter used for eclipse shadow-cone geometry (AU).
 pub const DMOON: f64 = 3476300.0 / AUNIT;
-/// Earth's diameter used for eclipse shadow geometry (AU).
-pub const DEARTH: f64 = 6378140.0 * 2.0 / AUNIT;
+/// Earth's diameter used for eclipse shadow geometry (AU): WGS84 [`EARTH_RADIUS`] (SE3 D35; SE
+/// 2.10.04 used 6378140 m).
+pub const DEARTH: f64 = EARTH_RADIUS * 2.0 / AUNIT;
 /// Sun's radius used for eclipse/occultation shadow geometry (AU).
 pub const RSUN: f64 = DSUN / 2.0;
 /// Moon's radius used for eclipse shadow-cone geometry (AU).
 pub const RMOON: f64 = DMOON / 2.0;
 /// Earth's radius used for eclipse shadow geometry (AU).
 pub const REARTH: f64 = DEARTH / 2.0;
+/// SE 2.10.04's Earth radius in swecl.c (meters), used under `Se2Semantics::eclipses` (D35).
+pub(crate) const EARTH_RADIUS_ECLIPSE_SE2: f64 = 6378140.0;
+/// Lunar radius factor for the umbra (core shadow) of solar eclipses and occultations (SE3
+/// swecl.c:89, `MOON_UMBRA_FACTOR`): NASA's umbral k = 0.2722810 vs penumbral 0.2725076. SE3
+/// applies it to every umbral quantity (D32); SE 2.10.04 only to the 2nd/3rd local contacts.
+pub const MOON_UMBRA_FACTOR: f64 = 0.99916;
 
 // ---------------------------------------------------------------------------
 // Unit conversions

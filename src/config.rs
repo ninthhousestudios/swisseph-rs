@@ -142,6 +142,19 @@ pub struct Se2Semantics {
     /// speed of the true node and osculating apogee (D29); and the interpolated apsides'
     /// light-time correction skipping x (D30).
     pub nodes_apsides: bool,
+    /// SE 2.10.04 solar eclipses, occultations and lunar eclipse searches (swisseph-rs/234):
+    /// the full lunar radius for the umbra (core shadow, type, `attr[1]`) instead of
+    /// [`MOON_UMBRA_FACTOR`](crate::constants::MOON_UMBRA_FACTOR) (D32); `attr[8]` = `attr[0]`
+    /// instead of the NASA fraction of the diameter (D33); the `eclipse_where` place from a
+    /// second pass with a latitude-dependent scale instead of the shadow axis on the ellipsoid
+    /// (D34); an Earth radius of 6378140 m in eclipse geometry (D35); the global maxima at the
+    /// least angle between the limbs instead of the least shadow-axis distance (D36); only
+    /// single-type `ifltype` masks normalised in the global searches (D37); the local
+    /// occultation maximum at the least angle between the limbs (D38); the caller's
+    /// `tret[5,6]` left in `eclipse_when_loc` (D39, a no-op in the stateless port); and the
+    /// lunar eclipse maximum at the least angle between the limbs of the Sun and the Earth
+    /// instead of the greatest `1 + cos` of the angle between their centres (D40).
+    pub eclipses: bool,
 }
 
 impl Se2Semantics {
@@ -174,6 +187,28 @@ impl Se2Semantics {
             crate::constants::EARTH_OBLATENESS_SE2
         } else {
             crate::constants::EARTH_OBLATENESS
+        }
+    }
+
+    /// Lunar radius factor for umbral quantities of solar eclipses and occultations:
+    /// [`MOON_UMBRA_FACTOR`](crate::constants::MOON_UMBRA_FACTOR), or `1.0` under
+    /// [`Self::eclipses`] (D32). Multiplying by `1.0` is exact, so the SE2 values stay bitwise.
+    pub(crate) fn moon_umbra_factor(self) -> f64 {
+        if self.eclipses {
+            1.0
+        } else {
+            crate::constants::MOON_UMBRA_FACTOR
+        }
+    }
+
+    /// Earth's radius in metres for eclipse geometry (C `DEARTH / 2`, `de`):
+    /// [`Self::earth_radius`], or under [`Self::eclipses`] the 6378140 m of SE 2.10.04's
+    /// swecl.c (D35).
+    pub(crate) fn eclipse_earth_radius(self) -> f64 {
+        if self.eclipses {
+            crate::constants::EARTH_RADIUS_ECLIPSE_SE2
+        } else {
+            self.earth_radius()
         }
     }
 

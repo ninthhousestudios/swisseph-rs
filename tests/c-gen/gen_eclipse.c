@@ -1,5 +1,5 @@
 /* golden-oracle: split (Moshier + Swiss/JPL cases, tests/c-gen/golden_split.h) */
-/* golden-oracle-files: se2 pending swisseph-rs/234 (SE3: occ_where geopos/dcore D34, D32) */
+/* golden-oracle-files: se3 */
 /*
  * Generates golden reference data for the eclipse module: swe_sol_eclipse_where
  * (RSE 5, swisseph-rs/72), swe_sol_eclipse_how (RSE 6, swisseph-rs/73),
@@ -75,11 +75,15 @@ static struct occ_body occ_bodies[] = {
 };
 #define N_OCC_BODIES (sizeof(occ_bodies) / sizeof(occ_bodies[0]))
 
+/* Backend of the current half: every section runs the same cases with Moshier (se2) and with
+ * the Swiss files (the golden-oracle-files oracle), swisseph-rs/234. */
+#define EPH (gen_moshier() ? SEFLG_MOSEPH : SEFLG_SWIEPH)
+
 int main(void) {
     int first;
     /* Explicit path (rather than NULL's compiled-in default) so the occ_where/occ_when_glob
      * Aldebaran cases can find sefstars.txt (swisseph-rs/78) -- everything else in this file only
-     * uses SEFLG_MOSEPH, which needs no ephemeris files. */
+     * uses EPH, which needs no ephemeris files. */
     swe_set_ephe_path("../../ephe");
 
     printf("{\n");
@@ -87,10 +91,9 @@ int main(void) {
     /* === sol_where === */
     printf("  \"sol_where\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t i = 0; i < N_SOL_WHERE; i++) {
         double tjd_ut = sol_where_tjd_uts[i];
-        int32 ifl = SEFLG_MOSEPH | (sol_where_nonut[i] ? SEFLG_NONUT : 0);
+        int32 ifl = EPH | (sol_where_nonut[i] ? SEFLG_NONUT : 0);
         double geopos[10] = { 0 };
         double attr[20] = { 0 };
         char serr[256] = { 0 };
@@ -120,10 +123,9 @@ int main(void) {
     /* === sol_how === */
     printf("  \"sol_how\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t i = 0; i < N_SOL_WHERE; i++) {
         double tjd_ut = sol_where_tjd_uts[i];
-        int32 ifl = SEFLG_MOSEPH;
+        int32 ifl = EPH;
         for (size_t g = 0; g < N_SOL_HOW_GEOPOS; g++) {
             double geopos[3] = { sol_how_geopos[g][0], sol_how_geopos[g][1], sol_how_geopos[g][2] };
             double attr[20] = { 0 };
@@ -145,14 +147,13 @@ int main(void) {
     #define N_GLOB_START (sizeof(glob_tjd_starts) / sizeof(glob_tjd_starts[0]))
     printf("  \"sol_when_glob\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t i = 0; i < N_GLOB_START; i++) {
         for (int backward = 0; backward <= 1; backward++) {
             double tjd_start = glob_tjd_starts[i];
             int32 ifltype = 0;
             double tret[10] = { 0 };
             char serr[256] = { 0 };
-            int32 retval = swe_sol_eclipse_when_glob(tjd_start, SEFLG_MOSEPH, ifltype, tret,
+            int32 retval = swe_sol_eclipse_when_glob(tjd_start, EPH, ifltype, tret,
                                                        backward, serr);
 
             if (!first) printf(",\n");
@@ -175,7 +176,6 @@ int main(void) {
     #define N_LOC_START (sizeof(loc_tjd_starts) / sizeof(loc_tjd_starts[0]))
     printf("  \"sol_when_loc\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t g = 0; g < N_LOC_GEOPOS; g++) {
         for (size_t i = 0; i < N_LOC_START; i++) {
             for (int backward = 0; backward <= 1; backward++) {
@@ -184,7 +184,12 @@ int main(void) {
                 double tret[10] = { 0 };
                 double attr[20] = { 0 };
                 char serr[256] = { 0 };
-                int32 retval = swe_sol_eclipse_when_loc(tjd_start, SEFLG_MOSEPH, geopos, tret,
+                /* SE3 clears the sunrise/sunset slots (D39); 2.10.04 left the caller's values.
+                 * Stale values in the files half check that C (and the stateless port) return
+                 * 0 there when the Sun does not rise or set during the eclipse. */
+                if (gen_files())
+                    tret[5] = tret[6] = 1.0;
+                int32 retval = swe_sol_eclipse_when_loc(tjd_start, EPH, geopos, tret,
                                                           attr, backward, serr);
 
                 if (!first) printf(",\n");
@@ -215,14 +220,13 @@ int main(void) {
     #define N_LUN_HOW_GEOPOS (sizeof(lun_how_geopos) / sizeof(lun_how_geopos[0]))
     printf("  \"lun_how\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t i = 0; i < N_LUN_HOW; i++) {
         for (size_t g = 0; g < N_LUN_HOW_GEOPOS; g++) {
             double tjd_ut = lun_how_tjd_uts[i];
             double geopos[3] = { lun_how_geopos[g][0], lun_how_geopos[g][1], lun_how_geopos[g][2] };
             double attr[20] = { 0 };
             char serr[256] = { 0 };
-            int32 retval = swe_lun_eclipse_how(tjd_ut, SEFLG_MOSEPH, geopos, attr, serr);
+            int32 retval = swe_lun_eclipse_how(tjd_ut, EPH, geopos, attr, serr);
 
             if (!first) printf(",\n");
             first = 0;
@@ -239,14 +243,13 @@ int main(void) {
     #define N_LUN_WHEN_START (sizeof(lun_when_starts) / sizeof(lun_when_starts[0]))
     printf("  \"lun_when\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t i = 0; i < N_LUN_WHEN_START; i++) {
         for (int backward = 0; backward <= 1; backward++) {
             double tjd_start = lun_when_starts[i];
             int32 ifltype = 0;
             double tret[10] = { 0 };
             char serr[256] = { 0 };
-            int32 retval = swe_lun_eclipse_when(tjd_start, SEFLG_MOSEPH, ifltype, tret,
+            int32 retval = swe_lun_eclipse_when(tjd_start, EPH, ifltype, tret,
                                                   backward, serr);
 
             if (!first) printf(",\n");
@@ -266,7 +269,6 @@ int main(void) {
     #define N_LUN_WHEN_LOC_GEOPOS (sizeof(lun_when_loc_geopos) / sizeof(lun_when_loc_geopos[0]))
     printf("  \"lun_when_loc\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t g = 0; g < N_LUN_WHEN_LOC_GEOPOS; g++) {
         for (size_t i = 0; i < N_LUN_WHEN_START; i++) {
             for (int backward = 0; backward <= 1; backward++) {
@@ -277,7 +279,7 @@ int main(void) {
                 double tret[10] = { 0 };
                 double attr[20] = { 0 };
                 char serr[256] = { 0 };
-                int32 retval = swe_lun_eclipse_when_loc(tjd_start, SEFLG_MOSEPH, geopos, tret,
+                int32 retval = swe_lun_eclipse_when_loc(tjd_start, EPH, geopos, tret,
                                                           attr, backward, serr);
 
                 if (!first) printf(",\n");
@@ -299,7 +301,6 @@ int main(void) {
     static double occ_where_tjd_ut = 2458800.5;
     printf("  \"occ_where\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t i = 0; i < N_OCC_BODIES; i++) {
         double tjd_ut = occ_where_tjd_ut;
         int32 ipl = occ_bodies[i].ipl;
@@ -310,7 +311,7 @@ int main(void) {
         if (occ_bodies[i].starname != NULL)
             strcpy(starbuf, occ_bodies[i].starname);
         char *starname = occ_bodies[i].starname != NULL ? starbuf : NULL;
-        int32 ifl = SEFLG_MOSEPH;
+        int32 ifl = EPH;
         double geopos[10] = { 0 };
         double attr[20] = { 0 };
         char serr[256] = { 0 };
@@ -345,7 +346,6 @@ int main(void) {
     static double occ_when_glob_tjd_start = 2451545.0;
     printf("  \"occ_when_glob\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t i = 0; i < N_OCC_BODIES; i++) {
         for (int backward = 0; backward <= 1; backward++) {
             double tjd_start = occ_when_glob_tjd_start;
@@ -357,7 +357,7 @@ int main(void) {
             int32 ifltype = 0;
             double tret[10] = { 0 };
             char serr[256] = { 0 };
-            int32 retval = swe_lun_occult_when_glob(tjd_start, ipl, starname, SEFLG_MOSEPH,
+            int32 retval = swe_lun_occult_when_glob(tjd_start, ipl, starname, EPH,
                                                       ifltype, tret, backward, serr);
 
             if (!first) printf(",\n");
@@ -397,7 +397,6 @@ int main(void) {
     #define N_OCC_WHEN_LOC_CASES (sizeof(occ_when_loc_cases) / sizeof(occ_when_loc_cases[0]))
     printf("  \"occ_when_loc\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t i = 0; i < N_OCC_WHEN_LOC_CASES; i++) {
         double geopos[3] = {
             occ_when_loc_cases[i].geopos[0], occ_when_loc_cases[i].geopos[1],
@@ -413,7 +412,7 @@ int main(void) {
         double tret[10] = { 0 };
         double attr[20] = { 0 };
         char serr[256] = { 0 };
-        int32 retval = swe_lun_occult_when_loc(tjd_start, ipl, starname, SEFLG_MOSEPH,
+        int32 retval = swe_lun_occult_when_loc(tjd_start, ipl, starname, EPH,
                                                  geopos, tret, attr, backward, serr);
 
         if (!first) printf(",\n");
@@ -446,7 +445,6 @@ int main(void) {
     static double occ_ifltype_tjd_start = 2451545.0;
     printf("  \"occ_when_glob_ifltype\": [\n");
     first = 1;
-    if (gen_moshier())
     for (size_t i = 0; i < N_OCC_IFLTYPE_CASES; i++) {
         double tjd_start = occ_ifltype_tjd_start;
         int32 ipl = occ_ifltype_cases[i].ipl;
@@ -457,7 +455,7 @@ int main(void) {
         int32 ifltype = occ_ifltype_cases[i].ifltype;
         double tret[10] = { 0 };
         char serr[256] = { 0 };
-        int32 retval = swe_lun_occult_when_glob(tjd_start, ipl, starname, SEFLG_MOSEPH,
+        int32 retval = swe_lun_occult_when_glob(tjd_start, ipl, starname, EPH,
                                                   ifltype, tret, 0, serr);
 
         if (!first) printf(",\n");
@@ -466,6 +464,174 @@ int main(void) {
                "\"retval\": %d, \"tret\": [",
                tjd_start, ipl, starname ? "\"Aldebaran\"" : "null", ifltype, retval);
         for (int k = 0; k < 10; k++) printf("%s%.20e", k ? ", " : "", tret[k]);
+        printf("]}");
+    }
+    /* Files half only (swisseph-rs/234): masks the SE3 normalisation changed (D37). 2.10.04
+     * always added CENTRAL|NONCENTRAL, so CENTRAL or NONCENTRAL alone (no type bit) searched to
+     * the end of the ephemeris -- too slow over Moshier's range for the se2 half. Jupiter
+     * 2001-05-21 is the partial occultation SE3's ellipsoid point (D34) no longer misses. */
+    struct { int32 ipl; const char *starname; int32 ifltype; double tjd_start; }
+    occ_ifltype_files[] = {
+        { SE_VENUS, NULL, SE_ECL_CENTRAL, 2451545.0 },
+        { SE_VENUS, NULL, SE_ECL_NONCENTRAL, 2451545.0 },
+        { SE_VENUS, NULL, SE_ECL_TOTAL | SE_ECL_CENTRAL, 2451545.0 },
+        { SE_VENUS, NULL, SE_ECL_TOTAL | SE_ECL_NONCENTRAL, 2451545.0 },
+        { -1, "Aldebaran", SE_ECL_CENTRAL, 2451545.0 },
+        { -1, "Aldebaran", SE_ECL_NONCENTRAL, 2451545.0 },
+        { SE_JUPITER, NULL, 0, 2452030.5 },
+        { SE_JUPITER, NULL, SE_ECL_PARTIAL, 2452030.5 },
+    };
+    if (gen_files())
+    for (size_t i = 0; i < sizeof(occ_ifltype_files) / sizeof(occ_ifltype_files[0]); i++) {
+        double tjd_start = occ_ifltype_files[i].tjd_start;
+        int32 ipl = occ_ifltype_files[i].ipl;
+        char starbuf[AS_MAXCH] = { 0 };
+        if (occ_ifltype_files[i].starname != NULL)
+            strcpy(starbuf, occ_ifltype_files[i].starname);
+        char *starname = occ_ifltype_files[i].starname != NULL ? starbuf : NULL;
+        int32 ifltype = occ_ifltype_files[i].ifltype;
+        double tret[10] = { 0 };
+        char serr[256] = { 0 };
+        int32 retval = swe_lun_occult_when_glob(tjd_start, ipl, starname, EPH,
+                                                  ifltype, tret, 0, serr);
+
+        if (!first) printf(",\n");
+        first = 0;
+        printf("    {\"tjd_start\": %.17g, \"ipl\": %d, \"starname\": %s, \"ifltype\": %d, "
+               "\"retval\": %d, \"tret\": [",
+               tjd_start, ipl, starname ? "\"Aldebaran\"" : "null", ifltype, retval);
+        for (int k = 0; k < 10; k++) printf("%s%.20e", k ? ", " : "", tret[k]);
+        printf("]}");
+    }
+    printf("\n  ],\n");
+
+    /* === sol_glob_ifltype, sol_at_max (files half only, swisseph-rs/234) === */
+    /* Global solar searches over type masks (D37) and starts across 1000-3000 (D36, D32), then
+     * the local circumstances at each maximum found: swe_sol_eclipse_where (D34 place, D32 core
+     * shadow and type) and swe_sol_eclipse_how at that place and 300 km north of it (D32 type
+     * and attr[1], D33 attr[8]), and swe_sol_eclipse_when_loc from 10 days before at the place
+     * (D32 contacts 2/3). The ANNULAR|NONCENTRAL search lands on the non-central annular
+     * eclipse of 2014-04-29 (D33 for non-central eclipses). */
+    struct { double tjd_start; int32 ifltype; int backward; } sol_glob_cases[] = {
+        { 2455197.5, SE_ECL_CENTRAL, 0 },
+        { 2455197.5, SE_ECL_NONCENTRAL, 0 },
+        { 2455197.5, SE_ECL_TOTAL | SE_ECL_ANNULAR, 0 },
+        { 2455197.5, SE_ECL_ANNULAR | SE_ECL_NONCENTRAL, 0 },
+        { 2455197.5, SE_ECL_TOTAL | SE_ECL_NONCENTRAL, 0 },
+        { 2455197.5, SE_ECL_PARTIAL, 0 },
+        { 2455197.5, SE_ECL_ANNULAR_TOTAL, 0 },
+        { 2462502.5, SE_ECL_TOTAL, 1 },
+        { 2086302.5, 0, 0 },   /* 1000 */
+        { 2268923.5, 0, 0 },   /* 1500 */
+        { 2378496.5, 0, 0 },   /* 1800 */
+        { 2415020.5, 0, 1 },   /* 1900 */
+        { 2524593.5, 0, 0 },   /* 2200 */
+        { 2817152.5, 0, 0 },   /* 3000 */
+    };
+    #define N_SOL_GLOB_CASES (sizeof(sol_glob_cases) / sizeof(sol_glob_cases[0]))
+    double sol_glob_max[N_SOL_GLOB_CASES];
+    printf("  \"sol_glob_ifltype\": [\n");
+    first = 1;
+    if (gen_files())
+    for (size_t i = 0; i < N_SOL_GLOB_CASES; i++) {
+        double tret[10] = { 0 };
+        char serr[256] = { 0 };
+        int32 retval = swe_sol_eclipse_when_glob(sol_glob_cases[i].tjd_start, EPH,
+                                                   sol_glob_cases[i].ifltype, tret,
+                                                   sol_glob_cases[i].backward, serr);
+        sol_glob_max[i] = retval > 0 ? tret[0] : 0;
+        if (!first) printf(",\n");
+        first = 0;
+        printf("    {\"tjd_start\": %.17g, \"ifltype\": %d, \"backward\": %s, \"retval\": %d, "
+               "\"tret\": [", sol_glob_cases[i].tjd_start, sol_glob_cases[i].ifltype,
+               sol_glob_cases[i].backward ? "true" : "false", retval);
+        for (int k = 0; k < 10; k++) printf("%s%.20e", k ? ", " : "", tret[k]);
+        printf("]}");
+    }
+    printf("\n  ],\n");
+
+    printf("  \"sol_at_max\": [\n");
+    first = 1;
+    if (gen_files())
+    for (size_t i = 0; i < N_SOL_GLOB_CASES; i++) {
+        double tjd_ut = sol_glob_max[i];
+        if (tjd_ut == 0)
+            continue;
+        char serr[256] = { 0 };
+        double geopos[10] = { 0 }, attr[20] = { 0 };
+        int32 where_retval = swe_sol_eclipse_where(tjd_ut, EPH, geopos, attr, serr);
+        double geopos2[10] = { 0 }, dcore[10] = { 0 };
+        swi_test_eclipse_where_dcore(tjd_ut, SE_SUN, NULL, EPH & SEFLG_EPHMASK, geopos2, dcore,
+                                     serr);
+        if (!first) printf(",\n");
+        first = 0;
+        printf("    {\"tjd_ut\": %.17g, \"where_retval\": %d, \"geopos\": [%.20e, %.20e], "
+               "\"where_attr\": [", tjd_ut, where_retval, geopos[0], geopos[1]);
+        for (int k = 0; k < 11; k++) printf("%s%.20e", k ? ", " : "", attr[k]);
+        printf("], \"dcore\": [");
+        for (int k = 0; k < 7; k++) printf("%s%.20e", k ? ", " : "", dcore[k]);
+        printf("], \"how\": [");
+        for (int h = 0; h < 2; h++) {
+            double hpos[3] = { geopos[0], geopos[1] + h * 2.7, 0 };
+            if (hpos[1] > 90) hpos[1] -= 5.4;
+            double hattr[20] = { 0 };
+            int32 how_retval = swe_sol_eclipse_how(tjd_ut, EPH, hpos, hattr, serr);
+            printf("%s{\"geopos\": [%.17g, %.17g, %.17g], \"retval\": %d, \"attr\": [",
+                   h ? ", " : "", hpos[0], hpos[1], hpos[2], how_retval);
+            for (int k = 0; k < 11; k++) printf("%s%.20e", k ? ", " : "", hattr[k]);
+            printf("]}");
+        }
+        double lpos[3] = { geopos[0], geopos[1], 0 };
+        double ltret[10] = { 0 }, lattr[20] = { 0 };
+        int32 loc_retval = swe_sol_eclipse_when_loc(tjd_ut - 10, EPH, lpos, ltret, lattr, 0,
+                                                     serr);
+        printf("], \"loc_retval\": %d, \"loc_tret\": [", loc_retval);
+        for (int k = 0; k < 10; k++) printf("%s%.20e", k ? ", " : "", ltret[k]);
+        printf("], \"loc_attr\": [");
+        for (int k = 0; k < 11; k++) printf("%s%.20e", k ? ", " : "", lattr[k]);
+        printf("]}");
+    }
+    printf("\n  ],\n");
+
+    /* === occ_at_max (files half only, swisseph-rs/234) === */
+    /* swe_lun_occult_where at the maximum of the next occultation of each occulted body after
+     * J2000 (D36 maximum; D34 place; D32 core shadow and type), plus the Jupiter occultation of
+     * 2001-05-21. */
+    struct { int32 ipl; const char *starname; double tjd_start; } occ_max_cases[] = {
+        { SE_VENUS, NULL, 2451545.0 },
+        { SE_MARS, NULL, 2451545.0 },
+        { -1, "Aldebaran", 2451545.0 },
+        { SE_JUPITER, NULL, 2452030.5 },
+        { SE_SATURN, NULL, 2451545.0 },
+    };
+    printf("  \"occ_at_max\": [\n");
+    first = 1;
+    if (gen_files())
+    for (size_t i = 0; i < sizeof(occ_max_cases) / sizeof(occ_max_cases[0]); i++) {
+        int32 ipl = occ_max_cases[i].ipl;
+        char starbuf[AS_MAXCH] = { 0 };
+        if (occ_max_cases[i].starname != NULL)
+            strcpy(starbuf, occ_max_cases[i].starname);
+        char *starname = occ_max_cases[i].starname != NULL ? starbuf : NULL;
+        double tret[10] = { 0 };
+        char serr[256] = { 0 };
+        int32 glob_retval = swe_lun_occult_when_glob(occ_max_cases[i].tjd_start, ipl, starname,
+                                                       EPH, 0, tret, 0, serr);
+        double tjd_ut = tret[0];
+        double geopos[10] = { 0 }, attr[20] = { 0 };
+        int32 retval = swe_lun_occult_where(tjd_ut, ipl, starname, EPH, geopos, attr, serr);
+        double geopos2[10] = { 0 }, dcore[10] = { 0 };
+        swi_test_eclipse_where_dcore(tjd_ut, ipl < 0 ? SE_SUN : ipl, starname,
+                                     EPH & SEFLG_EPHMASK, geopos2, dcore, serr);
+        if (!first) printf(",\n");
+        first = 0;
+        printf("    {\"tjd_start\": %.17g, \"ipl\": %d, \"starname\": %s, \"glob_retval\": %d, "
+               "\"tjd_ut\": %.17g, \"retval\": %d, \"geopos\": [",
+               occ_max_cases[i].tjd_start, ipl, starname ? "\"Aldebaran\"" : "null",
+               glob_retval, tjd_ut, retval);
+        for (int k = 0; k < 10; k++) printf("%s%.20e", k ? ", " : "", geopos[k]);
+        printf("], \"dcore\": [");
+        for (int k = 0; k < 7; k++) printf("%s%.20e", k ? ", " : "", dcore[k]);
         printf("]}");
     }
     printf("\n  ],\n");
