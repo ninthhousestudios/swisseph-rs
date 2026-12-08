@@ -64,11 +64,22 @@ not the port's 4248-line `alfCMa` catalog.
 
 Golden data files are checked into git so CI doesn't need the C toolchain. Regenerate when:
 - Adding new test vectors or a new module
-- The C library version changes
+- The C library version changes (including an upstream pull into `../swisseph3`)
 - An SE3 adoption task lands (flip its suites' oracle, see below)
 
-`partial_files.json` embeds a random temp-dir name in `serr`; a regen changes those strings
-only. Don't commit that churn alone.
+**Oracle stamp.** Every JSON the script writes gets a row in
+`tests/golden-data/oracle-commits.tsv`: file, oracle (`se2`/`se3`), and the commit of the checkout
+its `libswe.a` was built from (`-dirty` if tracked top-level `.c`/`.h`/makefile differ from that
+commit; untracked files are ignored). Commit the stamp with the JSON. After an upstream pull,
+rows whose commit is not `git -C ../swisseph3 rev-parse --short=12 HEAD` are the suites still
+generated against the old C. Regenerating with no arguments re-stamps everything. Since
+swisseph-rs/251 the stamp shows `se2 255717a309b3-dirty`: that checkout carries the
+`swi_test_eclipse_where_dcore` hook in its own `swecl.c`. It is the same code the patch adds, so
+the output is identical either way.
+
+Regeneration is deterministic: two runs against the same oracle commits give byte-identical JSON
+(`gen_partial_files` writes its random `mkdtemp` dir as `<dir>` in `serr`). Any diff after a
+regen therefore comes from a C change or a generator change.
 
 ## C oracles (swisseph-rs/219)
 

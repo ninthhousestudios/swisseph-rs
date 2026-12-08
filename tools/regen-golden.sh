@@ -24,6 +24,11 @@
 # "../../ephe" or NULL; the script refuses any other path. Fixed stars, seorbel and asteroid
 # files resolve from swisseph-rs/ephe first.
 #
+# Every JSON written is stamped in tests/golden-data/oracle-commits.tsv with the oracle and the
+# checkout commit its libswe.a was built from ("-dirty" if tracked top-level C sources or the
+# makefile in the checkout differ from that commit). Compare a stamp with `git -C ../swisseph3 rev-parse HEAD`
+# to find suites generated before an upstream pull.
+#
 # Usage: tools/regen-golden.sh [gen_name ...]   (default: all)
 #        GOLDEN_ORACLE=se2|se3 tools/regen-golden.sh gen ...   override the declared oracle
 #                                                             (triage only; never commit the output)
@@ -35,6 +40,7 @@ OUT="$ROOT/tests/golden-data"
 LOG="${TMPDIR:-/tmp}/swisseph-rs-regen-golden"
 ORACLE_DIR="$ROOT/target/golden-oracle"
 PATCH="$CGEN/swecl-test-hook.patch"
+STAMP="$OUT/oracle-commits.tsv"
 mkdir -p "$LOG" "$ORACLE_DIR"
 
 oracle_src() {
@@ -45,12 +51,33 @@ oracle_src() {
     esac
 }
 
+# Commit of an oracle checkout, "-dirty" if the files build_oracle copies differ from it.
+oracle_rev() {
+    local src="$1" rev
+    rev="$(git -C "$src" rev-parse --short=12 HEAD)" || return 1
+    if [ -n "$(git -C "$src" status --porcelain --untracked-files=no -- ':(glob)*.c' ':(glob)*.h' makefile Makefile)" ]; then
+        rev="$rev-dirty"
+    fi
+    echo "$rev"
+}
+
+# Record that tests/golden-data/$1 was generated against oracle $2 (built this run).
+stamp() {
+    local json="$1" o="$2" rows
+    rows="$( { [ -f "$STAMP" ] && awk -F'\t' -v j="$json" '!/^#/ && $1 != j' "$STAMP";
+               printf '%s\t%s\t%s\n' "$json" "$o" "${REV[$o]}"; } | sort)"
+    { echo "# golden JSON <TAB> oracle <TAB> oracle checkout commit; written by tools/regen-golden.sh"
+      echo "$rows"; } >"$STAMP.tmp"
+    mv "$STAMP.tmp" "$STAMP"
+}
+
 # Build target/golden-oracle/<name>/libswe.a from the oracle checkout (once per run).
-declare -A BUILT=()
+declare -A BUILT=() REV=()
 build_oracle() {
     local name="$1" src dir f
     [ -n "${BUILT[$name]:-}" ] && return 0
     src="$(oracle_src "$name")"
+    REV[$name]="$(oracle_rev "$src")" || { echo "cannot read the commit of $src" >&2; return 1; }
     dir="$ORACLE_DIR/$name"
     mkdir -p "$dir"
     # Copy only what changed, keeping mtimes so make stays incremental.
@@ -145,7 +172,8 @@ run_gen() {
     # `env -u` first: an inherited SE_EPHE_PATH would silently redirect a se2 run.
     if env -u SE_EPHE_PATH -u GEN_BACKENDS $(oracle_env "$o") ${half:+GEN_BACKENDS=$half} \
         ./"$exe" >"$out.tmp" 2>"$LOG/$tag.stderr"; then
-        mv "$out.tmp" "$out"; echo "ok   $g${half:+ ($half)} [$o] -> $(basename "$out")"
+        mv "$out.tmp" "$out"; stamp "$(basename "$out")" "$o"
+        echo "ok   $g${half:+ ($half)} [$o] -> $(basename "$out") @ ${REV[$o]}"
     else
         echo "RUN FAIL gen_$g${half:+ ($half)} [$o] (exit $?, see $LOG/$tag.stderr)"
         mv "$out.tmp" "$LOG/$tag.partial.json"; return 1
@@ -170,7 +198,8 @@ done
 if [ $# -eq 0 ]; then
     if o="$(oracle_for "$ROOT/tools/golden_gen.c")" && build_oracle "$o"; then
         make -C "$ROOT/tools" -B generate SWISSEPH_DIR="$ORACLE_DIR/$o" >"$LOG/tools.log" 2>&1 \
-            && echo "ok   tools/golden_gen [$o] -> date.json math.json" \
+            && stamp date.json "$o" && stamp math.json "$o" \
+            && echo "ok   tools/golden_gen [$o] -> date.json math.json @ ${REV[$o]}" \
             || { echo "FAIL tools/golden_gen (see $LOG/tools.log)"; fail=1; }
     else
         fail=1
