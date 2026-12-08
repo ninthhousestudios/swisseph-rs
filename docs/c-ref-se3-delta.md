@@ -452,12 +452,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `swephexp.h` 188; `SEFLG_EPHMASK` = JPL|SWIEPH everywhere; `swemplan.c`/`swi_moshmoon*` removed (swemmoon.c keeps only mean elements and `swi_intp_apsides` series).
 - **Disappearing behaviour:** (1) explicit Moshier calcs (now SWIEPH, need files or built-ins); (2) every fallback to Moshier when a SWIEPH/JPL file is missing or beyond range (planets, Moon, sun-bary, lunar_osc_elem, asteroids `do_asteroid`, fictitious `do_fict_plan`, Moon light-time beyond JPL range) → ERR; (3) "barycentric Moshier not supported" error; (4) `niter = 0` light-time for Moshier and Moshier-speed recomputation in `app_pos_etc_plan`; (5) Moshier heliocentric (xobs = 0, no topo parallax) branches in fixstars/observer; (6) `NODE_CALC_INTV_MOSH` (0.1 d) for TrueNode/OscuApogee (stateless tolerance #3 becomes moot) and SPEED3 (D8); (7) `SE_TIDAL_MOSEPH`/DE404 tid acc (D20); (8) `swi_get_denum` 403 for MOSEPH; (9) `swe_nod_aps` MOSEPH branches (swecl 5413–5520: heliocentric/barycentric-Sun and `ellipse_is_bary` handling now always taken); (10) return flag never contains bit 4.
 - **API:** all with SEFLG_MOSEPH or without files.
+- **Port (2):** every Moshier fallback arm in `context.rs` (`calc_inner`, `osc_moon_samples`, `jpl_earth_falls_back`) and `calc.rs` `sweplan_moon` (via `SwephProvider::moon_fallback`) is gated on `Se2Semantics::ephemeris_fallback`; off (SE3) the file error is returned. An unserved requested Swiss/JPL source (the `effective_config` clamp) errors through `check_source_served` in calc/calc_pctr/nod_aps/fixstar2; file-free bodies exempt. (1) not adopted: explicit Moshier stays a backend (swisseph-rs/239). `tests/golden/ephemeris_fallback_se3.rs` (swisseph-rs/248).
 - **Attribution:** (a).
 
 ### D53 — No JPL → Swiss Eph fallback
 - **Where:** `swecalc` Moon 677–679; `main_planet` 1519–1521; `main_planet_bary` 1583–1593; `lunar_osc_elem` 5407–5409.
 - **Change:** JPL `NOT_AVAILABLE` (file missing) or `BEYOND_EPH_LIMITS` → ERR. SE2: NOT_AVAILABLE → retry SWIEPH ("trying Swiss Eph"), BEYOND → Moshier. Exception: barycentric Sun still falls back to SWIEPH (715–736).
 - **API:** `swe_calc*` + SEFLG_JPLEPH without a usable JPL file/date.
+- **Port:** same switch as D52; `check_source_served` keeps the barycentric Sun's Jpl → Swiss clamp (swisseph-rs/248).
 - **Attribution:** UNDOCUMENTED.
 
 ### D54 — Built-in ephemeris 1200–2400 CE
@@ -475,6 +477,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Where:** `sweph.h` `MAINAST_START -1127891.5`, `MAINAST_END 4789096.5`; `swecalc` 1022–1030; `sweph()` 2256–2272 (body must be in the open file, else NOT_AVAILABLE); `get_new_segment` 4494–4505 (`tjd > pdp->tfend` → NOT_AVAILABLE).
 - **Change:** Ceres/Pallas/Juno/Vesta error outside −7800..8400; a body missing from the file or ending before the file end errors instead of using stale constants.
 - **API:** `swe_calc*` SE_CERES..SE_VESTA, asteroids.
+- **Port:** range check in `calc_inner` (`MAINAST_START/END`), gated with `ephemeris_fallback` because 2.10.04's seas files run to 9000. The per-body checks were already the port's behaviour: `find_file_for_jd` requires the body in the file and `jd` within its `tfstart..tfend`, and `evaluate_body` errors outside it; no stale constants exist in the stateless port (swisseph-rs/248).
 - **Attribution:** (a) (range), UNDOCUMENTED (checks).
 
 ### D57 — Read error closes everything (stateful)

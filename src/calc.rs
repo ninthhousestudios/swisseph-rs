@@ -1987,17 +1987,25 @@ pub(crate) struct SwephPositions {
 /// Earth = EMB - Moon offset of every Swiss planet evaluation and the Swiss
 /// `SE_MOON` result (swisseph-rs/206). The osculating node/apogee read the
 /// Moon file directly and do NOT take this substitution (`raw_osc_moon_sweph`).
+/// `moshier` carries the Moshier models when the substitution is allowed; SE3
+/// (D52, `moshier == None`) returns the missing file as the planet-file error
+/// does: `BeyondEphemerisLimits` with a zero range.
 #[cfg(feature = "swisseph-files")]
 pub(crate) fn sweplan_moon(
     moon_files: &[SwissEphFile],
     jd: f64,
     jd_calc: f64,
     need_speed: bool,
-    models: &AstroModels,
+    moshier: Option<&AstroModels>,
 ) -> Result<[f64; 6], Error> {
-    match find_file_for_jd(moon_files, SEI_MOON, jd, jd_calc) {
-        Some(f) => Ok(evaluate_body(f, SEI_MOON, jd, need_speed)?.0),
-        None => crate::moshier::backend::moshmoon(jd, models),
+    match (find_file_for_jd(moon_files, SEI_MOON, jd, jd_calc), moshier) {
+        (Some(f), _) => Ok(evaluate_body(f, SEI_MOON, jd, need_speed)?.0),
+        (None, Some(models)) => crate::moshier::backend::moshmoon(jd, models),
+        (None, None) => Err(Error::BeyondEphemerisLimits {
+            jd_tt: jd,
+            start: 0.0,
+            end: 0.0,
+        }),
     }
 }
 
@@ -2081,8 +2089,9 @@ pub(crate) struct SwephProvider<'a> {
     /// choose their file by it (see [`find_file_for_jd`]).
     pub(crate) jd_calc: f64,
     /// Models for the Moshier Moon that replaces a missing Moon file
-    /// ([`sweplan_moon`]).
-    pub(crate) models: &'a AstroModels,
+    /// ([`sweplan_moon`]); `None` (SE3, `Se2Semantics::ephemeris_fallback` off)
+    /// makes the missing file an error.
+    pub(crate) moon_fallback: Option<&'a AstroModels>,
 }
 
 #[cfg(feature = "swisseph-files")]
@@ -2185,11 +2194,18 @@ impl<'a> PositionProvider for SwephProvider<'a> {
     }
 
     fn moon_geo(&self, jd: f64, need_speed: bool) -> Result<[f64; 6], Error> {
-        sweplan_moon(self.moon_files, jd, self.jd_calc, need_speed, self.models)
+        sweplan_moon(
+            self.moon_files,
+            jd,
+            self.jd_calc,
+            need_speed,
+            self.moon_fallback,
+        )
     }
 
     fn moon_from_moshier(&self, jd: f64) -> bool {
-        find_file_for_jd(self.moon_files, SEI_MOON, jd, self.jd_calc).is_none()
+        self.moon_fallback.is_some()
+            && find_file_for_jd(self.moon_files, SEI_MOON, jd, self.jd_calc).is_none()
     }
 }
 
@@ -2955,7 +2971,7 @@ pub fn calc_planet_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
-        models,
+        moon_fallback: config.se2_semantics.ephemeris_fallback.then_some(models),
     };
     apparent_planet(&p, jd, body, _eps_j2000, flags, config, models)
 }
@@ -2980,7 +2996,7 @@ pub fn calc_sun_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
-        models,
+        moon_fallback: config.se2_semantics.ephemeris_fallback.then_some(models),
     };
     apparent_sun(&p, jd, flags, config, models, is_earth)
 }
@@ -3004,7 +3020,7 @@ pub fn calc_moon_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
-        models,
+        moon_fallback: config.se2_semantics.ephemeris_fallback.then_some(models),
     };
     apparent_moon(&p, jd, flags, config, models)
 }
@@ -3309,7 +3325,7 @@ pub(crate) fn calc_asteroid_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
-        models,
+        moon_fallback: config.se2_semantics.ephemeris_fallback.then_some(models),
     };
     let p = AsteroidProvider {
         inner: &inner,
@@ -3449,7 +3465,7 @@ pub(crate) fn calc_plmoon_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
-        models,
+        moon_fallback: config.se2_semantics.ephemeris_fallback.then_some(models),
     };
     let p = PlanetMoonProvider {
         inner: &inner,
@@ -3721,7 +3737,7 @@ pub(crate) fn calc_fictitious_sweph(
         asteroid_files: &[],
         planet_moon_files: &[],
         jd_calc,
-        models,
+        moon_fallback: config.se2_semantics.ephemeris_fallback.then_some(models),
     };
     apparent_fictitious(&p, jd, catalog, ipl, flags, config, models)
 }

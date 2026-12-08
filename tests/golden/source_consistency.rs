@@ -19,7 +19,15 @@ fn make_swiss() -> Ephemeris {
 
 #[test]
 fn swieph_flags_on_moshier_config_clamps_to_moshier() {
-    let eph = make_moshier();
+    // SE 2.10.04 fallback only; SE3 errors (ephemeris_fallback_se3.rs, swisseph-rs/248).
+    let eph = Ephemeris::new(EphemerisConfig {
+        se2_semantics: swisseph::Se2Semantics {
+            ephemeris_fallback: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .unwrap();
     let flags = CalcFlags::SWIEPH | CalcFlags::SPEED;
     let result = eph.calc(2451545.0, Body::Moon, flags).unwrap();
     // No Swiss files loaded → clamps to Moshier, signaled via flags_used

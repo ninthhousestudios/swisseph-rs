@@ -385,8 +385,8 @@ pub(crate) fn pheno_with_config(
 }
 
 /// UT-based wrapper around [`pheno`]. Port of `swe_pheno_ut` (swecl.c:4125-4142): defaults to
-/// SWIEPH when no ephemeris is requested, converts UT→TT via deltaT, and re-calls after an
-/// ephemeris fallback.
+/// the config's ephemeris when none is requested (C: SWIEPH, its only default source),
+/// converts UT→TT via deltaT, and re-calls after an ephemeris fallback.
 pub fn pheno_ut(
     eph: &Ephemeris,
     tjd_ut: f64,
@@ -412,10 +412,12 @@ pub(crate) fn pheno_ut_with_config(
     let mut epheflag = flags & calc::EPHMASK;
     let mut iflag = flags;
     if epheflag.is_empty() {
-        epheflag = CalcFlags::SWIEPH;
-        iflag |= CalcFlags::SWIEPH;
+        // A forced SWIEPH on a Moshier/JPL config is an unserved Swiss request, an
+        // error under SE3 semantics (swisseph-rs/248).
+        iflag = calc::with_ephe_bit(iflag, config.ephemeris_source);
+        epheflag = iflag & calc::EPHMASK;
     }
-    // Re-resolve effective config after the SWIEPH default, matching C's
+    // Re-resolve effective config after the default, matching C's
     // swe_pheno_ut which computes deltaT from iflag AFTER inserting SWIEPH.
     let eff = eph.effective_config(iflag, config);
     let deltat = crate::deltat::calc_deltat(tjd_ut, &eff);

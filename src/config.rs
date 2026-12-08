@@ -91,7 +91,8 @@ pub struct EphemerisConfig {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Se2Semantics {
     /// `SEFLG_HELCTR` forces `SEFLG_NOABERR` for every body: no aberration from the Sun's
-    /// barycentric motion (SE3 §29.3 f, swisseph-rs/223).
+    /// barycentric motion (SE3 §29.3 f, swisseph-rs/223). `false` together with
+    /// [`Self::ephemeris_fallback`] is unsupported, see there.
     pub helctr_noaberr: bool,
     /// Fixed-star distance speed from the numerical speeds of deflection and aberration
     /// (rounding noise up to 100 % of the value) instead of the geometric radial velocity
@@ -172,6 +173,22 @@ pub struct Se2Semantics {
     /// `jdet_to_utc` treat UTC as UT1 once `ΔT − nleap − 32.184 s ≥ 1 s` (from ~2030), instead
     /// of UTC = TAI − 37 s for every date after the last leap second (D23).
     pub utc_ut1_after_table: bool,
+    /// SE 2.10.04 ephemeris fallbacks (swisseph-rs/248): a requested JPL file that is not loaded
+    /// is replaced by the Swiss files, and a missing Swiss file or a date beyond the JPL/Swiss
+    /// range by Moshier (planets, Moon, the Moon inside a planet calculation, TrueNode/OscuApogee,
+    /// asteroids, fictitious bodies, planet moons), with `flags_used` naming the source used.
+    /// Off (SE3, D52/D53), these are errors: `EphemerisNotAvailable` or `BeyondEphemerisLimits`,
+    /// and Ceres..Vesta are limited to -7800..8400 (D56).
+    /// Only the barycentric Sun keeps its JPL → Swiss retry when no JPL file is loaded
+    /// (sweph.c `sweph_sbar`). An explicit [`EphemerisSource::Moshier`](crate::EphemerisSource)
+    /// (or `CalcFlags::MOSEPH`) is unaffected.
+    ///
+    /// Unsupported combination: `ephemeris_fallback` with `helctr_noaberr == false`. `plaus_iflag`
+    /// decides NOABERR for HELCTR from the source before the calculation, so a Swiss/JPL call
+    /// that falls back to Moshier mid-calculation keeps the SE3 aberration flags while Moshier
+    /// computes the 2.10.04 (unaberrated) frame (swisseph-rs/223). Both switches go away with
+    /// swisseph-rs/228; set them together.
+    pub ephemeris_fallback: bool,
 }
 
 impl Se2Semantics {

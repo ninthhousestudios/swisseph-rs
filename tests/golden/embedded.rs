@@ -4,8 +4,9 @@
 //! `SE3_BUILTIN` arrays and to `ephe/se3/sepl_{12,18}.se3`, so the oracle here
 //! is the on-disk path, which `se3.rs` already holds to C SE3: with no files at
 //! all, every calc in 1200-2400 must equal the calc with just those two files
-//! on disk, bit for bit. Outside the embedded range the Rust-only Moshier
-//! fallback applies (C SE3 errors there; it has no Moshier).
+//! on disk, bit for bit. Outside the embedded range the calc errors, as in C
+//! SE3; only `Se2Semantics::ephemeris_fallback` substitutes Moshier there
+//! (swisseph-rs/248).
 
 use std::path::PathBuf;
 
@@ -138,11 +139,36 @@ fn no_files_in_range_is_swieph() {
     assert_eq!(fd.denum, 441);
 }
 
-/// Outside 1200-2400 with no files: Moshier, signalled in flags_used, and
-/// equal to what an empty disk install gives (the pre-feature behaviour).
+/// Outside 1200-2400 with no files: an error, as C SE3 (D52, swisseph-rs/248).
 #[test]
-fn no_files_out_of_range_falls_back_to_moshier() {
+fn no_files_out_of_range_errors() {
     let eph = swiss(None);
+    for jd in [JD_1200 - 400.0, JD_2400 + 400.0, 1_721_425.5, 2_816_787.5] {
+        for body in [Body::Sun, Body::Moon, Body::Mars, Body::Pluto] {
+            let r = eph.calc(jd, body, CalcFlags::SWIEPH | CalcFlags::SPEED);
+            assert!(
+                matches!(r, Err(swisseph::Error::BeyondEphemerisLimits { .. })),
+                "{body:?} jd={jd}: {:?}",
+                r.err()
+            );
+        }
+    }
+}
+
+/// Outside 1200-2400 with no files under `Se2Semantics::ephemeris_fallback`:
+/// Moshier, signalled in flags_used, and equal to what an empty disk install
+/// gives (the pre-feature behaviour).
+#[test]
+fn no_files_out_of_range_falls_back_to_moshier_se2() {
+    let eph = Ephemeris::new(EphemerisConfig {
+        ephemeris_source: EphemerisSource::Swiss,
+        se2_semantics: swisseph::Se2Semantics {
+            ephemeris_fallback: true,
+            ..Default::default()
+        },
+        ..EphemerisConfig::default()
+    })
+    .expect("Swiss ephemeris");
     let moshier = Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Moshier,
         tidal_acceleration: eph.config().tidal_acceleration,

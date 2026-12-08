@@ -15,6 +15,7 @@ mod date;
 mod deltat;
 mod deltat_se3;
 mod eclipse;
+mod ephemeris_fallback_se3;
 mod fictitious;
 mod fictitious_elements;
 mod file_boundary;
@@ -107,6 +108,7 @@ fn se2_config() -> EphemerisConfig {
             rise_trans: true,
             builtin_sgra_fk5: true,
             utc_ut1_after_table: true,
+            ephemeris_fallback: true,
         },
         ..EphemerisConfig::default()
     }

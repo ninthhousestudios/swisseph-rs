@@ -36,6 +36,23 @@ pub(crate) struct AsteroidMetaStub {
 /// `istart`, backend-specific central-difference interval, and backend used.
 type OscMoonSamples = ([[f64; 6]; 3], usize, f64, EphemerisSource);
 
+/// Bodies C computes without opening an ephemeris file (`swecalc`): the mean
+/// node/apogee, interpolated apsides, nutation, the geocentric Earth (zeros)
+/// and the heliocentric Sun (zeros). They never fall back, and they need no
+/// loaded source.
+fn file_free(body: Body, flags: CalcFlags) -> bool {
+    match body {
+        Body::MeanNode
+        | Body::MeanApogee
+        | Body::IntpApogee
+        | Body::IntpPerigee
+        | Body::EclipticNutation => true,
+        Body::Earth => !flags.intersects(CalcFlags::HELCTR | CalcFlags::BARYCTR),
+        Body::Sun => flags.contains(CalcFlags::HELCTR),
+        _ => false,
+    }
+}
+
 /// C's serr for `SEFLG_BARYCTR` with a requested Moshier ephemeris
 /// (sweph.c:660-664), shared by `calc`, `calc_pctr` and `nod_aps`.
 fn barycentric_moshier_error() -> Error {
@@ -338,6 +355,33 @@ impl Ephemeris {
         }
     }
 
+    /// SE3 (D52, D53): without `Se2Semantics::ephemeris_fallback`, a requested Swiss/JPL
+    /// source that [`Self::effective_config`] had to clamp is an error for a computation that
+    /// needs ephemeris data — `body` with `flags` — not a silent substitution. The barycentric
+    /// Sun keeps C's JPL → Swiss retry for a missing JPL file (sweph.c `sweph_sbar`); a JPL
+    /// or Swiss file that is loaded but fails for the date is handled per body in `calc_inner`.
+    fn check_source_served(
+        requested: EphemerisSource,
+        effective: &EphemerisConfig,
+        body: Body,
+        flags: CalcFlags,
+    ) -> Result<(), Error> {
+        let source = effective.ephemeris_source;
+        if effective.se2_semantics.ephemeris_fallback
+            || source == requested
+            || (body == Body::Sun
+                && flags.contains(CalcFlags::BARYCTR)
+                && requested == EphemerisSource::Jpl
+                && source == EphemerisSource::Swiss)
+        {
+            return Ok(());
+        }
+        Err(Error::EphemerisNotAvailable {
+            body,
+            source: requested,
+        })
+    }
+
     /// The DE number of the file backing `source`, an effective (clamped) source: the
     /// JPL file's, or the first loaded Swiss planet file's; `None` for Moshier or when no
     /// such file is loaded. Port of C `swi_get_denum` for the planet file, made
@@ -477,17 +521,7 @@ impl Ephemeris {
         // Bodies C computes without opening an ephemeris file never fall back,
         // so their flags keep the REQUESTED ephemeris bit even when the
         // requested files are absent (swisseph-rs/206).
-        let file_free = match body {
-            Body::MeanNode
-            | Body::MeanApogee
-            | Body::IntpApogee
-            | Body::IntpPerigee
-            | Body::EclipticNutation => true,
-            Body::Earth => !flags.intersects(CalcFlags::HELCTR | CalcFlags::BARYCTR),
-            Body::Sun => flags.contains(CalcFlags::HELCTR),
-            _ => false,
-        };
-        if file_free {
+        if file_free(body, flags) {
             let requested = crate::calc::requested_source(flags).unwrap_or(config.ephemeris_source);
             r.flags_used = crate::calc::with_ephe_bit(r.flags_used, requested);
         }
@@ -566,6 +600,10 @@ impl Ephemeris {
                 data: [0.0; 6],
                 flags_used: flags,
             });
+        }
+
+        if !file_free(body, flags) {
+            Self::check_source_served(requested, &config, body, flags)?;
         }
 
         if flags.contains(CalcFlags::SPEED3) {
@@ -1298,6 +1336,9 @@ impl Ephemeris {
                 "topocentric requires topographic position".to_string(),
             ));
         }
+        let requested =
+            crate::calc::requested_source(flags).unwrap_or(self.config.ephemeris_source);
+        Self::check_source_served(requested, &eff, body, flags)?;
         let prior = after_calc.then(|| crate::calc::plaus_iflag(flags, &eff, Some(body)));
         crate::nodaps::nod_aps(self, tjd_et, body, flags, method, prior)
     }
@@ -1450,6 +1491,10 @@ impl Ephemeris {
         // has no fallback (sweph.c:815) and returns the missing-file error.
         if requested == EphemerisSource::Moshier {
             return Err(barycentric_moshier_error());
+        }
+        // Both bodies come from a BARYCTR swe_calc (sweph.c:8455).
+        for b in [body, center] {
+            Self::check_source_served(requested, &config, b, flags | CalcFlags::BARYCTR)?;
         }
         if source == EphemerisSource::Moshier && (body == Body::Sun || center == Body::Sun) {
             return Err(Error::EphemerisNotAvailable {
@@ -1630,7 +1675,11 @@ impl Ephemeris {
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
                     jd_calc: t, // each pctr sample is its own C swe_calc(t) (sweph.c:8455)
-                    models: &self.config.astro_models,
+                    moon_fallback: self
+                        .config
+                        .se2_semantics
+                        .ephemeris_fallback
+                        .then_some(&self.config.astro_models),
                 };
                 self.pctr_bary_from_provider(&provider, t, body, &eps_j2000)
             }
@@ -1744,7 +1793,7 @@ impl Ephemeris {
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
                     jd_calc: t, // C nod_aps: own swe_calc at t and at t-dt (swecl.c:5406, 5511)
-                    models,
+                    moon_fallback: config.se2_semantics.ephemeris_fallback.then_some(models),
                 };
                 let pos = provider.positions(Body::Sun, t, true)?;
                 Ok(crate::nodaps::ObsFrame {
@@ -1844,7 +1893,7 @@ impl Ephemeris {
                     asteroid_files: &self.asteroid_files,
                     planet_moon_files: &self.planet_moon_files,
                     jd_calc: t, // each nod_aps sample is its own C swe_calc(t) (swecl.c:5286)
-                    models,
+                    moon_fallback: _eff.se2_semantics.ephemeris_fallback.then_some(models),
                 };
                 let query = if ipli == Body::Earth { Body::Sun } else { ipli };
                 let pos = provider.positions(query, t, true)?;
@@ -2377,7 +2426,10 @@ impl Ephemeris {
                         models,
                     ) {
                         Ok((xr, x2000)) => Ok((xr, x2000, flags)),
-                        Err(Error::BeyondEphemerisLimits { .. }) => {
+                        // do_fict_plan's Moshier retry; SE3 errors (D52).
+                        Err(Error::BeyondEphemerisLimits { .. })
+                            if config.se2_semantics.ephemeris_fallback =>
+                        {
                             let fallback_flags = (flags & !CalcFlags::SWIEPH) | CalcFlags::MOSEPH;
                             let (xr, x2000) = crate::calc::calc_fictitious_moshier(
                                 jd_tt,
@@ -2428,7 +2480,9 @@ impl Ephemeris {
                     };
                     match jpl_result {
                         Ok((xr, x2000)) => Ok((xr, x2000, flags)),
-                        Err(Error::BeyondEphemerisLimits { .. }) => {
+                        Err(Error::BeyondEphemerisLimits { .. })
+                            if config.se2_semantics.ephemeris_fallback =>
+                        {
                             let (xr, x2000) = crate::calc::calc_fictitious_moshier(
                                 jd_tt,
                                 body,
@@ -2474,6 +2528,19 @@ impl Ephemeris {
                 jd_tt,
                 start: crate::constants::PHOLUS_START,
                 end: crate::constants::PHOLUS_END,
+            });
+        }
+        // SE3 (D56, swecalc): Ceres..Vesta only within -7800..8400, whatever the files hold.
+        // 2.10.04 has no such limit (its seas files run -8400..9000); it rides on the same
+        // transitional switch as the fallbacks.
+        if !config.se2_semantics.ephemeris_fallback
+            && matches!(body, Body::Ceres | Body::Pallas | Body::Juno | Body::Vesta)
+            && !(crate::constants::MAINAST_START..=crate::constants::MAINAST_END).contains(&jd_tt)
+        {
+            return Err(Error::BeyondEphemerisLimits {
+                jd_tt,
+                start: crate::constants::MAINAST_START,
+                end: crate::constants::MAINAST_END,
             });
         }
 
@@ -2537,7 +2604,8 @@ impl Ephemeris {
                         // Planet moons run through main_planet (iplmoon), so its
                         // window-gated JPL -> Moshier fallback applies (sweph.c:1709-1742).
                         Err(Error::BeyondEphemerisLimits { .. })
-                            if crate::calc::in_moshier_window(parent, jd_tt) =>
+                            if config.se2_semantics.ephemeris_fallback
+                                && crate::calc::in_moshier_window(parent, jd_tt) =>
                         {
                             if flags.contains(CalcFlags::BARYCTR) {
                                 return Err(Error::UnsupportedFlags(CalcFlags::BARYCTR));
@@ -2582,11 +2650,13 @@ impl Ephemeris {
                     // Planets/Moon (main_planet, swecalc): a missing file falls back to
                     // Moshier only inside the Moshier window (sweph.c:729, 1752); outside
                     // it C returns the file error ("SwissEph file ... not found").
+                    // SE3 has no Moshier: every file failure is an error (D52).
                     Err(e @ Error::BeyondEphemerisLimits { .. })
-                        if crate::calc::is_main_planet(body)
-                            && (!crate::calc::in_moshier_window(body, jd_tt)
-                            // The barycentric Sun has no fallback at all (sweph.c:815).
-                            || (body == Body::Sun && flags.contains(CalcFlags::BARYCTR))) =>
+                        if !config.se2_semantics.ephemeris_fallback
+                            || (crate::calc::is_main_planet(body)
+                                && (!crate::calc::in_moshier_window(body, jd_tt)
+                                // The barycentric Sun has no fallback at all (sweph.c:815).
+                                || (body == Body::Sun && flags.contains(CalcFlags::BARYCTR)))) =>
                     {
                         Err(e)
                     }
@@ -2652,10 +2722,12 @@ impl Ephemeris {
                     // Moshier iff tjd is inside the Moshier window (sweph.c:712-718,
                     // 756-762, 1709-1719, 1733-1742). The barycentric Sun has no fallback.
                     Err(e @ Error::BeyondEphemerisLimits { .. }) => {
-                        let fallback = is_asteroid
-                            || (crate::calc::is_main_planet(body)
-                                && !(body == Body::Sun && flags.contains(CalcFlags::BARYCTR))
-                                && crate::calc::in_moshier_window(body, jd_tt));
+                        // SE3: no Moshier fallback at all (D52, D53).
+                        let fallback = config.se2_semantics.ephemeris_fallback
+                            && (is_asteroid
+                                || (crate::calc::is_main_planet(body)
+                                    && !(body == Body::Sun && flags.contains(CalcFlags::BARYCTR))
+                                    && crate::calc::in_moshier_window(body, jd_tt)));
                         if !fallback {
                             return Err(e);
                         }
@@ -2937,7 +3009,8 @@ impl Ephemeris {
     /// (`main_planet(tjd, SEI_EARTH)`) falls back from JPL to Moshier. For JPL that
     /// runs `app_pos_etc_sun`, whose Sun light-time point (< 0.01 d back) can precede
     /// the file start even when `tjd` is inside; then the whole body uses Moshier.
-    /// Errors when the Earth is beyond the file and `tjd` is outside the Moshier window.
+    /// Errors when the Earth is beyond the file and `tjd` is outside the Moshier window,
+    /// or always without `Se2Semantics::ephemeris_fallback` (SE3).
     #[cfg(feature = "jpl")]
     fn jpl_earth_falls_back(
         &self,
@@ -2958,7 +3031,10 @@ impl Ephemeris {
         let sun_flags = flags & !(CalcFlags::HELCTR | CalcFlags::BARYCTR);
         match crate::calc::calc_sun_jpl(jd_tt, file, sun_flags, config, models, false) {
             Err(e @ Error::BeyondEphemerisLimits { .. }) => {
-                if crate::calc::in_moshier_window(Body::Sun, jd_tt) {
+                // SE3 (D52): the Earth's error ends the asteroid/fictitious calc.
+                if config.se2_semantics.ephemeris_fallback
+                    && crate::calc::in_moshier_window(Body::Sun, jd_tt)
+                {
                     Ok(true)
                 } else {
                     Err(e)
@@ -3071,8 +3147,10 @@ impl Ephemeris {
                 ) {
                     Ok(s) => Ok((s, istart, si, EphemerisSource::Swiss)),
                     // sweph.c:5603-5611: Moshier only inside the PLANET window (sic).
+                    // SE3 (D52): no Moshier samples, the file error stands.
                     Err(e @ Error::BeyondEphemerisLimits { .. })
-                        if !crate::calc::in_moshier_window(Body::Sun, tjd) =>
+                        if !config.se2_semantics.ephemeris_fallback
+                            || !crate::calc::in_moshier_window(Body::Sun, tjd) =>
                     {
                         Err(e)
                     }
@@ -3115,7 +3193,8 @@ impl Ephemeris {
                     // point) restarts all three samples with Moshier iff tjd is inside
                     // the Moshier moon window.
                     Err(Error::BeyondEphemerisLimits { .. })
-                        if crate::calc::in_moshier_window(Body::Moon, tjd) =>
+                        if config.se2_semantics.ephemeris_fallback
+                            && crate::calc::in_moshier_window(Body::Moon, tjd) =>
                     {
                         let sim = crate::constants::NODE_CALC_INTV_MOSH;
                         let s = self.fetch_osc_samples(
@@ -3377,7 +3456,10 @@ impl Ephemeris {
         flags: CalcFlags,
         config: &EphemerisConfig,
     ) -> Result<(String, CalcResult), Error> {
+        let requested = crate::calc::requested_source(flags).unwrap_or(config.ephemeris_source);
         let config = self.effective_config(flags, config);
+        // The observer is the barycentric Earth (main_planet_bary).
+        Self::check_source_served(requested, &config, Body::Earth, flags | CalcFlags::BARYCTR)?;
         // C's swi_get_observer fails when swe_set_topo was never called; without
         // this the star silently comes back geocentric (swisseph-rs/200).
         if flags.contains(CalcFlags::TOPOCTR) && config.topographic.is_none() {
@@ -3558,7 +3640,8 @@ impl Ephemeris {
             },
         )?;
         let models = &config.astro_models;
-        let moon_geo = sweplan_moon(&self.moon_files, jd, tsel, true, models)?;
+        let moon_fallback = config.se2_semantics.ephemeris_fallback.then_some(models);
+        let moon_geo = sweplan_moon(&self.moon_files, jd, tsel, true, moon_fallback)?;
         let pp = sweph_positions(planet_file, &moon_geo, SEI_EMB, jd, true)?;
         // C uses barycentric Earth (xearth) for parallax and aberration.
         let mut xobs = pp.earth_bary;
@@ -3573,7 +3656,7 @@ impl Ephemeris {
                 end: 0.0,
             },
         )?;
-        let moon_geo_dt = sweplan_moon(&self.moon_files, jd_dt, tsel_dt, true, models)?;
+        let moon_geo_dt = sweplan_moon(&self.moon_files, jd_dt, tsel_dt, true, moon_fallback)?;
         let pp_dt = sweph_positions(planet_file_dt, &moon_geo_dt, SEI_EMB, jd_dt, true)?;
         let mut xobs_dt = pp_dt.earth_bary;
 

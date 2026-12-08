@@ -368,6 +368,10 @@ pub const CHIRON_END: f64 = 3419437.5;
 pub const PHOLUS_START: f64 = 640648.5;
 /// End of Pholus's valid ephemeris range (Julian day number).
 pub const PHOLUS_END: f64 = 4390617.5;
+/// Start of the Ceres..Vesta range, 2 Jan -7800 (Julian) (SE3 sweph.h `MAINAST_START`, D56).
+pub const MAINAST_START: f64 = -1127891.5;
+/// End of the Ceres..Vesta range, 1 Jan 8400 (Gregorian) (SE3 sweph.h `MAINAST_END`, D56).
+pub const MAINAST_END: f64 = 4789096.5;
 
 // ---------------------------------------------------------------------------
 // Solar system plane constants
