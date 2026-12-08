@@ -997,7 +997,14 @@ impl Ephemeris {
         );
         let classic_body =
             (Body::Sun.to_raw_id()..=Body::TrueNode.to_raw_id()).contains(&body.to_raw_id());
-        let lat_ok = geopos[1].abs() <= 60.0 || (body == Body::Sun && geopos[1].abs() <= 65.0);
+        // SE3 (D42): beyond 56° (63° for the Sun) the fast method errs by more than 1 s.
+        let (lat_max, lat_max_sun) = if self.config().se2_semantics.rise_trans {
+            (60.0, 65.0)
+        } else {
+            (56.0, 63.0)
+        };
+        let lat_ok =
+            geopos[1].abs() <= lat_max || (body == Body::Sun && geopos[1].abs() <= lat_max_sun);
 
         let fast_eligible = !is_fixstar
             && rsmi.intersects(RiseSetFlags::RISE | RiseSetFlags::SET)

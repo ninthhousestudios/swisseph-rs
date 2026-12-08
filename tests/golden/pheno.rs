@@ -42,10 +42,11 @@ fn body_from_c_id(id: i32) -> Body {
 }
 
 /// `swe_pheno` (`Ephemeris::pheno`): phase angle, illuminated fraction, elongation, apparent
-/// diameter, apparent magnitude, and Moon horizontal parallax. 156 cases total:
+/// diameter, apparent magnitude, and Moon horizontal parallax. 159 cases total:
 /// - Sun..Pluto (10) × 4 epochs × {MOSEPH, MOSEPH|TRUEPOS, SWIEPH} = 120 (branches 5a-5j)
 /// - Chiron/Pholus/Ceres/Pallas/Juno/Vesta × 4 epochs × SWIEPH = 24 (§5k via MAG_ELEM)
 /// - Eros(433)/Nessus(7066)/Eris(136199) × 4 epochs × SWIEPH = 12 (§5k via SE1 H/G metadata)
+/// - Saturn × 3 epochs between ring-plane crossings × SWIEPH = 3 (D41 ring tilt 0)
 #[test]
 fn golden_pheno() {
     let moshier = Ephemeris::new(crate::se2_config()).unwrap();
@@ -135,5 +136,34 @@ fn golden_pheno() {
             eprintln!("{f}");
         }
         panic!("{n} failures (showing first 30)");
+    }
+}
+
+/// D41 (swisseph-rs/235): the Saturn cases between the Earth's and the Sun's ring-plane
+/// crossings take SE3's ring tilt 0; under SE 2.10.04's mean tilt their magnitude must differ.
+#[test]
+fn saturn_ring_tilt_discriminates() {
+    let mut cfg = EphemerisConfig {
+        ephemeris_source: EphemerisSource::Swiss,
+        ..crate::files_config("pheno")
+    };
+    cfg.se2_semantics.saturn_ring_tilt = true;
+    let se2 = Ephemeris::new(cfg).unwrap();
+    let ring_epochs = [2455068.5, 2460780.5, 2460799.5];
+    let cases: Vec<_> = load()
+        .into_iter()
+        .filter(|c| c.ipl == 6 && c.flag_name == "SWIEPH" && ring_epochs.contains(&c.tjd_et))
+        .collect();
+    assert_eq!(cases.len(), ring_epochs.len());
+    for c in &cases {
+        let (r, _) = se2
+            .pheno(c.tjd_et, Body::Saturn, CalcFlags::SWIEPH)
+            .unwrap();
+        let diff = (r.apparent_magnitude - c.attr[4]).abs();
+        assert!(
+            diff > 1e-4,
+            "tjd {}: SE2 magnitude diff only {diff:e}",
+            c.tjd_et
+        );
     }
 }

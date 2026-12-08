@@ -152,6 +152,25 @@ int main(void) {
         }
     }
 
+    /* Saturn between the Earth's and the Sun's ring-plane crossings (2009-Aug-11 Sun,
+     * 2009-Sep-4 Earth; 2025-Mar-23 Earth, 2025-May-6 Sun): Earth and Sun on opposite sides of
+     * the ring plane, the D41 branch (sinB*sinB2 < 0, SE3 B = 0). SWIEPH only (swisseph-rs/235). */
+    {
+        static double ring_epochs[] = { 2455068.5, 2460780.5, 2460799.5 };
+        for (int ie = 0; ie < 3; ie++) {
+            int flags = SEFLG_SWIEPH;
+            if (!gen_want(flags)) continue;
+            double attr[20];
+            memset(attr, 0, sizeof(attr));
+            int rc = swe_pheno(ring_epochs[ie], SE_SATURN, flags, attr, serr);
+            if (rc < 0) {
+                fprintf(stderr, "skipping: %s Saturn jd=%.1f\n", serr, ring_epochs[ie]);
+                continue;
+            }
+            emit_case(&first, ring_epochs[ie], SE_SATURN, "Saturn", flags, "SWIEPH", attr, rc);
+        }
+    }
+
     printf("\n]\n");
     return 0;
 }

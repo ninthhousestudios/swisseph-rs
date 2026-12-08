@@ -103,6 +103,8 @@ fn se2_config() -> EphemerisConfig {
             earth_ellipsoid: true,
             nodes_apsides: true,
             eclipses: true,
+            saturn_ring_tilt: true,
+            rise_trans: true,
         },
         ..EphemerisConfig::default()
     }

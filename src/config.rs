@@ -155,6 +155,15 @@ pub struct Se2Semantics {
     /// lunar eclipse maximum at the least angle between the limbs of the Sun and the Earth
     /// instead of the greatest `1 + cos` of the angle between their centres (D40).
     pub eclipses: bool,
+    /// SE 2.10.04 Saturn magnitude in `pheno` (swisseph-rs/235): the ring tilt as the mean of
+    /// the signed tilts to the Earth and the Sun, instead of 0 when the two lie on opposite
+    /// sides of the ring plane (D41).
+    pub saturn_ring_tilt: bool,
+    /// SE 2.10.04 rise/set/transit (swisseph-rs/235): `rise_trans` takes the fast method up to
+    /// 60° latitude (65° for the Sun) instead of 56° (63°) (D42); the meridian transit steps by
+    /// `mdd / 361` with a fixed star's position kept from the start, instead of
+    /// `mdd / (360.985647 - ra_speed)` with the star recomputed every iteration (D43).
+    pub rise_trans: bool,
 }
 
 impl Se2Semantics {

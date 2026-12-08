@@ -300,7 +300,7 @@ pub(crate) fn rise_trans_true_hor(
 
 /// Fast rise/set algorithm: semi-diurnal-arc estimate + Newton iteration. Port of
 /// `rise_set_fast` (swecl.c:4203-4325, docs/c-ref-riseset.md §3). Only valid for
-/// `|geopos[1]| <= 60` (`<= 65` for the Sun), never for fixed stars or twilight -- eligibility is
+/// `|geopos[1]| <= 56` (`<= 63` for the Sun; SE 2.10.04: 60/65), never for fixed stars or twilight -- eligibility is
 /// the caller's ([`crate::context::Ephemeris::rise_trans`]) responsibility. Unlike the full
 /// algorithm, this never signals circumpolar/`Error::CircumpolarBody`: the semi-diurnal-arc
 /// clamps (`sda`) just produce a (possibly meaningless) estimate that the Newton loop "refines"
@@ -595,21 +595,28 @@ fn calc_mer_trans(
     geopos: [f64; 3],
     topo_config: &EphemerisConfig,
 ) -> Result<RiseSetResult, Error> {
-    let iflag = (epheflag & MER_TRANS_IFLAG_KEEP_MASK) | CalcFlags::EQUATORIAL | CalcFlags::TOPOCTR;
+    let se2 = topo_config.se2_semantics.rise_trans;
+    let mut iflag =
+        (epheflag & MER_TRANS_IFLAG_KEEP_MASK) | CalcFlags::EQUATORIAL | CalcFlags::TOPOCTR;
+    // SE3 (D43): with speed, for the body's motion in right ascension in the step below.
+    if !se2 {
+        iflag |= CalcFlags::SPEED;
+    }
     let star = starname.filter(|s| !s.is_empty());
-    let is_fixstar = star.is_some();
 
     let (armc0, _) = eph.azalt_armc_eps(tjd_ut, geopos[0]);
 
-    let x0 = if let Some(name) = star {
-        let x = fixstar_at_observer(eph, name, tjd_ut, iflag, topo_config)?;
-        [x[0], x[1]]
-    } else {
-        let r = eph.calc_ut_with_config(tjd_ut, body, iflag, topo_config)?;
-        [r.data[0], r.data[1]]
+    // [ra, dec, ra speed]
+    let position = |t: f64| -> Result<[f64; 3], Error> {
+        let x = if let Some(name) = star {
+            fixstar_at_observer(eph, name, t, iflag, topo_config)?
+        } else {
+            eph.calc_ut_with_config(t, body, iflag, topo_config)?.data
+        };
+        Ok([x[0], x[1], x[3]])
     };
 
-    let mut x = x0;
+    let mut x = position(tjd_ut)?;
     let mut t = tjd_ut;
     let mut arxc = if rsmi.contains(RiseSetFlags::ITRANSIT) {
         crate::math::normalize_degrees(armc0 + 180.0)
@@ -622,7 +629,13 @@ fn calc_mer_trans(
         if i > 0 && mdd > 180.0 {
             mdd -= 360.0;
         }
-        t += mdd / 361.0;
+        // The meridian moves 360.985647°/day relative to the equinox, the body x[2]°/day in
+        // right ascension (SE 2.10.04: `mdd / 361`, neglecting the body's motion).
+        if se2 {
+            t += mdd / 361.0;
+        } else {
+            t += mdd / (360.985647 - x[2]);
+        }
 
         let (armc, _) = eph.azalt_armc_eps(t, geopos[0]);
         arxc = if rsmi.contains(RiseSetFlags::ITRANSIT) {
@@ -631,9 +644,9 @@ fn calc_mer_trans(
             armc
         };
 
-        if !is_fixstar {
-            let r = eph.calc_ut_with_config(t, body, iflag, topo_config)?;
-            x = [r.data[0], r.data[1]];
+        // SE3 (D43): a fixed star too, its apparent RA changes (aberration, nutation).
+        if !(se2 && star.is_some()) {
+            x = position(t)?;
         }
     }
 

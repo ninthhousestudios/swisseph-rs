@@ -68,6 +68,8 @@ struct GoldenData {
     mtrans_flags: Vec<MtransFlagsCase>,
     fast: Vec<FastCase>,
     asteroid: Vec<AsteroidCase>,
+    #[serde(default)]
+    swiss: Vec<FullCase>,
 }
 
 /// Split generator (swisseph-rs/240), split by section: `asteroid` is Swiss
@@ -290,4 +292,68 @@ fn asteroid() {
             super::assert_f64_eps(&format!("{label}.time"), c.tret0, result.time, 1e-6);
         }
     }
+}
+
+/// `swe_rise_trans` (dispatcher) on SWIEPH against SE3 (swisseph-rs/235): the fast-method
+/// latitude limits 56°/63° (D42; lat 58 and 64 straddle them) and the transit step
+/// `mdd / (360.985647 - ra_speed)` with fixed stars recomputed every iteration (D43). Also
+/// checks the cases discriminate: under SE 2.10.04's `rise_trans` semantics some must miss.
+#[test]
+fn swiss() {
+    let data = load_files();
+    assert!(!data.swiss.is_empty());
+    let run = |se2: bool| -> Vec<String> {
+        let mut cfg = EphemerisConfig {
+            ephemeris_source: EphemerisSource::Swiss,
+            ..crate::files_config("riseset")
+        };
+        cfg.se2_semantics.rise_trans = se2;
+        let ephe = Ephemeris::new(cfg).unwrap();
+        let mut failures = Vec::new();
+        for (i, c) in data.swiss.iter().enumerate() {
+            let (body, star) = match c.body.as_str() {
+                "Jupiter" => (Body::Jupiter, None),
+                ",alfUMi" | "Sirius" => (Body::Sun, Some(c.body.as_str())),
+                b => (body_of(b), None),
+            };
+            let label = format!(
+                "swiss[{i}][{},{},tjd_ut={},{}]",
+                c.geopos_name, c.body, c.tjd_ut, c.rsmi
+            );
+            let actual = ephe.rise_trans(
+                c.tjd_ut,
+                body,
+                star,
+                CalcFlags::SWIEPH,
+                rsmi_of(&c.rsmi),
+                c.geopos,
+                1013.25,
+                15.0,
+            );
+            match (c.retval, actual) {
+                (-2, Err(Error::CircumpolarBody)) => {}
+                (0, Ok(r)) if (r.time - c.tret0).abs() <= 1e-6 => {}
+                (_, other) => failures.push(format!(
+                    "{label}: expected retval {} tret0 {}, got {other:?}",
+                    c.retval, c.tret0
+                )),
+            }
+        }
+        failures
+    };
+    let failures = run(false);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let se2_failures = run(true);
+    assert!(
+        se2_failures
+            .iter()
+            .any(|f| f.contains("lat58") && f.contains("Moon")),
+        "D42 not exercised: {se2_failures:#?}"
+    );
+    assert!(
+        se2_failures
+            .iter()
+            .any(|f| f.contains("alfUMi") && f.contains("TRANSIT")),
+        "D43 not exercised: {se2_failures:#?}"
+    );
 }

@@ -13,6 +13,7 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 #include "swephexp.h"
 #include "golden_split.h"
 
@@ -206,6 +207,55 @@ int main(void) {
                    "\"iflag\": %d, \"retval\": %d, \"tret0\": %.20e}",
                    geopos[0], geopos[1], geopos[2],
                    tjd_ut, ast_rsmi_names[ir], SEFLG_SWIEPH, (int)retval, tret[0]);
+        }
+    }
+    printf("\n  ],\n");
+
+    /* "swiss" -- swe_rise_trans (dispatcher) on SWIEPH: D42 (fast-method latitude limits 56/63,
+     * SE 2.10.04 60/65: lat 58 is fast for Sun only in SE3, lat 64 fast for no body in SE3 but
+     * for the Sun in 2.10.04) and D43 (transit step 360.985647 - RA speed, fixed stars
+     * recomputed every iteration). Fixed stars always take the slow method (swisseph-rs/235). */
+    printf("  \"swiss\": [\n");
+    first = 1;
+    if (gen_files())
+    {
+        static struct geopos_t sw_geoposs[] = {
+            { 8.55, 47.37, 500.0, "Zurich" },
+            { -3.2, 58.0, 50.0, "lat58" },
+            { 14.4, 64.0, 20.0, "lat64" },
+        };
+        static int32 sw_bodies[] = { SE_SUN, SE_MOON, SE_JUPITER, -1, -1 };
+        static const char *sw_body_names[] = { "Sun", "Moon", "Jupiter", ",alfUMi", "Sirius" };
+        static double sw_tjds[] = { 2451545.0, 2460700.5 };
+        static int32 sw_rsmis[] = { SE_CALC_RISE, SE_CALC_SET, SE_CALC_MTRANSIT, SE_CALC_ITRANSIT };
+        static const char *sw_rsmi_names[] = { "RISE", "SET", "MTRANSIT", "ITRANSIT" };
+        for (size_t ig = 0; ig < 3; ig++) {
+            for (size_t ib = 0; ib < 5; ib++) {
+                for (size_t it = 0; it < 2; it++) {
+                    for (size_t ir = 0; ir < 4; ir++) {
+                        double geopos[3] = { sw_geoposs[ig].lon, sw_geoposs[ig].lat, sw_geoposs[ig].height };
+                        char star[64] = { 0 };
+                        int32 ipl = sw_bodies[ib];
+                        double tret[10] = { 0 };
+                        char serr[256] = { 0 };
+                        int32 retval;
+                        if (ipl < 0) {
+                            strcpy(star, sw_body_names[ib]);
+                            ipl = 0;
+                        }
+                        retval = swe_rise_trans(
+                            sw_tjds[it], ipl, ipl == 0 && star[0] ? star : NULL, SEFLG_SWIEPH,
+                            sw_rsmis[ir], geopos, 1013.25, 15.0, tret, serr);
+                        if (!first) printf(",\n");
+                        first = 0;
+                        printf("    {\"geopos\": [%.17g, %.17g, %.17g], \"geopos_name\": \"%s\", "
+                               "\"body\": \"%s\", \"tjd_ut\": %.17g, \"rsmi\": \"%s\", "
+                               "\"retval\": %d, \"tret0\": %.20e}",
+                               geopos[0], geopos[1], geopos[2], sw_geoposs[ig].name,
+                               sw_body_names[ib], sw_tjds[it], sw_rsmi_names[ir], (int)retval, tret[0]);
+                    }
+                }
+            }
         }
     }
     printf("\n  ]\n");

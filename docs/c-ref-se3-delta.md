@@ -344,6 +344,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** `if (sinB*sinB2 < 0) sinB = 0; else sinB = |sin((asin B + asin B2)/2)|` (SE2 always the mean).
 - **Effect:** Saturn magnitude ≤ 0.034 near ring-plane crossings.
 - **API:** `swe_pheno[_ut]` attr[4] for Saturn.
+- **Port:** `phenomena.rs` Saturn branch; SE2 mean under `Se2Semantics::saturn_ring_tilt`. Verified: pheno files half (se3) with three Swiss Saturn epochs between the Earth's and the Sun's ring-plane crossings (2009-Aug-25, 2025-Apr-15, 2025-May-4); `pheno::saturn_ring_tilt_discriminates` checks the SE2 switch misses all three (swisseph-rs/235).
 - **Attribution:** UNDOCUMENTED.
 
 ### D42 — `swe_rise_trans` fast-method latitude limits
@@ -351,6 +352,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** `|lat| <= 60 || (Sun && |lat| <= 65)` → `<= 56 || (Sun && <= 63)`; beyond, the slow method.
 - **Effect:** rise/set times for 56–60° (63–65° Sun) up to 13 s; a missed moonset at 60°N.
 - **API:** `swe_rise_trans[_true_hor]`.
+- **Port:** `Ephemeris::rise_trans` eligibility; 60/65 under `Se2Semantics::rise_trans`. Verified: riseset `swiss` section (files half, se3; Sun/Moon/Jupiter/two stars at lat 47.37, 58, 64), `riseset::swiss` also checks the SE2 switch misses a lat-58 Moon case (swisseph-rs/235).
 - **Attribution:** UNDOCUMENTED.
 
 ### D43 — Meridian transit iteration
@@ -358,6 +360,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** iflag adds SEFLG_SPEED; step `t += mdd / (360.985647 − x[3])` (x[3] = RA speed) instead of `mdd / 361`; fixed stars now recomputed each iteration (`swe_fixstar(starname, te, …)`).
 - **Effect:** Moon transits ≤ 0.8 s; Polaris ≤ 1.8 s.
 - **API:** `swe_rise_trans` SE_CALC_MTRANS / SE_CALC_ITRANSIT.
+- **Port:** `riseset.rs` `calc_mer_trans` (SPEED in iflag, RA-speed step, stars recomputed); SE2 under `Se2Semantics::rise_trans`. Verified with D42 (riseset `swiss` section incl. ,alfUMi and Sirius transits; the SE2 switch misses the ,alfUMi transits) (swisseph-rs/235).
 - **Attribution:** UNDOCUMENTED.
 
 ---

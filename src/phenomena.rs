@@ -262,8 +262,13 @@ pub(crate) fn pheno_with_config(
                 - inc.cos() * (lbr[1] * DEGTORAD).sin();
             let sin_b2 = inc.sin() * (lbr2[1] * DEGTORAD).cos() * (lbr2[0] * DEGTORAD - om).sin()
                 - inc.cos() * (lbr2[1] * DEGTORAD).sin();
-            // Angle-averaged (asin → mean → sin), then |·|, per Meeus.
-            let sin_b = ((sin_b.asin() + sin_b2.asin()) / 2.0).sin().abs();
+            // Angle-averaged (asin → mean → sin), then |·|, per Meeus. SE3 (D41): 0 when the
+            // Earth and the Sun are on opposite sides of the ring plane (Hilton).
+            let sin_b = if sin_b * sin_b2 < 0.0 && !config.se2_semantics.saturn_ring_tilt {
+                0.0
+            } else {
+                ((sin_b.asin() + sin_b2.asin()) / 2.0).sin().abs()
+            };
             // EULER_SATURN: Saturn's own shorter inline Euler literal, NOT the file-level EULER.
             attr[4] =
                 -8.914 - 1.825 * sin_b + 0.026 * a - 0.378 * sin_b * EULER_SATURN.powf(-2.25 * a);

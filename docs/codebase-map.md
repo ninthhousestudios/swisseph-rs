@@ -454,7 +454,9 @@ src/
 │                          shrinking window) + mesh insertion + 20-iteration bisection
 │                          zero-crossing (sign change + RISE/SET direction match), circumpolar →
 │                          Error::CircumpolarBody; calc_mer_trans (4 fixed Newton-like
-│                          iterations, 361°/day rate constant) for MTRANSIT/ITRANSIT; shared
+│                          iterations, step mdd/(360.985647 - RA speed), stars recomputed each
+│                          iteration — SE3 D43; 361°/day and fixed star under
+│                          Se2Semantics::rise_trans) for MTRANSIT/ITRANSIT; shared
 │                          closures resolve_xc/rdi_of/sample/refine_sample capture the search's
 │                          fixed inputs (star position computed once and reused, matching C's
 │                          "stars don't move over 28h" optimization — fixed stars have NO
@@ -1035,7 +1037,11 @@ tests/
 │                         fast: 24 cases via Ephemeris::rise_trans (swe_rise_trans dispatcher),
 │                         3 geopos all |lat|≤60 (Zurich/Null Island/Tokyo) × 2 bodies × 2 epochs ×
 │                         RISE/SET (no FORCE_SLOW — that's what selects the fast path), eps 1e-6
-│                         vs C tret0 + a same-input fast-vs-full cross-check eps 1e-5 day)
+│                         vs C tret0 + a same-input fast-vs-full cross-check eps 1e-5 day);
+│                         swiss (files half, se3, swisseph-rs/235): 120 cases via rise_trans,
+│                         SWIEPH, lat 47.37/58/64 × Sun/Moon/Jupiter/,alfUMi/Sirius × 2 epochs ×
+│                         RISE/SET/MTRANSIT/ITRANSIT — D42 fast-method limits 56/63 (SE2 60/65,
+│                         Se2Semantics::rise_trans) and D43; asserts the SE2 switch misses cases)
 │   ├── split_deg.rs — swe_split_deg NAKSHATRA: 35 values × 13 flag combos × 4 sid-mode states, bit-exact (swisseph-rs/216)
 │   ├── speed3_edge.rs — SPEED3 stencils straddling the Swiss->Moshier light-time edge after
 │                          sepl_18 tfstart (sepl_18+semo_18 subset, swisseph-rs/42): 96 cases, 6 bodies ×
