@@ -70,6 +70,11 @@ src/
 │                          precess_speed = SE3 numerical rotation rate, precess_speed_se2 = 2.10.04
 │                          (D13); precess_and_rest = precession + app_pos_rest tail of every
 │                          app_pos_etc_* path (replaced precess_and_ephem);
+│                          SE3 Moon light-time (swisseph-rs/230, Se2Semantics::moon_light_time):
+│                          moon_light_time = second pass from the observer (D4), t-rounding
+│                          correction (D5), 1 - d(dt)/dt speed factor (D6), all apparent_moon
+│                          centres; Moshier stand-in and Moshier calc_moon keep one pass. pctr D5
+│                          (Moon as body) in context.rs calc_pctr;
 │                          calc_planet, calc_sun, calc_moon, calc_mean_node, calc_mean_apogee, calc_ecl_nut, extract_output, extract_ecl_nut, plaus_iflag, speed3_interval, denormalize_positions, calc_speed_3point: light-time, retarded velocity, aberration, deflection pipeline + mean element pipeline + SPEED3 helpers; apparent_planet/apparent_sun/apparent_moon (generic over PositionProvider, used by the sweph/JPL backends); topo_offset helper — computes the observer offset (zero vector when TOPOCTR isn't set) and threads it through both the Moshier pipeline (calc_planet/calc_sun/calc_moon, added to earth_helio directly) and the generic pipeline (added to earth_bary/earth_helio as `xobs`/`xobs_helio`) in place of the plain geocenter wherever it functions as "the observer" (light-time, parallax, aberration, deflection); SEFLG_HELCTR support (added for phenomena, swisseph-rs/83): finish_helctr (shared bias->precess/nutation->app_pos_rest tail) plus a HELCTR early-branch in each of calc_planet (Moshier, niter=0 analytic), apparent_planet (Swiss/JPL, niter=1 + re-eval; extrapolation base xx0 is BARYCENTRIC but each pass subtracts sun_bary again, so dt comes from the heliocentric distance — C 2.10.04 sweph.c:2822-2828, swisseph-rs/168), calc_moon (Moshier) and apparent_moon (Swiss/JPL) — the Moon computes light-time dt ONCE from the heliocentric distance (no loop, sweph.c:4147-4152) and, for Swiss/JPL, re-evaluates moon_geo+earth_bary at t-dt minus the ORIGINAL-epoch sun_bary. plaus_iflag(flags, &config, Option<Body>) forces NOGDEFL for HELCTR/BARYCTR. Since swisseph-rs/223 (SE3 §29.3 f, D7) it no longer forces NOABERR for HELCTR of `helctr_aberrates` bodies on Swiss/JPL: Moon, Mercury–Pluto, Earth, asteroids, and planet moons/COB (C maps them to the parent planet first). For those, apparent_planet/apparent_moon apply aberr_light with the barycentric Sun velocity at t plus `aberr_speed_acc` (SE3 D2, perpendicular part of Sun vel(t) − vel(t−dt)), and apparent_sun's HELCTR Earth uses the Sun velocity with no speed term. Moshier and `config.se2_semantics.helctr_noaberr` keep the SE2 forced NOABERR. calc_sun/apparent_sun now handle both Body::Sun and Body::Earth via
 │                          an `is_earth: bool` parameter (swisseph-rs/96): heliocentric Sun is the
 │                          origin → all-zero (short-circuited in calc_inner); heliocentric/barycentric
@@ -697,7 +702,7 @@ tests/
 │                          1068 cases): Swiss/JPL × Mercury..Pluto, Earth, Chiron..Vesta, 433, 9501,
 │                          9599, Sun/nodes/apogee × 3 epochs × 8 HELCTR combos (J2000/equatorial
 │                          speeds only, NOABERR, TRUEPOS, ICRS) + calc_pctr HELCTR; compares
-│                          flags_used to C retflag. Moon and ecliptic-of-date speeds wait for 230/229.
+│                          flags_used to C retflag. Moon rows since 230; ecliptic-of-date speeds still out.
 │                          Config: ephe_se3_install_dir()
 │   ├── deltat_se3.rs  — SE3 delta T table + fixed leap seconds (swisseph-rs/226, D18/D22,
 │                          gen_deltat_se3.c, se3 oracle): 6 models × 411 epochs 2015–2200

@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/230,232 */
+/* golden-oracle: se2 pending swisseph-rs/232 (Moon D4-D6 landed in 230; the remaining Moon diffs are attributed to the topocentric observer) */
 /*
  * Generates golden reference data for the heliacal module's pure-math
  * atmospheric extinction and optics layer (swehel.c static functions).

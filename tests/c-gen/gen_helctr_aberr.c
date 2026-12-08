@@ -5,7 +5,8 @@
  * the Earth and the asteroids include the aberration from the Sun's motion around
  * the barycenter, and swe_calc no longer returns SEFLG_NOABERR for them.
  *
- * Covers: Swiss (.se3) + JPL; Mercury..Pluto, Earth, Chiron..Vesta, (433) Eros;
+ * Covers: Swiss (.se3) + JPL; the Moon (with the D4-D6 light-time, swisseph-rs/230),
+ * Mercury..Pluto, Earth, Chiron..Vesta, (433) Eros;
  * the bodies that stay without it (Sun, mean/true node, osculating apogee);
  * a planetary moon (9501) and a center of body (9599), which DO get it although
  * the plaus_iflag comment says otherwise: swe_calc maps them to the parent planet
@@ -16,7 +17,6 @@
  * Kept out until other SE3 tasks land (calc_helctr covers them after its flip):
  * - ecliptic-of-date SPEEDS (D3 obliquity rate, swisseph-rs/229): speeds only in
  *   J2000 or equatorial frames; ecliptic-of-date rows without SEFLG_SPEED.
- * - the Moon (D4-D6 light-time, swisseph-rs/230).
  *
  * Build/run: tools/regen-golden.sh gen_helctr_aberr
  */
@@ -44,7 +44,7 @@ static void restore_stdout(int saved) {
 
 static int bodies[] = {
     /* with heliocentric aberration */
-    SE_MERCURY, SE_VENUS, SE_MARS, SE_JUPITER, SE_SATURN, SE_URANUS,
+    SE_MOON, SE_MERCURY, SE_VENUS, SE_MARS, SE_JUPITER, SE_SATURN, SE_URANUS,
     SE_NEPTUNE, SE_PLUTO, SE_EARTH, SE_CHIRON, SE_PHOLUS, SE_CERES,
     SE_PALLAS, SE_JUNO, SE_VESTA, SE_AST_OFFSET + 433,
     SE_PLMOON_OFFSET + 501, SE_PLMOON_OFFSET + 599, /* Io, Jupiter COB */

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Breaking (SE3, undocumented in §29.3):** the apparent Moon on the Swiss and JPL backends
+  follows SE3 3.00's light-time. A second pass takes the distance from the observer at t to the
+  Moon at t − dt (up to ~2 mas; J2000 NONUT longitude 223.318740410903 → 223.318740171612);
+  the Moon is moved from the rounded t − dt to the exact one (≤ 0.3 mas, also `calc_pctr` with
+  the Moon as body); and its speed is scaled by 1 − d(dt)/dt (≤ ~4e-5 °/day). Every centre
+  (geo, topo, `HELCTR`, `BARYCTR`); eclipses, rise/set, `pheno` and heliacal follow. The
+  Moshier Moon is unchanged. (swisseph-rs/230)
+
 - **Breaking (SE3, undocumented in §29.3):** apparent speeds follow SE3 3.00. The change of the
   light-time is back-extrapolated over 0.001 day instead of 1 day (`LT_SPEED_INTV`, 1e-7–1e-6
   °/day); the aberration speed adds only the part of the observer's velocity change

@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/230,231 (SE3: Moon light-time D4-D6, SPEED3 D8; SPEED cases of the other bodies match SE3 since 229) */
+/* golden-oracle: se2 pending swisseph-rs/231 (SE3: SPEED3 D8; every non-SPEED3 case matches SE3 since 230) */
 /*
  * Golden data for star-based sidereal ayanamsa at .se1 file boundaries
  * (swisseph-rs/182).

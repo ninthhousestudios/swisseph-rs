@@ -1,4 +1,4 @@
-/* golden-oracle: se2 pending swisseph-rs/230,231 (SE3: Moon light-time D4-D6, SPEED3 D8; non-Moon, non-SPEED3 cases match SE3 since 229) */
+/* golden-oracle: se2 pending swisseph-rs/231 (SE3: SPEED3 D8; every non-SPEED3 case matches SE3 since 230) */
 /*
  * Generates golden reference data for the SwissEph (.se1) calc pipeline.
  * Same structure as gen_calc.c but uses SEFLG_SWIEPH instead of SEFLG_MOSEPH.

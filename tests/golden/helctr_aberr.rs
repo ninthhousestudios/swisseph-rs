@@ -1,7 +1,7 @@
 //! SE3 heliocentric aberration (SE3 §29.3 f, swisseph-rs/223): `SEFLG_HELCTR` positions
 //! include the aberration from the Sun's barycentric motion, and `flags_used` matches SE3's
-//! returned flags. Golden data: `tests/c-gen/gen_helctr_aberr.c` (se3 oracle). The Moon and
-//! ecliptic-of-date speeds wait for swisseph-rs/230 and /229 (see the generator header).
+//! returned flags. Golden data: `tests/c-gen/gen_helctr_aberr.c` (se3 oracle), Moon included
+//! since swisseph-rs/230. Ecliptic-of-date speeds are kept out (see the generator header).
 
 use serde::Deserialize;
 use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};

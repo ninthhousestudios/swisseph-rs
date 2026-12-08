@@ -35,7 +35,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** SE2 `xx[3+i] += xobs[3+i] - xobs2[3+i]`. SE3 adds only the part of `dv = xobs[3..] - xobs2[3..]` perpendicular to the unit line of sight `u = xx/|xx|`: `xx[3+i] += dv[i] - (dv·u) u[i]`.
 - **Effect:** distance speed only (a radial vector cannot change lon/lat speed); up to 1.8e-6 × distance per day. Angular speeds identical to FP noise.
 - **API:** `swe_calc[_ut]` + SPEED, apparent, all bodies with light-time (incl. Moon, fictitious).
-- **Port:** `calc.rs` `aberr_speed_term` (→ `aberr_speed_acc`) in `apparent_planet`, `apparent_moon`, `apparent_fictitious`, Moshier `calc_planet` (the Moshier Moon has no `xobs2` term). `swe_calc_pctr` keeps the whole `xxctr - xxctr2` in SE3 too. Moon verification waits for D4–D6 (swisseph-rs/230).
+- **Port:** `calc.rs` `aberr_speed_term` (→ `aberr_speed_acc`) in `apparent_planet`, `apparent_moon`, `apparent_fictitious`, Moshier `calc_planet` (the Moshier Moon has no `xobs2` term). `swe_calc_pctr` keeps the whole `xxctr - xxctr2` in SE3 too. Moon verified with D4–D6 (swisseph-rs/230).
 - **Attribution:** UNDOCUMENTED.
 
 ### D3 — Obliquity rate in ecliptic-of-date speeds (`ecl_speed_obliquity_rate`)
@@ -52,6 +52,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** SE2: one pass, `dt = |xxm|/c` (geocentric/topocentric Moon at teval). SE3: loop `ilt = 0..1`; pass 0 as before; pass 1 `dt = |xx(t-dt0) - xobs(teval)|/c` where both are barycentric, then refetch Moon/Earth at `t = teval - dt`.
 - **Effect:** Moon apparent positions shift up to ~2 mas (Earth's barycentric motion during dt projects onto the line of sight; observed 0.86 mas at JD 2451545 J2000 NONUT). Speeds follow.
 - **API:** `swe_calc[_ut]` SE_MOON apparent (all frames), everything consuming the apparent Moon (eclipses, rise/set, pheno, nod_aps osculating).
+- **Port (D4–D6):** `calc.rs` `moon_light_time`, called by `apparent_moon` for every centre (geo/topo, HELCTR with `xobs` = Sun, BARYCTR with `xobs` = 0); D5 for `calc_pctr` in `context.rs` (body Moon only, not centre). `Se2Semantics::moon_light_time` keeps SE2. Not applied to the Moshier stand-in for a missing Moon file (linear extrapolation, exact in dt) nor to Moshier `calc_moon` (no SE3 counterpart). Verified against SE3 C: jpl_moon_edge, calc_helctr and pctr files halves, helctr_aberr Moon rows; non-SPEED3 cases of calc_sweph/calc_jpl/file_boundary/fixstar_aya_boundary (swisseph-rs/230).
 - **Attribution:** UNDOCUMENTED.
 
 ### D5 — Moon light-time: correct for rounding of `t = teval - dt`

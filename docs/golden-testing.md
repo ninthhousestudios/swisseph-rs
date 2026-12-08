@@ -165,7 +165,9 @@ differences, se3 suite `gen_fixstar_dist_speed.c`); `acos_angles` (swisseph-rs/2
 angles as `acos` of the dot product, se3 suite `gen_vec_angle.c`); `deltat_table_2033`
 (swisseph-rs/226: SE2 delta T table to 2033, se3 suite `gen_deltat_se3.c`); `apparent_speeds`
 (swisseph-rs/229: SE2 light-time speed step, aberration speed, no obliquity rate, longitude-only
-precession speed; se3 suites jpl_denum, asteroid_numbered, fixstar_dist_speed). They go away
+precession speed; se3 suites jpl_denum, asteroid_numbered, fixstar_dist_speed); `moon_light_time`
+(swisseph-rs/230: SE2 single-pass Moon light-time, no t-rounding correction, no `1 - d(dt)/dt`
+speed factor; se3 suites jpl_moon_edge, calc_helctr and pctr files halves, helctr_aberr Moon rows). They go away
 with the last se2 pin (swisseph-rs/228). A pinned suite must use `se2_config()`, not
 `EphemerisConfig::default()`. A suite built from the defaults silently gets SE3 semantics
 against se2 data. asteroid and plmoon did that until 223, jpl_denum and partial_files until 224, ten more
@@ -181,11 +183,11 @@ UNDOCUMENTED in §29.3).
 | Outcome | Suites |
 |---|---|
 | se3, pass unchanged | date, math, fixstar_lookup, jpl_header, jpl_pleph, nutation, obliquity_bias, precession, se1_header, split_deg, tfend_edge |
-| se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) |
-| se2 pending | asteroid, plmoon (232) · calc_sweph, calc_jpl (230, 231) · azalt (232) · file_boundary (230, 231) · fixstar_aya_boundary (230, 231) · jpl_moon_edge (230) · heliacal_internals (230, 232) · utilities (238) |
+| se3, flipped by its task | sweph_eval (220: reads `ephe/se3`; the 1800-01-01 Moon case moved to `sepl_12.se3`) · fictitious_elements (222) · sidereal_time (226) · jpl_denum, asteroid_numbered (229) · jpl_moon_edge (230) |
+| se2 pending | asteroid, plmoon (232) · calc_sweph, calc_jpl (231) · azalt (232) · file_boundary (231) · fixstar_aya_boundary (231) · heliacal_internals (232) · utilities (238) |
 | se2 moshier | 14 Moshier-only generators (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, fixstar_ayanamsa, corrections, cross, asteroid_moseph, plmoon_moseph, moshier_*); 5 fallback suites + partial_files/partial_install (239, 220; incl. speed3_edge) |
-| split, files half se3 | riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) |
-| split, files half se2 pending | truenode (233) · calc_helctr (230) · nodaps (233) · eclipse (234) · houses (236) · pheno (235) · fixstar (237) · calc_topo (232, 230) · heliacal (232, 230) · pctr (230) · fictitious (241) · intp_apsides (233, 232) |
+| split, files half se3 | riseset (Eros) · orbit · deltat (226; the -1 sentinel's tidal acceleration is the same in SE3) · calc_helctr, pctr (230) |
+| split, files half se2 pending | truenode (233) · nodaps (233) · eclipse (234) · houses (236) · pheno (235, 232) · fixstar (237) · calc_topo (232) · heliacal (232) · fictitious (241) · intp_apsides (233, 232) |
 
 Re-attributed when 222 landed, by C probes against both oracles' `libswe.a` with model 9 forced
 in SE3. jpl_moon_edge: SE3 with model 9 still moves the apparent Moon by 2.5e-7° at the DE441
@@ -201,6 +203,14 @@ pctr fails only for ipl = Moon (D5, 230), and the non-Moon cases match at 1e-12.
 calc_helctr fails only on the Moon, and fixstar only on SgrA* (D49). truenode's ECL_T0 sidereal
 speeds come from D29 (233) through x2000, not from D13. fictitious matches SE3 in full,
 including the D59 bug, but the port keeps the 2.10.04 step for HELCTR until 241 decides.
+
+Re-attributed when 230 landed, the same way. calc_sweph, calc_jpl, file_boundary and
+fixstar_aya_boundary fail only on SPEED3 cases (231), every body. calc_topo fails on every body
+under TOPOCTR (232); heliacal and heliacal_internals still fail on Moon cases, attributed to the
+topocentric observer (232) but not separable until it lands. pheno went from 24 failing
+SWIEPH Moon values to 8: horizontal parallax off by 6.3e-8 relative, the WGS84 Earth-radius ratio
+(D11, 232), and apparent magnitude off by 1.4e-7, not yet attributed. Every 230 suite fails with
+D4-D6 switched off.
 
 The split suites' files halves (swisseph-rs/240) were measured: each was run under both oracles
 and the outputs diffed per case group, then attributed to catalogue items. One diff had no
