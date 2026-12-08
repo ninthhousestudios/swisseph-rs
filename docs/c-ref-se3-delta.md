@@ -1,7 +1,9 @@
 # C Reference: SE 2.10.04 → SE3 (3.00) semantic delta
 
 Catalogue of every output-changing difference between the 2.10.04 C library
-(`../swisseph` `HEAD`) and SE3 (`../swisseph3` `HEAD`). Comment-only, whitespace,
+(`../swisseph` `HEAD`) and SE3 (`../swisseph3`, catalogued through `b092d62`; later upstream
+pulls are classified commit by commit in §12, and `tests/golden-data/oracle-commits.tsv` records
+the commit each golden JSON was generated against). Comment-only, whitespace,
 `#if 0`, TRACE, DLL/Windows, swetest/swevents, and the `sepl_*.c` data blobs are
 excluded. Line numbers are SE3 unless marked "SE2". Attribution letters refer
 to `swisseph3/doc/swephprg3.md` §29.3 items (a)–(n). Rows marked **stateful**
@@ -450,7 +452,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 
 ### D52 — Moshier removed; `SEFLG_MOSEPH == SEFLG_SWIEPH`
 - **Where:** `swephexp.h` 188; `SEFLG_EPHMASK` = JPL|SWIEPH everywhere; `swemplan.c`/`swi_moshmoon*` removed (swemmoon.c keeps only mean elements and `swi_intp_apsides` series).
-- **Disappearing behaviour:** (1) explicit Moshier calcs (now SWIEPH, need files or built-ins); (2) every fallback to Moshier when a SWIEPH/JPL file is missing or beyond range (planets, Moon, sun-bary, lunar_osc_elem, asteroids `do_asteroid`, fictitious `do_fict_plan`, Moon light-time beyond JPL range) → ERR; (3) "barycentric Moshier not supported" error; (4) `niter = 0` light-time for Moshier and Moshier-speed recomputation in `app_pos_etc_plan`; (5) Moshier heliocentric (xobs = 0, no topo parallax) branches in fixstars/observer; (6) `NODE_CALC_INTV_MOSH` (0.1 d) for TrueNode/OscuApogee (stateless tolerance #3 becomes moot) and SPEED3 (D8); (7) `SE_TIDAL_MOSEPH`/DE404 tid acc (D20); (8) `swi_get_denum` 403 for MOSEPH; (9) `swe_nod_aps` MOSEPH branches (swecl 5413–5520: heliocentric/barycentric-Sun and `ellipse_is_bary` handling now always taken); (10) return flag never contains bit 4.
+- **Disappearing behaviour:** (1) explicit Moshier calcs (now SWIEPH, need files or built-ins); (2) every fallback to Moshier when a SWIEPH/JPL file is missing or beyond range (planets, Moon, sun-bary, lunar_osc_elem, asteroids `do_asteroid`, fictitious `do_fict_plan`, Moon light-time beyond JPL range) → ERR; (3) "barycentric Moshier not supported" error; (4) `niter = 0` light-time for Moshier and Moshier-speed recomputation in `app_pos_etc_plan`; (5) Moshier heliocentric (xobs = 0, no topo parallax) branches in fixstars/observer; (6) `NODE_CALC_INTV_MOSH` (0.1 d) for TrueNode/OscuApogee (stateless tolerance #3 becomes moot) and SPEED3 (D8); (7) `SE_TIDAL_MOSEPH`/DE404 tid acc (D20); (8) `swi_get_denum` 403 for MOSEPH; (9) `swe_nod_aps` MOSEPH branches (swecl 5413–5520: heliocentric/barycentric-Sun and `ellipse_is_bary` handling now always taken); (10) return flag never contains bit 4 (true for the `SEFLG_MOSEPH` symbol, which is 2 in SE3; a raw value 4 was returned as given until upstream 8dd922f, see D60).
 - **API:** all with SEFLG_MOSEPH or without files.
 - **Port (2):** every Moshier fallback arm in `context.rs` (`calc_inner`, `osc_moon_samples`, `jpl_earth_falls_back`) and `calc.rs` `sweplan_moon` (via `SwephProvider::moon_fallback`) is gated on `Se2Semantics::ephemeris_fallback`; off (SE3) the file error is returned. An unserved requested Swiss/JPL source (the `effective_config` clamp) errors through `check_source_served` in calc/calc_pctr/nod_aps/fixstar2; file-free bodies exempt. (1) not adopted: explicit Moshier stays a backend (swisseph-rs/239). `tests/golden/ephemeris_fallback_se3.rs` (swisseph-rs/248).
 - **Attribution:** (a).
@@ -498,11 +500,45 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Port:** `calc.rs` `apparent_fictitious` uses the observer of the pass at t in the t−ε pass unless BARYCTR. `Se2Semantics::apparent_speeds` keeps the 2.10.04 geocentric-only gate, so Moshier HELCTR rows still match the se2 oracle. Verified: the fictitious files half (se3, the fixed C) matches in full; reverting the gate reproduces exactly the old SE3 values (48 HELCTR|SPEED rows, 74 component diffs). `tests/golden/fictitious.rs::fictitious_helctr_lt_speed` checks the light-time speed against a finite difference of the light-time displacement, independently of C (swisseph-rs/241).
 - **Attribution:** UNDOCUMENTED (SE3 bug, fixed upstream without a changelog entry).
 
+### D60 — The SE2 value 4 of `SEFLG_MOSEPH` is dropped from the flags (upstream 8dd922f)
+- **Where:** `sweph.c` `SEFLG_MOSEPH_SE2` (4, next to `SEFLG_EPHMASK`); `swe_calc` entry (before `swecalc_1`); `plaus_iflag` (`iflag &= ~SEFLG_MOSEPH_SE2` before the ephemeris choice). Upstream se3work 882be06, 80025ce.
+- **Change:** `swe_calc` clears bit 4 and sets `SEFLG_SWIEPH` when neither JPLEPH nor SWIEPH is set. `plaus_iflag` clears bit 4 for every other caller. Before, bit 4 was still computed with the Swiss Ephemeris (`SEFLG_EPHMASK` is JPL|SWIEPH), but it was passed through to the return flag.
+- **Effect:** return flags only, positions identical. Mars J2000, before → after: 4 → 2, 4|SPEED 260 → 258, 5 (JPL|4) → 1, 6 → 2 (`swe_calc_ut` with 4 returned 6 before). Upstream `setest/t.exp` changed 146 return flags.
+- **API:** `swe_calc[_ut]` and every function whose flags pass through `plaus_iflag`, called with a raw 4 (SE2 programs and language bindings that hard-code the old value). Code that uses the SE3 `SEFLG_MOSEPH` symbol already passes 2.
+- **Port:** not adopted, same as D52 (1) (swisseph-rs/239). In the port `CalcFlags::MOSEPH` (4) selects the Moshier backend and `flags_used` reports it. The FFI (`swisseph-ffi`, `CalcFlags::from_bits_retain`) has its own API, not a drop-in for `swe_calc`, so a caller passing 4 asks for Moshier. No golden suite sees the change: the split generators pin `SEFLG_MOSEPH` = 4 (`tests/c-gen/golden_split.h`) and send those cases to the se2 oracle only, and a full regen against b092d62 left every se3 JSON byte-identical (swisseph-rs/251).
+- **Attribution:** swephprg3 §2.3 (doc sentence added in the same commit).
+
 ---
 
 ## 11. JPL (swejpl.c)
 
 No semantic change. JPL-related deltas live in sweph.c/swephlib.c: D14 (JPLHOR_APPROX RA table bug), D15 (JPLHOR cache reset), D53 (no fallback).
+
+---
+
+## 12. Upstream updates after the catalogue
+
+How to do one: read each commit's C diff (`git -C ../swisseph3 show <sha> -- '*.c' '*.h'`), then
+run `tools/regen-golden.sh` with no arguments and the golden suite, and trace every JSON diff to
+a commit. A commit that changes library output gets a D-entry above; the rest get one line here.
+`tests/golden-data/oracle-commits.tsv` shows which commit each JSON came from.
+
+### 9dfb029 → b092d62 (pulled 2026-12-08, swisseph-rs/251)
+A full regen against b092d62 left every se3 JSON byte-identical to the committed one, including
+the 35 suites whose JSON was last committed before the pull (and eclipse/pheno, committed
+around the oracle rebuild). The golden suite passes.
+
+| commit | C change | library effect |
+|---|---|---|
+| 8dd922f | `swe_calc`/`plaus_iflag` drop a raw `SEFLG_MOSEPH` 4 | return flags only → **D60**, not adopted |
+| 8ba9664 | swecl.c greatest-eclipse comments | none (comments only) |
+| 62c91c7 | fictitious HELCTR light-time speed | **D59**, ported in 246cf93 (swisseph-rs/241) |
+| d6c2341 | swehouse.c `saved_sundec` (Sunshine 'I', `swe_house_pos` with `ascmc[9] == 99`) made TLS | none: a C thread-sharing fix; the stateless port passes the declination explicitly |
+| 1100d0d | `swe_set_ephe_path` keeps the DE number in an `int32` (was a `double`) | none: compiler warning only; DE numbers are integers, so the value is the same |
+| cf5b72b | `precess_3` caches the last 8 precession matrices (keyed by date, method, Owen JPLHOR bits) | none: the cache returns the same matrix; regen and setest unchanged. Performance only, the port has no cache to mirror |
+| 7d153df | `swi_fopen`: a file in the current directory gets the path `./name`, so a bare name means a built-in file (`swe_get_current_file_data`) | none for the port: `read_dir(".")` already yields `./name`, an empty `ephe_path` errors (`read_dir("")` fails), so only embedded files have bare names (`SwissEphFile::path`, `is_embedded`) |
+| 3100867 | `fmemopen` for the built-ins on macOS ≥ 10.13 / iOS ≥ 11; without `fmemopen`, the tmpfile copy is made once | none: file I/O on non-glibc platforms only; the port reads the built-ins from `&'static [u8]` |
+| 351fc75, b092d62 | `windows/` DLLs and readme | none |
 
 ---
 
@@ -569,3 +605,4 @@ No semantic change. JPL-related deltas live in sweph.c/swephlib.c: D14 (JPLHOR_A
 | D57 | read error (stateful) | UNDOCUMENTED | file errors | none |
 | D58 | default path | UNDOCUMENTED | path search | config |
 | D59 | fictitious HELCTR speed | UNDOCUMENTED (SE3 bug, fixed upstream 62c91c7) | `swe_calc` fictitious HELCTR SPEED | ≤ 0.74 °/d; ported as fixed (241) |
+| D60 | raw `SEFLG_MOSEPH` 4 | §2.3 (upstream 8dd922f) | `swe_calc*` / `plaus_iflag` callers passing 4 | return flags only; not adopted (251) |
