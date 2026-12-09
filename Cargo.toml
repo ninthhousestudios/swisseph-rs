@@ -1,9 +1,9 @@
 [workspace]
-members = [".", "swisseph-ffi", "swetest", "swisseph-se3-data"]
+members = [".", "swisseph-ffi", "swetest", "swisseph-rs-se3-data"]
 
 [package]
 name = "swisseph-rs"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Pure, stateless Rust port of the Swiss Ephemeris astronomical calculation library"
 license = "AGPL-3.0-or-later"
@@ -20,7 +20,7 @@ default = ["swisseph-files", "jpl"]
 swisseph-files = ["dep:memmap2"]
 jpl = ["dep:memmap2"]
 # Compile in sepl_12.se3 + sepl_18.se3 (1200-2400 CE, ~4.6 MB) as C SE3 does; on-disk files win.
-embedded-ephe = ["swisseph-files", "dep:swisseph-se3-data"]
+embedded-ephe = ["swisseph-files", "dep:swisseph-rs-se3-data"]
 serde = ["dep:serde", "bitflags/serde"]
 star-tools = ["dep:clap", "dep:ureq"]
 
@@ -29,7 +29,7 @@ bitflags = "2"
 clap = { version = "4", features = ["derive"], optional = true }
 memmap2 = { version = "0.9", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
-swisseph-se3-data = { path = "swisseph-se3-data", version = "0.1.0", optional = true }
+swisseph-rs-se3-data = { path = "swisseph-rs-se3-data", version = "0.1.0", optional = true }
 ureq = { version = "3", optional = true }
 
 [[bin]]

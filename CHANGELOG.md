@@ -1,6 +1,87 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-09
+
+Companion crates: `swisseph-rs-se3-data` 0.1.0 (new, the data behind `embedded-ephe`),
+`swisseph-ffi` 0.4.0, `swetest` 0.3.0.
+
+Ports upstream Swiss Ephemeris **SE3 3.00** (upstream `main` at b092d62). 0.3.0 ported 2.10.04.
+Every change below follows C SE3. Most of them are not in SE3's own change list (§29.3 of the
+documentation); each entry gives the §29.3 letter where there is one. The port still differs from
+C SE3 in a few deliberate ways:
+
+- **Moshier is kept.** SE3 removed it and aliases `SEFLG_MOSEPH` to `SEFLG_SWIEPH`. Here
+  `EphemerisSource::Moshier` and `CalcFlags::MOSEPH` (4) still select Moshier, and Moshier is
+  still the default source. Moshier results get every SE3 pipeline change (precession,
+  apparent speeds, topocentric observer, eclipses, …) on top of the 2.10.04 Moshier theory.
+  There is no C oracle for that combination, so it is checked piece by piece.
+- **The built-in ephemeris is opt-in** (`embedded-ephe`, off by default). C SE3 always compiles it in.
+- **`.se1` files are still read** next to `.se3`. A `.se3` file is preferred for the 600-year
+  block it covers.
+- **SE3 bug D14 is not ported.** `JPLHOR_APPROX` reads past the end of a table in 2012–2013 in C.
+- **Statelessness:** the documented precision boundaries (deflection speed, Moshier
+  osculating node/apogee speed) remain. The stateful C behaviours SE3 changed (cache resets,
+  `swe_set_astro_models`, `swe_set_sid_mode`) do not arise.
+
+The 2.10.04 behaviour is kept internally as `#[doc(hidden)] EphemerisConfig::se2_semantics`, which
+the Moshier golden suites need for their 2.10.04 oracle. It is not part of the stable API: no
+semver guarantee, and it may change or go away in any release. Each breaking entry below gives
+the supported opt-out where one exists.
+
+Verification: there are two C oracles. Swiss/JPL suites are generated against SE3 b092d62.
+Moshier suites are generated against 2.10.04 (see `docs/golden-testing.md` § "C oracles").
+
+- **Breaking (SE3 §29.3 b):** the default precession (`AstroModels::default()`,
+  `prec_longterm` and `prec_shortterm`) is the new `PrecessionModel::VondrakOwen` (SE3 model 12):
+  Owen 1990 before −200 and after 4200, Vondrák 2011 for 0–4000 CE, blended linearly in the
+  two 200-year bands between. Nothing changes for 0–4000 CE. Outside that range, ecliptic
+  longitudes move by up to 237″ (−12000), −1.9″ (−1000) and 12″ (+5000), and obliquity, houses,
+  sidereal time and ayanamsas move with them. Set
+  `PrecessionModel::Vondrak2011` in `astro_models` for the old values. New: `TryFrom<i32> for
+  PrecessionModel`, `Error::InvalidPrecessionModel`. (swisseph-rs/222)
+
+- **Breaking (SE3, undocumented in §29.3):** `CalcFlags::SPEED3` speeds are the central
+  difference at t over the step the floating-point grid can represent,
+  `((t + dt) − (t − dt)) / 2`. Before, they were the parabola's derivative at t + dt over the
+  nominal dt. TrueNode/OscuApogee use the 1e-4-day step on every backend, where Moshier used to
+  step 0.1 day. Topocentric Moon speeds change by up to 1.3e-3 °/day, other speeds by ≤ 9e-6
+  relative. Positions are unchanged. No opt-out. (swisseph-rs/231)
+
+- **Breaking (SE3, undocumented in §29.3):** Horizon houses (`'H'`) decide the east side of
+  cusp 1 by its hour angle, and no longer flip the Ascendant/MC with the cusps. At the
+  equator, cusps 1–3 and 10–12 differ by 180° from 0.3.0 for half of all ARMCs. Inside the
+  polar circles the MC can differ by 180°. No opt-out. (swisseph-rs/236)
+
+- **Breaking (SE3, undocumented in §29.3):** `pheno` Saturn magnitude takes a ring tilt of 0
+  when the Earth and the Sun are on opposite sides of the ring plane (up to 0.034 mag near
+  ring-plane crossings). `rise_trans` uses its fast method only up to 56° latitude (63° for the
+  Sun), where the limits were 60° and 65°. Between the old and new limits, rise and set times
+  change by up to 13 s, and a moonset at 60° N that 0.3.0 missed is now found. Meridian transits
+  step by the right-ascension speed, and fixed stars are recomputed on every iteration (Moon
+  ≤ 0.8 s, Polaris ≤ 1.8 s). No opt-out. (swisseph-rs/235)
+
+- **Breaking (SE3, undocumented in §29.3):** the built-in Galactic Centre record
+  (`",SgrA*"`) has epoch ICRS, not FK5 2000. It moves by 34 mas, and so do the
+  galactic-centre ayanamsas. The built-in record wins over `sefstars.txt`, as in C. No opt-out.
+  `fixstar2` already subtracted the ayanamsa rate from sidereal speeds (SE3 §29.3 c), so that
+  part of §29.3 c changes nothing here. (swisseph-rs/237)
+
+- **Breaking (SE3, undocumented in §29.3):** UTC conversions (`utc_to_jd`, `jdet_to_utc`,
+  `jdut1_to_utc`) use UTC = TAI − 37 s for every date after the last leap second. 0.3.0
+  treated UTC as UT1 once ΔT − 69.184 s reached 1 s, from about 2030. The two differ by
+  ΔT − 69.184 s, which grows to minutes after 2100, and round trips are now consistent.
+  `format::cs2degstr` rounds to the nearest arcsecond where it used to truncate (150 cs →
+  `0°00'02"`), without rolling over into the next sign. `cs2degstr` and `cs2timestr` wrap
+  negative inputs into range. No opt-out. (swisseph-rs/238)
+
+- `.se3` files (swisseph-rs/220): `sepl*.se3` files are read and serve the planets, the Moon
+  and the main asteroids. Where a `.se3` covers a 600-year block, the `.se1` files of that
+  block are not used. Outside the documented `.se3`/`.se1` data differences, a `.se3`-only or
+  mixed install gives the same results as `.se1`, bit for bit.
+
+- `RiseSetFlags::ASTROLOGICAL_RISING` (SE3 `SE_BIT_ASTROLOGICAL_RISING`). `swisseph-ffi`
+  accepts precession model 12. Its header keeps `SEFLG_MOSEPH` = 4 (SE3's header defines it as
+  2), so callers compiled against SE2 headers still get Moshier. (swisseph-rs/227)
 
 - **Breaking (SE3):** Swiss and JPL requests no longer fall back silently. With the default
   semantics, a requested `.se1`/`.se3` or JPL file that is missing, or a date outside the
@@ -33,10 +114,10 @@
   }
   ```
 
-  or restore the 2.10.04 behaviour for now with
+  or, as an unsupported stopgap, restore the 2.10.04 behaviour with the hidden
   `se2_semantics: Se2Semantics { ephemeris_fallback: true, helctr_noaberr: true, ..Default::default() }`
-  in `EphemerisConfig`. Set both switches together. `Se2Semantics` is transitional, not part
-  of the stable API, and goes away with the SE2 semantics (swisseph-rs/228). If you only need
+  in `EphemerisConfig`. Set both switches together. `Se2Semantics` is not part of the stable
+  API (see the top of this release). If you only need
   Swiss positions for 1200–2400 CE without installing files, enable the `embedded-ephe`
   feature (below). (swisseph-rs/248)
 
@@ -103,8 +184,12 @@
   frames, up to ~4e-7 °/day). Positions are unchanged. All backends incl. Moshier;
   `calc_pctr`, fixed stars, mean/osculating elements, `nod_aps` and the topocentric observer
   follow. `calc::calc_mean_node`/`calc_mean_apogee`/`calc_intp_apsis` take an extra
-  `Se2Semantics` argument. Fictitious bodies with `HELCTR` keep the 1-day step (swisseph-rs/241).
-  (swisseph-rs/229)
+  `Se2Semantics` argument. (swisseph-rs/229)
+
+- **SE3 (undocumented, bug fixed upstream in 62c91c7):** fictitious bodies with `HELCTR` and
+  `SPEED` use the heliocentric distance in both light-time passes. The speeds were mixing the
+  heliocentric and barycentric distances (Vulcan longitude speed up to 1e-3 °/day against
+  0.3.0; the unfixed SE3 was off by 0.74 °/day). Positions are unchanged. (swisseph-rs/241)
 
 - **Breaking (SE3 §29.3 j, e):** the built-in delta T table ends at 2027.0 with the IERS
   Bulletin A value (69.3067 s) instead of the 2026-2033 USNO predictions; 2023.0 is corrected
@@ -141,7 +226,7 @@
   with a `seorbel.txt` are unchanged. (swisseph-rs/253)
 
 - New opt-in `embedded-ephe` feature (implies `swisseph-files`): the C SE3 built-in ephemeris,
-  `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE), compiled in from the new `swisseph-se3-data`
+  `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE), compiled in from the new `swisseph-rs-se3-data`
   crate. On-disk files take precedence per 600-year block and file family; `EphemerisConfig`
   with `EphemerisSource::Swiss` no longer needs `ephe_path`. Outside the range a calc returns
   `BeyondEphemerisLimits`, as in C SE3 (swisseph-rs/248). `swetest`/`swisseph-ffi` forward the feature (off by default).

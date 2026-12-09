@@ -828,7 +828,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "swetest"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bitflags",
  "swisseph-rs",
@@ -836,7 +836,7 @@ dependencies = [
 
 [[package]]
 name = "swisseph-ffi"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cbindgen",
  "serde_json",
@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "swisseph-rs"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bitflags",
  "clap",
@@ -853,12 +853,12 @@ dependencies = [
  "memmap2",
  "serde",
  "serde_json",
- "swisseph-se3-data",
+ "swisseph-rs-se3-data",
  "ureq",
 ]
 
 [[package]]
-name = "swisseph-se3-data"
+name = "swisseph-rs-se3-data"
 version = "0.1.0"
 
 [[package]]

@@ -221,8 +221,8 @@ files-only `sol_glob_ifltype`, `sol_at_max`, `occ_at_max`); `builtin_sgra_fk5` (
 SE2 built-in ",SgrA*" record in FK5 epoch 2000, D49; se3 suites fixstar_dist_speed and the fixstar
 and fixstar_ayanamsa files halves); `utc_ut1_after_table` (swisseph-rs/238: SE2 UTC treated as
 UT1 after the leap-second table once ΔT − nleap − 32.184 s ≥ 1 s, D23, read by the `date`
-UTC functions through `DeltaT::utc_ut1_after_table`; se3 suite deltat_se3). They go away
-with the last se2 pin (swisseph-rs/228). A pinned suite must use `se2_config()`, not
+UTC functions through `DeltaT::utc_ut1_after_table`; se3 suite deltat_se3). Every remaining
+se2 pin is a permanent Moshier pin, so the switches stay (swisseph-rs/228). A pinned suite must use `se2_config()`, not
 `EphemerisConfig::default()`. A suite built from the defaults silently gets SE3 semantics
 against se2 data. asteroid and plmoon did that until 223, jpl_denum and partial_files until 224, ten more
 suites (calc, ayanamsa_calc, crossings, calc_sweph, …) and the Moshier tests of asteroid and

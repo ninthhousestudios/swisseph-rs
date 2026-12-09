@@ -5,15 +5,41 @@ astronomical calculation library.
 
 Computes planetary and lunar positions, house cusps, eclipses, occultations, rise/set
 times, heliacal events, nodes/apsides, orbital elements, longitude crossings, and fixed
-stars. Bit-compatible with upstream C **version 2.10.03** — the golden-test oracle is
-a vendored 2.10.03 checkout; upstream v3 is in development and may change quirks this
-port deliberately replicates (see `docs/swisseph-c-potential-bugs.md`).
+stars. Verified against the upstream C library by golden differential tests.
+
+## Upstream version
+
+| swisseph-rs | Upstream C Swiss Ephemeris |
+|---|---|
+| 0.4.x | **SE3 3.00** (upstream `main` at b092d62), with the differences listed below |
+| 0.3.x | 2.10.04, the final v2 release |
+
+0.4.0 changes default results: SE3 changed precession, apparent speeds, the Moon's
+light-time, the topocentric observer, eclipses, nodes/apsides, delta T and more, and it no
+longer falls back silently from Swiss/JPL to Moshier. [`CHANGELOG.md`](CHANGELOG.md) lists every
+change, its size, and the opt-out where there is one. Stay on 0.3 if you need 2.10.04 results.
+
+### Differences from C SE3
+
+- **Moshier is kept.** SE3 removed the Moshier backend, and its `SEFLG_MOSEPH` is an alias
+  for `SEFLG_SWIEPH`. Here `EphemerisSource::Moshier` (the default) and `CalcFlags::MOSEPH` (4)
+  still select Moshier, with every SE3 pipeline change applied on top of the 2.10.04 Moshier
+  theory. No C oracle covers that combination (see "Numerical fidelity").
+- **The built-in 1200–2400 CE ephemeris is opt-in** (the `embedded-ephe` feature). C SE3 always
+  compiles it in.
+- **`.se1` files are still read** next to `.se3`. A `.se3` file is preferred for the 600-year
+  block it covers.
+- **No global state.** Configuration is per `Ephemeris`, so SE3's fixes to C's caches and
+  set-then-call functions do not apply. Two small precision boundaries come from not having
+  C's caches (see "What statelessness costs").
+- **SE3 bug D14 is not ported** (`JPLHOR_APPROX` reads past a table in 2012–2013).
+- **Not ported:** see "Not ported" below.
 
 ## Installation
 
 ```toml
 [dependencies]
-swisseph = { package = "swisseph-rs", version = "0.1" }
+swisseph = { package = "swisseph-rs", version = "0.4" }
 ```
 
 The Rust crate name is `swisseph`, so `use swisseph::...` works directly.
@@ -22,22 +48,24 @@ The Rust crate name is `swisseph`, so `use swisseph::...` works directly.
 
 | Feature | Default | Effect |
 |---------|---------|--------|
-| `swisseph-files` | yes | Enables the Swiss Ephemeris `.se1` file reader |
+| `swisseph-files` | yes | Enables the Swiss Ephemeris `.se1`/`.se3` file reader |
 | `jpl` | yes | Enables the JPL DE ephemeris reader |
-| `embedded-ephe` | no | Compiles in `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE, ~4.6 MB, from the `swisseph-se3-data` crate) as C SE3 does: a Swiss `Ephemeris` needs no `ephe_path` there; on-disk files win per 600-year block; outside the range, Moshier |
+| `embedded-ephe` | no | Compiles in `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE, ~4.6 MB, from the `swisseph-rs-se3-data` crate) as C SE3 does: a Swiss `Ephemeris` needs no `ephe_path` there; on-disk files win per 600-year block; outside the range, `BeyondEphemerisLimits` |
 | `serde` | no | Derives `Serialize`/`Deserialize` on all public types |
 | `star-tools` | no | Builds the `make-swe-stars` binary (catalog maintenance) |
 
 Disable both `swisseph-files` and `jpl` for a zero-file-IO, pure-Moshier build:
 
 ```toml
-swisseph = { package = "swisseph-rs", version = "0.1", default-features = false }
+swisseph = { package = "swisseph-rs", version = "0.4", default-features = false }
 ```
 
 The Moshier backend is always available and requires no data files. For higher precision
 (especially for the Moon and outer planets beyond ~3000 BCE / 3000 CE), you need Swiss
-Ephemeris data files (`.se1`) or a JPL DE file (e.g. `de441.eph`). These are available
-from [Astrodienst's download page](https://www.astro.com/ftp/swisseph/ephe/).
+Ephemeris data files (`.se1`/`.se3`) or a JPL DE file (e.g. `de441.eph`). These are available
+from [Astrodienst's download page](https://www.astro.com/ftp/swisseph/ephe/). A Swiss or JPL
+request that the installed files cannot serve returns `EphemerisNotAvailable` or
+`BeyondEphemerisLimits`, as in C SE3. It does not fall back to Moshier.
 
 ## Quick start
 
@@ -120,26 +148,26 @@ The C library stores all state in one process-global `swed` struct:
 
 ### What statelessness costs
 
-Three documented precision boundaries arise from the absence of C's global caches.
-All are astronomically negligible:
+Two documented precision boundaries arise from the absence of C's global caches.
+Both are astronomically negligible:
 
 1. **Deflection speed** (< 0.06 milliarcseconds): C reads a cached Sun position for
    light-deflection geometry; stateless Rust constructs it from explicit parameters.
-2. **SPEED3 at `.se1` file boundaries**: C's file cache means the three evaluations
-   can use different files; stateless Rust independently selects per evaluation.
-3. **Moshier osculating node/apogee speed** (< 4e-6 deg/day): C's global
+2. **Moshier osculating node/apogee speed** (< 4e-6 deg/day): C 2.10.04's global
    obliquity/nutation cache rounds differently than clean per-epoch recomputation.
 
 Details in `CLAUDE.md` § "Stateless vs Stateful: Known Precision Boundaries".
 
 ## Numerical fidelity
 
-Every module has golden differential tests against the C oracle — thousands of cases
+Every module has golden differential tests against the C library — thousands of cases
 covering all backends (Moshier, Swiss, JPL), flag combinations, and edge cases. Pure
-math is bitwise-exact; iterative searches use documented epsilons. See
-`docs/golden-testing.md`.
+math is bitwise-exact; iterative searches use documented epsilons. There are two C
+oracles. Swiss/JPL cases are generated by C SE3 3.00. Moshier cases are generated by C
+2.10.04, the last release with Moshier, and the SE3 pipeline changes on the Moshier path are
+checked against the same changes on the Swiss path. See `docs/golden-testing.md`.
 
-The golden test data and epsilons are tuned to `.se1` files generated from JPL's
+The golden test data and epsilons are tuned to `.se1`/`.se3` files generated from JPL's
 **DE441** ephemeris. Using `.se1` files based on a different JPL ephemeris (e.g. DE431)
 will produce small numerical differences that may cause test failures — the values are
 still astronomically correct, but the golden comparisons expect DE441 coefficients.
@@ -177,7 +205,7 @@ Every method carries a `#[doc(alias = "swe_...")]` attribute, so
 
 | Feature | Reason |
 |---------|--------|
-| EP4 compressed ephemeris reader | Not planned — standard `.se1` files cover all use cases |
+| EP4 compressed ephemeris reader | Not planned — standard `.se1`/`.se3` files cover all use cases |
 | `swe_set_interpolate_nut` | Inherently a stateful cache optimization — intentionally unsupported |
 
 ## Examples

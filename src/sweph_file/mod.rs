@@ -322,7 +322,7 @@ pub fn ephemeris_files(dir: Option<&Path>, prefix: &str) -> Result<Vec<SwissEphF
     };
     #[cfg(feature = "embedded-ephe")]
     {
-        for (name, bytes) in swisseph_se3_data::FILES {
+        for (name, bytes) in swisseph_rs_se3_data::FILES {
             let f = SwissEphFile::from_static(name, bytes)?;
             if !files.iter().any(|g| g.nominal_block == f.nominal_block) {
                 files.push(f);

@@ -84,9 +84,9 @@ pub struct EphemerisConfig {
 }
 
 /// Transitional switches restoring SE 2.10.04 semantics for SE3 changes the port has adopted
-/// (swisseph-rs/228 arc). Golden suites still pinned to the 2.10.04 C oracle set them so they
-/// keep passing while the SE3 tasks land one by one; removed with the last se2 pin
-/// (swisseph-rs/228). All `false` = SE3. Not part of the stable API.
+/// (swisseph-rs/228 arc). The golden suites pinned to the 2.10.04 C oracle set them. Those pins
+/// are permanent because SE3 has no Moshier, so the switches stay as test infrastructure.
+/// All `false` = SE3. Not part of the stable API: no semver guarantee.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Se2Semantics {
@@ -186,8 +186,7 @@ pub struct Se2Semantics {
     /// Unsupported combination: `ephemeris_fallback` with `helctr_noaberr == false`. `plaus_iflag`
     /// decides NOABERR for HELCTR from the source before the calculation, so a Swiss/JPL call
     /// that falls back to Moshier mid-calculation keeps the SE3 aberration flags while Moshier
-    /// computes the 2.10.04 (unaberrated) frame (swisseph-rs/223). Both switches go away with
-    /// swisseph-rs/228; set them together.
+    /// computes the 2.10.04 (unaberrated) frame (swisseph-rs/223). Set them together.
     pub ephemeris_fallback: bool,
 }
 

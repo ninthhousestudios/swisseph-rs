@@ -1298,7 +1298,7 @@ impl Ephemeris {
     /// directly after `swe_calc(tjd_et, _, flags)`. Equal to [`nod_aps`](Self::nod_aps)
     /// unless the transitional `Se2Semantics::nodes_apsides` switch is on: SE3 resets its
     /// obliquity/nutation caches when the JPL Horizons bits change, so nothing leaks
-    /// (swisseph-rs/233, D15). Goes away with the SE 2.10.04 semantics (swisseph-rs/228).
+    /// (swisseph-rs/233, D15).
     ///
     /// Under SE 2.10.04, C keys its obliquity/nutation caches by date only, so without
     /// `CalcFlags::SPEED` the osculating elements are built in the obliquity

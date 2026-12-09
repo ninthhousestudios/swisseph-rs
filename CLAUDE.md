@@ -141,7 +141,7 @@ or with NONUT, gives no leak. `nod_aps_after_calc` emulates only the non-SPEED o
 the JPLHOR bits change, so `swe_calc` + `swe_nod_aps` equals the cold call, SPEED included
 (`tests/golden/nodes_se3.rs::golden_nodes_se3_after_calc`). Everything above is the SE 2.10.04
 behaviour: `nod_aps_after_calc` emulates it only under `Se2Semantics::nodes_apsides`, and
-equals `nod_aps` otherwise. It goes away with the SE2 semantics (swisseph-rs/228).
+equals `nod_aps` otherwise.
 
 ### Do not chase sub-milliarcsecond deflection speed differences
 Four debugging sessions were spent on swisseph-rs/41 trying to exactly match C's deflection
