@@ -134,6 +134,12 @@
   `calc_pctr` with `HELCTR` also keeps aberration now. The Moshier backend has no barycentric
   Sun, so its heliocentric positions are unchanged. (swisseph-rs/223)
 
+- **SE3 (undocumented in §29.3):** the built-in fictitious-body table, used when no
+  `seorbel.txt` is found (for example `embedded-ephe` with no `ephe_path`), gives Kronos the
+  semi-axis 64.81690 AU from `seorbel.txt`, as C SE3 does (upstream 7a3526e), instead of
+  64.81960. Kronos moves by about 0.0043° per century from 1900 (0.0055° in 2026). Results
+  with a `seorbel.txt` are unchanged. (swisseph-rs/253)
+
 - New opt-in `embedded-ephe` feature (implies `swisseph-files`): the C SE3 built-in ephemeris,
   `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE), compiled in from the new `swisseph-se3-data`
   crate. On-disk files take precedence per 600-year block and file family; `EphemerisConfig`

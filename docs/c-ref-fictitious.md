@@ -69,18 +69,17 @@ transcribe both since a port might expose a config toggle, but the live values a
 | 0 | 40 | Cupido | J1900 | J1900 | 163.7409 | 40.99837 | 0.00460 | 171.4333 | 129.8325 | 1.0833 |
 | 1 | 41 | Hades | J1900 | J1900 | 27.6496 | 50.66744 | 0.00245 | 148.1796 | 161.3339 | 1.0500 |
 | 2 | 42 | Zeus | J1900 | J1900 | 165.1232 | 59.21436 | 0.00120 | 299.0440 | 0.0000 | 0.0000 |
-| 3 | 43 | Kronos | J1900 | J1900 | 169.0193 | 64.81960 | 0.00305 | 208.8801 | 0.0000 | 0.0000 |
+| 3 | 43 | Kronos | J1900 | J1900 | 169.0193 | 64.81960 (SE3: 64.81690) | 0.00305 | 208.8801 | 0.0000 | 0.0000 |
 | 4 | 44 | Apollon | J1900 | J1900 | 138.0533 | 70.29949 | 0.00000 | 0.0000 | 0.0000 | 0.0000 |
 | 5 | 45 | Admetos | J1900 | J1900 | 351.3350 | 73.62765 | 0.00000 | 0.0000 | 0.0000 | 0.0000 |
 | 6 | 46 | Vulkanus | J1900 | J1900 | 55.8983 | 77.25568 | 0.00000 | 0.0000 | 0.0000 | 0.0000 |
 | 7 | 47 | Poseidon | J1900 | J1900 | 165.5163 | 83.66907 | 0.00000 | 0.0000 | 0.0000 | 0.0000 |
 
-Note row 3 (Kronos): the built-in table's semi-axis is `64.81960`, but `ephe/seorbel.txt` line 31
-has `64.81690` for the same body — **the file and the built-in table disagree** in the 4th decimal
-(`64.81960` vs `64.81690`). Since `seorbel.txt` exists in every real deployment (`ephe/` directory
-ships with it), the file's value wins for any installation that has it; the built-in table is only
-reached when the file is absent entirely. Transcribe the built-in value in the Rust constant table
-exactly as printed above — do not "fix" it to match the file.
+Note row 3 (Kronos): this is the SE 2.10.04 table, where the built-in semi-axis is `64.81960` but
+`ephe/seorbel.txt` line 31 has `64.81690`. **SE3 changed the built-in value to `64.81690`**
+(upstream 7a3526e, ../swisseph3/swemplan.c:119), so the table and the file now agree, and the port
+follows SE3 (c-ref-se3-delta.md D61, swisseph-rs/253). The built-in table is only reached when no
+`seorbel.txt` is found; `tests/golden/fictitious.rs::golden_fictitious_builtin` covers it.
 
 ### Non-Neely elements — DEAD CODE, `#else` branch (swemplan.c:533–540, never compiled with `SE_NEELY` defined)
 

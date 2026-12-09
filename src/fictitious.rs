@@ -77,7 +77,8 @@ const BUILTIN_TABLE: [BuiltinRow; NFICT_ELEM as usize] = [
         epoch: J1900,
         equinox: J1900,
         mano: 169.0193,
-        sema: 64.81960,
+        // SE3 (upstream 7a3526e): 64.81690 as in seorbel.txt; SE 2.10.04 had 64.81960 (D61).
+        sema: 64.81690,
         ecce: 0.00305,
         parg: 208.8801,
         node: 0.0000,
@@ -1007,7 +1008,7 @@ mod tests {
         // Verify Cupido is row 0
         assert_eq!(catalog.rows[0].name, "Cupido");
 
-        // Verify Kronos sema from FILE is 64.81690 (not 64.81960)
+        // Kronos sema from the file: 64.81690, as the SE3 built-in table (D61)
         let kronos_sema = catalog.rows[3].sema.eval(0.0);
         assert!((kronos_sema - 64.81690).abs() < 1e-10);
 

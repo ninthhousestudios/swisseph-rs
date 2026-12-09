@@ -508,6 +508,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Port:** not adopted, same as D52 (1) (swisseph-rs/239). In the port `CalcFlags::MOSEPH` (4) selects the Moshier backend and `flags_used` reports it. The FFI (`swisseph-ffi`, `CalcFlags::from_bits_retain`) has its own API, not a drop-in for `swe_calc`, so a caller passing 4 asks for Moshier. No golden suite sees the change: the split generators pin `SEFLG_MOSEPH` = 4 (`tests/c-gen/golden_split.h`) and send those cases to the se2 oracle only, and a full regen against b092d62 left every se3 JSON byte-identical (swisseph-rs/251).
 - **Attribution:** swephprg3 §2.3 (doc sentence added in the same commit).
 
+### D61 — Built-in Kronos semi-axis 64.81960 → 64.81690 (upstream 7a3526e)
+- **Where:** `swemplan.c` `plan_oscu_elem`, the live `SE_NEELY` table (`#define SE_NEELY` at swemplan.c:93), Kronos row (SE_KRONOS = 43, row 3) at swemplan.c:119; 2.10.04 swemplan.c:527. Upstream se3work a3174b6 (2026-11-29). The C comment: "64.81690 as in seorbel.txt and in the older (non-Neely) set of SE2 ... until 27-nov-2026 64.81960".
+- **Change:** the semi-major axis of the built-in Kronos row takes the `seorbel.txt` value, so the built-in table and the file now agree. The other 14 rows are unchanged.
+- **Effect:** only when no `seorbel.txt` is found (the built-in table is the fallback; this includes `embedded-ephe` with no ephe path). Kronos longitude, from the mean-motion change of ~1.2e-7 °/d: 0.0055° (19.8") at 2026, 0.0129° at 2200, about 0.0043° per century from J1900; distance 0.0027 AU. With `seorbel.txt` (every golden suite before this entry) SE2, SE3 and the port already used 64.81690.
+- **API:** `swe_calc[_ut]` SE_KRONOS (and `swe_nod_aps`/`swe_get_orbital_elements` on it) without `seorbel.txt`.
+- **Port:** `src/fictitious.rs` `BUILTIN_TABLE` follows SE3 unconditionally, with no `Se2Semantics` switch: no se2-pinned suite reaches the built-in table (every se2 generator that computes a fictitious body reads `../../ephe/seorbel.txt`). `tests/golden/fictitious.rs::golden_fictitious_builtin` (`gen_fictitious_builtin.c`: bodies 40..55, 1300–2399, a dir with only `sepl_12/18.se3`) is the first golden comparison of the built-in table. It matches in full, and with the old value it fails on 108 of 112 Kronos rows (swisseph-rs/253).
+- **Attribution:** UNDOCUMENTED (found by the pre-0.4.0 source diff, not by the catalogue).
+
 ---
 
 ## 11. JPL (swejpl.c)
@@ -606,3 +614,4 @@ around the oracle rebuild). The golden suite passes.
 | D58 | default path | UNDOCUMENTED | path search | config |
 | D59 | fictitious HELCTR speed | UNDOCUMENTED (SE3 bug, fixed upstream 62c91c7) | `swe_calc` fictitious HELCTR SPEED | ≤ 0.74 °/d; ported as fixed (241) |
 | D60 | raw `SEFLG_MOSEPH` 4 | §2.3 (upstream 8dd922f) | `swe_calc*` / `plaus_iflag` callers passing 4 | return flags only; not adopted (251) |
+| D61 | built-in Kronos semi-axis | UNDOCUMENTED (upstream 7a3526e) | `swe_calc` SE_KRONOS without `seorbel.txt` | ≤ 0.026° in 1300–2400; ported (253) |

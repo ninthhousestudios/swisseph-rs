@@ -161,3 +161,67 @@ fn fictitious_helctr_lt_speed() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[derive(Deserialize)]
+struct BuiltinCase {
+    body: i32,
+    jd: f64,
+    flags: u32,
+    retflag: i32,
+    output: [f64; 6],
+}
+
+/// The built-in fictitious table (C `plan_oscu_elem`, SE_NEELY set), used when no
+/// `seorbel.txt` is found (swisseph-rs/253, c-ref-se3-delta.md D61). The dir holds only
+/// `sepl_12.se3`/`sepl_18.se3`, as in `gen_fictitious_builtin.c`. Bodies 40..54 are the 15
+/// built-in rows; 55 (Vulcan) exists only in `seorbel.txt`, so C and the port error.
+#[test]
+fn golden_fictitious_builtin() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("fictitious-builtin");
+    std::fs::create_dir_all(&dir).expect("create dir");
+    for f in ["sepl_12.se3", "sepl_18.se3"] {
+        let dst = dir.join(f);
+        if !dst.exists() {
+            std::os::unix::fs::symlink(crate::ephe_se3_dir().join(f), &dst).expect("symlink");
+        }
+    }
+    assert!(!dir.join("seorbel.txt").exists());
+    let eph = Ephemeris::new(EphemerisConfig {
+        ephemeris_source: EphemerisSource::Swiss,
+        ephe_path: Some(dir),
+        ..EphemerisConfig::default()
+    })
+    .expect("ephemeris");
+
+    let cases: Vec<BuiltinCase> = crate::load_json("fictitious_builtin.json");
+    assert_eq!(cases.len(), 16 * 7 * 4);
+    let mut failures = Vec::new();
+    for c in &cases {
+        let body = Body::fictitious(c.body).expect("fictitious id");
+        let flags = CalcFlags::from_bits_truncate(c.flags);
+        let label = format!("body={} jd={:.1} flags={:#x}", c.body, c.jd, c.flags);
+        match (eph.calc(c.jd, body, flags), c.retflag < 0) {
+            (Err(_), true) => {}
+            (Err(e), false) => failures.push(format!("{label}: error: {e}")),
+            (Ok(_), true) => failures.push(format!("{label}: C errors, port succeeds")),
+            (Ok(r), false) => {
+                for k in 0..6 {
+                    let diff = (c.output[k] - r.data[k]).abs();
+                    let eps = if k >= 3 { 5e-7 } else { 5e-9 };
+                    if diff > eps {
+                        failures.push(format!(
+                            "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",
+                            c.output[k], r.data[k]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} failures\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}

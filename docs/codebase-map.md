@@ -1078,6 +1078,8 @@ tests/
 │   ├── corrections.json — C-generated reference data for corrections (meff, aberr_light, pipeline)
 │   ├── fictitious.json — C-generated reference data for fictitious planet swe_calc (288 cases:
 │                          12 bodies × 4 epochs × 6 flag combos; see tests/golden/fictitious.rs)
+│   ├── fictitious_builtin.json — SE3 swe_calc of bodies 40..55 with no seorbel.txt (the built-in
+│                          table, D61); tests/golden/fictitious.rs::golden_fictitious_builtin
 │   ├── math.json       — C-generated reference data for math
 │   ├── date.json       — C-generated reference data for date
 │   ├── eclipse.json    — C-generated reference data for swe_sol_eclipse_where (sol_where key),
