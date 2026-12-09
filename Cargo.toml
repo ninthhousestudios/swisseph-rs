@@ -11,6 +11,8 @@ readme = "README.md"
 repository = "https://github.com/ninthhousestudios/swisseph-rs"
 keywords = ["astronomy", "ephemeris", "astrology", "swisseph"]
 categories = ["science"]
+# Library sources only. Golden tests, benches, docs and internal tooling live in the repository.
+include = ["src/**", "examples/**", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [lib]
 name = "swisseph"
