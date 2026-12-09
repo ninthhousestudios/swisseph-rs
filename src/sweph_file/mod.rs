@@ -451,6 +451,25 @@ pub fn find_file_for_jd(
     None
 }
 
+/// The error for a [`find_file_for_jd`] miss: `BeyondEphemerisLimits` with the
+/// span of the loaded `files` that carry `body_id` (earliest `tfstart` to latest
+/// `tfend`). `jd` may lie inside it (gaps; a file's lead-in before its named
+/// block, which [`choose_file`] does not select). With no file
+/// carrying the body, the range is `[0, 0]`.
+pub(crate) fn beyond_files(files: &[SwissEphFile], body_id: i32, jd: f64) -> Error {
+    let span = files
+        .iter()
+        .filter_map(|f| f.planet_data(body_id))
+        .map(|pd| (pd.tfstart, pd.tfend))
+        .reduce(|(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)));
+    let (start, end) = span.unwrap_or((0.0, 0.0));
+    Error::BeyondEphemerisLimits {
+        jd_tt: jd,
+        start,
+        end,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3625,20 +3625,15 @@ impl Ephemeris {
     ) -> Result<[f64; 6], Error> {
         use crate::calc::{sweph_positions, sweplan_moon};
         use crate::constants::FIXSTAR_DT;
-        use crate::sweph_file::find_file_for_jd;
         use crate::sweph_file::types::SEI_EMB;
+        use crate::sweph_file::{beyond_files, find_file_for_jd};
 
         // C's tsel: inside a swe_calc (star-based sidereal ayanamsa) both
         // main_planet_bary evaluations choose their file by the calc date; a direct
         // swe_fixstar has no tjd_calc, so each uses its own date (swisseph-rs/182).
         let tsel = jd_calc.unwrap_or(jd);
-        let planet_file = find_file_for_jd(&self.planet_files, SEI_EMB, jd, tsel).ok_or(
-            Error::BeyondEphemerisLimits {
-                jd_tt: jd,
-                start: 0.0,
-                end: 0.0,
-            },
-        )?;
+        let planet_file = find_file_for_jd(&self.planet_files, SEI_EMB, jd, tsel)
+            .ok_or_else(|| beyond_files(&self.planet_files, SEI_EMB, jd))?;
         let models = &config.astro_models;
         let moon_fallback = config.se2_semantics.ephemeris_fallback.then_some(models);
         let moon_geo = sweplan_moon(&self.moon_files, jd, tsel, true, moon_fallback)?;
@@ -3649,13 +3644,8 @@ impl Ephemeris {
 
         let jd_dt = jd - FIXSTAR_DT;
         let tsel_dt = jd_calc.unwrap_or(jd_dt);
-        let planet_file_dt = find_file_for_jd(&self.planet_files, SEI_EMB, jd_dt, tsel_dt).ok_or(
-            Error::BeyondEphemerisLimits {
-                jd_tt: jd_dt,
-                start: 0.0,
-                end: 0.0,
-            },
-        )?;
+        let planet_file_dt = find_file_for_jd(&self.planet_files, SEI_EMB, jd_dt, tsel_dt)
+            .ok_or_else(|| beyond_files(&self.planet_files, SEI_EMB, jd_dt))?;
         let moon_geo_dt = sweplan_moon(&self.moon_files, jd_dt, tsel_dt, true, moon_fallback)?;
         let pp_dt = sweph_positions(planet_file_dt, &moon_geo_dt, SEI_EMB, jd_dt, true)?;
         let mut xobs_dt = pp_dt.earth_bary;

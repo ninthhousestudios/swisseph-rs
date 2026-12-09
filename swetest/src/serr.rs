@@ -421,6 +421,7 @@ pub(crate) fn calc_serr(
     ipl: i32,
     err: Option<&swisseph::Error>,
     args: &SweTestArgs,
+    source: EphemerisSource,
     tjd_tt: f64,
 ) -> String {
     use swisseph::Error;
@@ -480,11 +481,11 @@ pub(crate) fn calc_serr(
             };
             format!("jd {jd_tt:.6} outside {which} {start:.2} .. {end:.2} ")
         }
-        // The file backend's sentinel range: no file serves the date and C did not
-        // fall back to Moshier (outside its window), so sweph() returned its serr.
-        (Error::BeyondEphemerisLimits { jd_tt, start, end }, Some(b))
-            if *start == 0.0
-                && *end == 0.0
+        // The Swiss file backend: no file serves the date and C did not fall back
+        // to Moshier (outside its window), so sweph() returned its serr. The
+        // Moshier-window arm above has already taken that backend's range errors.
+        (Error::BeyondEphemerisLimits { jd_tt, .. }, Some(b))
+            if source == EphemerisSource::Swiss
                 && matches!(
                     b,
                     Body::Sun
@@ -787,7 +788,14 @@ mod tests {
                 .expect("calc fails")
         });
         (
-            calc_serr(&spec, ipl, err.as_ref(), &args, jd),
+            calc_serr(
+                &spec,
+                ipl,
+                err.as_ref(),
+                &args,
+                eph.config().ephemeris_source,
+                jd,
+            ),
             prints_calc_error(&spec, ipl),
         )
     }

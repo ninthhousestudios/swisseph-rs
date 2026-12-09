@@ -46,7 +46,13 @@ pub enum Error {
         /// The ephemeris source it was requested from.
         source: EphemerisSource,
     },
-    /// The Julian Day (TT) falls outside the loaded ephemeris file's time range.
+    /// No loaded ephemeris data covers the Julian Day (TT).
+    ///
+    /// For the Swiss Ephemeris files, `start..end` spans every loaded file that
+    /// carries the body. `jd_tt` may lie inside it: files can leave gaps, and a
+    /// file is chosen by the 600-year block its name covers, so the few days a
+    /// file holds before its block do not serve a date whose block has no file.
+    /// The range is `[0, 0]` when no loaded file carries the body.
     BeyondEphemerisLimits {
         /// The requested Julian Day, TT.
         jd_tt: f64,
@@ -106,7 +112,16 @@ impl fmt::Display for Error {
                 write!(f, "ephemeris not available for {body:?} from {source:?}")
             }
             Self::BeyondEphemerisLimits { jd_tt, start, end } => {
-                write!(f, "JD {jd_tt} outside ephemeris range [{start}, {end}]")
+                if start >= end {
+                    write!(f, "no ephemeris data for JD {jd_tt}")
+                } else if jd_tt < start || jd_tt > end {
+                    write!(f, "JD {jd_tt} outside ephemeris range [{start}, {end}]")
+                } else {
+                    write!(
+                        f,
+                        "no ephemeris file serves JD {jd_tt} (loaded files span [{start}, {end}])"
+                    )
+                }
             }
             Self::FileNotFound(path) => write!(f, "file not found: {}", path.display()),
             Self::FileFormat(msg) => write!(f, "file format error: {msg}"),

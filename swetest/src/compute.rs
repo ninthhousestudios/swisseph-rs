@@ -867,7 +867,14 @@ fn compute_body(
     let pctr_failed =
         args.planetocentric.is_some() && !is_fixstar && matches!(result, Err(Some(_)));
     let (calc_name, mut data) = result.unwrap_or_else(|e| {
-        let serr = crate::serr::calc_serr(spec, ipl, e.as_ref(), args, tjd_tt);
+        let serr = crate::serr::calc_serr(
+            spec,
+            ipl,
+            e.as_ref(),
+            args,
+            eph.config().ephemeris_source,
+            tjd_tt,
+        );
         if serr != statics.serr_save && crate::serr::prints_calc_error(spec, ipl) {
             println!("error: {serr}");
         }
@@ -942,7 +949,14 @@ fn compute_body(
         };
         let x2 = ref_calc(iflag).unwrap_or_else(|e| {
             let ipl2 = spec_ipl(&diff_spec, args);
-            let serr = crate::serr::calc_serr(&diff_spec, ipl2, e.as_ref(), args, tjd_tt);
+            let serr = crate::serr::calc_serr(
+                &diff_spec,
+                ipl2,
+                e.as_ref(),
+                args,
+                eph.config().ephemeris_source,
+                tjd_tt,
+            );
             println!("error: {serr}");
             [0.0; 6]
         });

@@ -146,11 +146,16 @@ fn no_files_out_of_range_errors() {
     for jd in [JD_1200 - 400.0, JD_2400 + 400.0, 1_721_425.5, 2_816_787.5] {
         for body in [Body::Sun, Body::Moon, Body::Mars, Body::Pluto] {
             let r = eph.calc(jd, body, CalcFlags::SWIEPH | CalcFlags::SPEED);
+            let Err(e @ swisseph::Error::BeyondEphemerisLimits { start, end, .. }) = &r else {
+                panic!("{body:?} jd={jd}: {:?}", r.err());
+            };
+            // The range is the embedded coverage, not a [0, 0] placeholder (swisseph-rs/256).
             assert!(
-                matches!(r, Err(swisseph::Error::BeyondEphemerisLimits { .. })),
-                "{body:?} jd={jd}: {:?}",
-                r.err()
+                *start > 0.0 && *start <= JD_1200 + 1.0 && *end >= JD_2400 - 1.0,
+                "{body:?} jd={jd}: range [{start}, {end}]"
             );
+            let msg = e.to_string();
+            assert!(!msg.contains("[0, 0]"), "{msg}");
         }
     }
 }

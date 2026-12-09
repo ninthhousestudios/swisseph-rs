@@ -27,7 +27,8 @@ use crate::precession::{ldp_peps, precess};
 use crate::sweph_file::types::SEI_MOON;
 #[cfg(feature = "swisseph-files")]
 use crate::sweph_file::{
-    SEI_FLG_HELIO, SEI_SUNBARY, SwissEphFile, body_file_id, evaluate_body, find_file_for_jd,
+    SEI_FLG_HELIO, SEI_SUNBARY, SwissEphFile, beyond_files, body_file_id, evaluate_body,
+    find_file_for_jd,
 };
 use crate::types::{
     AstroModels, Body, EphemerisSource, Epsilon, FrameTransform, Nutation as NutationType,
@@ -1929,12 +1930,8 @@ pub(crate) fn raw_osc_moon_sweph(
 ) -> Result<[f64; 6], Error> {
     // C swemoon -> sweph(SEI_MOON): no Moshier substitution; a missing Moon
     // file sends the whole node/apogee to Moshier (swisseph-rs/206).
-    let moon_file =
-        find_file_for_jd(moon_files, SEI_MOON, t, jd_calc).ok_or(Error::BeyondEphemerisLimits {
-            jd_tt: t,
-            start: 0.0,
-            end: 0.0,
-        })?;
+    let moon_file = find_file_for_jd(moon_files, SEI_MOON, t, jd_calc)
+        .ok_or_else(|| beyond_files(moon_files, SEI_MOON, t))?;
     Ok(evaluate_body(moon_file, SEI_MOON, t, true)?.0)
 }
 
@@ -2001,11 +1998,7 @@ pub(crate) fn sweplan_moon(
     match (find_file_for_jd(moon_files, SEI_MOON, jd, jd_calc), moshier) {
         (Some(f), _) => Ok(evaluate_body(f, SEI_MOON, jd, need_speed)?.0),
         (None, Some(models)) => crate::moshier::backend::moshmoon(jd, models),
-        (None, None) => Err(Error::BeyondEphemerisLimits {
-            jd_tt: jd,
-            start: 0.0,
-            end: 0.0,
-        }),
+        (None, None) => Err(beyond_files(moon_files, SEI_MOON, jd)),
     }
 }
 
@@ -2107,18 +2100,9 @@ impl<'a> PositionProvider for SwephProvider<'a> {
         );
         if is_main_asteroid {
             let ast_file = find_file_for_jd(self.main_asteroid_files, body_id, jd, self.jd_calc)
-                .ok_or(Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: 0.0,
-                    end: 0.0,
-                })?;
-            let planet_file = find_file_for_jd(self.planet_files, 0, jd, self.jd_calc).ok_or(
-                Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: 0.0,
-                    end: 0.0,
-                },
-            )?;
+                .ok_or_else(|| beyond_files(self.main_asteroid_files, body_id, jd))?;
+            let planet_file = find_file_for_jd(self.planet_files, 0, jd, self.jd_calc)
+                .ok_or_else(|| beyond_files(self.planet_files, 0, jd))?;
             let moon_geo = self.moon_geo(jd, need_speed)?;
             let mut pos = sweph_positions(planet_file, &moon_geo, 0, jd, need_speed)?;
             let n = if need_speed { 6 } else { 3 };
@@ -2135,13 +2119,8 @@ impl<'a> PositionProvider for SwephProvider<'a> {
                     source: EphemerisSource::Swiss,
                 },
             )?;
-            let planet_file = find_file_for_jd(self.planet_files, 0, jd, self.jd_calc).ok_or(
-                Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: 0.0,
-                    end: 0.0,
-                },
-            )?;
+            let planet_file = find_file_for_jd(self.planet_files, 0, jd, self.jd_calc)
+                .ok_or_else(|| beyond_files(self.planet_files, 0, jd))?;
             let moon_geo = self.moon_geo(jd, need_speed)?;
             let mut pos = sweph_positions(planet_file, &moon_geo, 0, jd, need_speed)?;
             let n = if need_speed { 6 } else { 3 };
@@ -2167,11 +2146,7 @@ impl<'a> PositionProvider for SwephProvider<'a> {
                 source: EphemerisSource::Swiss,
             })?;
             let planet_file = find_file_for_jd(self.planet_files, parent_id, jd, self.jd_calc)
-                .ok_or(Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: 0.0,
-                    end: 0.0,
-                })?;
+                .ok_or_else(|| beyond_files(self.planet_files, parent_id, jd))?;
             let moon_geo = self.moon_geo(jd, need_speed)?;
             let mut pos = sweph_positions(planet_file, &moon_geo, parent_id, jd, need_speed)?;
             let n = if need_speed { 6 } else { 3 };
@@ -2183,11 +2158,7 @@ impl<'a> PositionProvider for SwephProvider<'a> {
             Ok(pos)
         } else {
             let planet_file = find_file_for_jd(self.planet_files, body_id, jd, self.jd_calc)
-                .ok_or(Error::BeyondEphemerisLimits {
-                    jd_tt: jd,
-                    start: 0.0,
-                    end: 0.0,
-                })?;
+                .ok_or_else(|| beyond_files(self.planet_files, body_id, jd))?;
             let moon_geo = self.moon_geo(jd, need_speed)?;
             sweph_positions(planet_file, &moon_geo, body_id, jd, need_speed)
         }

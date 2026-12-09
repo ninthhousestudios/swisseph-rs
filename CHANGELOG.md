@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed:** `Error::BeyondEphemerisLimits` from the Swiss file backend reported the range
+  `[0, 0]` when no file served the date (for example a date outside 1200-2400 with only the
+  `embedded-ephe` data). `start`/`end` now span the loaded files that carry the body, and the
+  message says "no ephemeris file serves JD …" when the date lies inside that span (a gap between
+  files, or a file's lead-in before its 600-year block). `[0, 0]` remains only when no loaded
+  file carries the body. (swisseph-rs/256)
+
 ## 0.4.1 — 2026-12-09
 
 Ports upstream Swiss Ephemeris **SE3 3.00.01** (upstream `main` at 25510ef).
