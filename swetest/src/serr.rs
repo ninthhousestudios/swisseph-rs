@@ -675,6 +675,9 @@ mod tests {
         );
     }
 
+    // With embedded-ephe the compiled-in sepl_18.se3 serves J2000 from any
+    // directory, so no file is missing: see `embedded_data_leaves_no_missing_file_notice`.
+    #[cfg(not(feature = "embedded-ephe"))]
     #[test]
     fn missing_swiss_file_notice_always_survives() {
         let empty = scratch_dir("empty", &[]);
@@ -707,6 +710,21 @@ mod tests {
         let moon = scratch_dir("moon", &["semo_18.se1"]);
         let edir = format!("-edir{moon}");
         assert_eq!(warning_in(&[&edir, "-ejplde999.eph", "-pt"], &[0.0]), None);
+    }
+
+    /// The embedded-ephe counterpart: an empty or partial directory still has the
+    /// compiled-in planets and Moon for J2000, so nothing is reported missing.
+    #[cfg(feature = "embedded-ephe")]
+    #[test]
+    fn embedded_data_leaves_no_missing_file_notice() {
+        let empty = scratch_dir("empty", &[]);
+        let edir = format!("-edir{empty}");
+        assert_eq!(warning_in(&[&edir, "-p0"], &[0.0]), None);
+        assert_eq!(warning_in(&[&edir, "-pmy"], &[0.0]), None);
+        assert_eq!(warning_in(&[&edir, "-pt"], &[0.0]), None);
+        let planets = scratch_dir("planets", &["sepl_18.se1"]);
+        let edir = format!("-edir{planets}");
+        assert_eq!(warning_in(&[&edir, "-p0"], &[0.0]), None);
     }
 
     const W: &str = JPLHOR_IGNORED;
