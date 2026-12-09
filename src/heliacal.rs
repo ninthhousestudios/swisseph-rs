@@ -75,6 +75,8 @@ const SCALE_H_OZONE: f64 = 20000.0; // [m]
 
 const ASTR2TAU: f64 = 0.921034037197618; // ln(10^0.4)
 const TAU2ASTR: f64 = 1.0 / ASTR2TAU;
+/// Refraction [deg] for the latitude limit of `heliacal_ut` (swehel.c `HEL_LAT_REFRACTION`, SE3 3.00.01).
+const HEL_LAT_REFRACTION: f64 = 0.6;
 
 const C2K: f64 = 273.15; // [K]
 const LAPSE_SA: f64 = 0.0065; // [K/m] standard atmosphere
@@ -3939,6 +3941,22 @@ pub fn heliacal_ut(
             "location for heliacal events must be between {} and {} m above sea",
             crate::constants::RISE_SET_GEOALT_MIN,
             crate::constants::RISE_SET_GEOALT_MAX,
+        )));
+    }
+
+    // SE3 3.00.01 (D62, swehel.c swe_heliacal_ut, upstream 186f5fc): heliacal events need a
+    // sunrise or sunset, so latitudes at or beyond 90 - true obliquity - 0.6 deg (where the
+    // Sun does not rise or set on some days) are rejected. C takes deltaT and SE_ECL_NUT
+    // with `helflag & (SEFLG_JPLEPH|SEFLG_SWIEPH)`.
+    let lim_flags = epheflag & (CalcFlags::JPLEPH | CalcFlags::SWIEPH);
+    let tjd_tt = tjd_start_ut
+        + crate::deltat::calc_deltat(tjd_start_ut, &eph.effective_config(lim_flags, eph.config()));
+    let eps_true = calc::calc_ecl_nut(tjd_tt, lim_flags, &eph.config().astro_models)[0];
+    let latmax = 90.0 - eps_true - HEL_LAT_REFRACTION;
+    if dgeo[1].abs() >= latmax {
+        return Err(Error::CError(format!(
+            "heliacal events are not computed beyond geographic latitude {latmax:.2} N/S \
+             (90 - obliquity - refraction), where the Sun does not rise or set on some days"
         )));
     }
 

@@ -544,6 +544,9 @@ int main(void) {
     {
         double dgeo_mecca[3] = {39.83, 21.42, 300.0};
         double dgeo_athens[3] = {23.7, 38.0, 100.0};
+        double dgeo_lat659[3] = {0.0, 65.9, 0.0};
+        double dgeo_lat66n[3] = {0.0, 66.0, 0.0};
+        double dgeo_lat66s[3] = {0.0, -66.0, 0.0};
 
         struct event_case {
             const char *obj;
@@ -575,6 +578,14 @@ int main(void) {
             {"venus", 2, 2453000.0, dgeo, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "venus_el_cairo_avkindvr"},
             /* 11: HIGH_PRECISION variant */
             {"sirius", 1, 2453552.5, dgeo, SEFLG_SWIEPH | SE_HELFLAG_HIGH_PRECISION, "sirius_mf_cairo_highprec"},
+            /* 12-16: latitude limit 90 - obliquity - 0.6 (SE3 3.00.01, upstream 186f5fc,
+             * setest 9.3.9-11; 65.95 at jd 2415020.6): 65.9 found, 66 N/S ERR, also for
+             * the Moon and the VR model (swisseph-rs/254) */
+            {"venus", 1, 2415020.6, dgeo_lat659, SEFLG_SWIEPH, "venus_mf_lat65.9"},
+            {"venus", 1, 2415020.6, dgeo_lat66n, SEFLG_SWIEPH, "venus_mf_lat66n_err"},
+            {"venus", 1, 2415020.6, dgeo_lat66s, SEFLG_SWIEPH, "venus_mf_lat66s_err"},
+            {"moon", 3, 2415020.6, dgeo_lat66n, SEFLG_SWIEPH, "moon_ef_lat66n_err"},
+            {"venus", 1, 2415020.6, dgeo_lat66s, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "venus_mf_lat66s_vr_err"},
         };
         int ncases = sizeof(cases) / sizeof(cases[0]);
 

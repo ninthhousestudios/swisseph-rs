@@ -1,7 +1,7 @@
 # C Reference: SE 2.10.04 → SE3 (3.00) semantic delta
 
 Catalogue of every output-changing difference between the 2.10.04 C library
-(`../swisseph` `HEAD`) and SE3 (`../swisseph3`, catalogued through `b092d62`; later upstream
+(`../swisseph` `HEAD`) and SE3 (`../swisseph3`, catalogued through `b092d62`, pulls classified through `25510ef`; later upstream
 pulls are classified commit by commit in §12, and `tests/golden-data/oracle-commits.tsv` records
 the commit each golden JSON was generated against). Comment-only, whitespace,
 `#if 0`, TRACE, DLL/Windows, swetest/swevents, and the `sepl_*.c` data blobs are
@@ -516,6 +516,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Port:** `src/fictitious.rs` `BUILTIN_TABLE` follows SE3 unconditionally, with no `Se2Semantics` switch: no se2-pinned suite reaches the built-in table (every se2 generator that computes a fictitious body reads `../../ephe/seorbel.txt`). `tests/golden/fictitious.rs::golden_fictitious_builtin` (`gen_fictitious_builtin.c`: bodies 40..55, 1300–2399, a dir with only `sepl_12/18.se3`) is the first golden comparison of the built-in table. It matches in full, and with the old value it fails on 108 of 112 Kronos rows (swisseph-rs/253).
 - **Attribution:** UNDOCUMENTED (found by the pre-0.4.0 source diff, not by the catalogue).
 
+### D62 — `swe_heliacal_ut` returns ERR beyond latitude 90 − obliquity − 0.6° (upstream 186f5fc, 3.00.01)
+- **Where:** `swehel.c` `HEL_LAT_REFRACTION 0.6`; `swe_heliacal_ut`, right after the `dgeo[2]` altitude check and before any object handling. Upstream se3work 5bba8d2 (2026-12-09), after a mailing-list report (the VR search ran with `tret = 0` above the polar circles). Decided by Dieter Koch and Victor Reijs.
+- **Change:** `latmax = 90 - eps_true - 0.6`, with `eps_true = swe_calc(tjd_ut + swe_deltat_ex(tjd_ut, epheflag), SE_ECL_NUT, epheflag)[0]` and `epheflag = helflag & (SEFLG_JPLEPH|SEFLG_SWIEPH)`. `|geolat| >= latmax` is ERR, with "heliacal events are not computed beyond geographic latitude %.2f N/S ...". This applies to every object, including the Moon, and to both models (the default vis_lim and AVKIND_VR). `swe_heliacal_pheno_ut` and `swe_vis_limit_mag` are unchanged.
+- **Effect:** ERR instead of a result for |lat| ≥ ~65.95° (1900) / 65.96° (2026). Before, the default model skipped days without sunrise or sunset ("sun does not rise: try next day"), and VR computed garbage from `tret = 0`. Below the limit the output is bit-identical (upstream setest: only the new 9.3.9–11 cases changed).
+- **API:** `swe_heliacal_ut`.
+- **Port:** `heliacal.rs` `heliacal_ut` (`HEL_LAT_REFRACTION`), unconditional with no `Se2Semantics` switch: the se2-pinned Moshier half of `gen_heliacal` has no event cases, and every heliacal generator uses latitudes ≤ 47.4°. deltaT comes from `effective_config(epheflag & (JPLEPH|SWIEPH))` and the obliquity from `calc_ecl_nut`, as C does. `gen_heliacal.c` events 12–16 (files half, SE3): Venus morning first at 65.9° N (found, = setest 9.3.9), at 66° N and 66° S (ERR, = 9.3.10–11), the Moon at 66° N, and VR at 66° S (ERR). At jd 2415020.6 the port gives latmax 65.948, and C prints 65.95 (swisseph-rs/254).
+- **Attribution:** swephprg3 §29.3 (a), §8.17 (3.00.01).
+
 ---
 
 ## 11. JPL (swejpl.c)
@@ -547,6 +555,16 @@ around the oracle rebuild). The golden suite passes.
 | 7d153df | `swi_fopen`: a file in the current directory gets the path `./name`, so a bare name means a built-in file (`swe_get_current_file_data`) | none for the port: `read_dir(".")` already yields `./name`, an empty `ephe_path` errors (`read_dir("")` fails), so only embedded files have bare names (`SwissEphFile::path`, `is_embedded`) |
 | 3100867 | `fmemopen` for the built-ins on macOS ≥ 10.13 / iOS ≥ 11; without `fmemopen`, the tmpfile copy is made once | none: file I/O on non-glibc platforms only; the port reads the built-ins from `&'static [u8]` |
 | 351fc75, b092d62 | `windows/` DLLs and readme | none |
+
+### b092d62 → 25510ef (pulled 2026-12-09, swisseph-rs/254; SE 3.00.01)
+A full regen against 25510ef changed only `heliacal_files.json`, through the five new D62 cases
+in `gen_heliacal.c`. Every other se3 JSON is byte-identical, and the golden suite passes.
+
+| commit | C change | library effect |
+|---|---|---|
+| 186f5fc | `swe_heliacal_ut` latitude limit 90 − obliquity − 0.6° | **D62**, ported (swisseph-rs/254) |
+| dcad0c3 | `SE_VERSION` 3.00.01, `bin/swetest`, Windows DLLs | none: version string only; the port does not mirror `swe_version` |
+| 25510ef | swephprg3 for 3.00.01: §29.3 release notes, §29.4 (j), (o), (p) | none: docs. §29.4 (o) is D22/D23, and (p) lists D1–D6, D9–D11, D13, D41, D61 and the eclipse entries |
 
 ---
 
@@ -615,3 +633,4 @@ around the oracle rebuild). The golden suite passes.
 | D59 | fictitious HELCTR speed | UNDOCUMENTED (SE3 bug, fixed upstream 62c91c7) | `swe_calc` fictitious HELCTR SPEED | ≤ 0.74 °/d; ported as fixed (241) |
 | D60 | raw `SEFLG_MOSEPH` 4 | §2.3 (upstream 8dd922f) | `swe_calc*` / `plaus_iflag` callers passing 4 | return flags only; not adopted (251) |
 | D61 | built-in Kronos semi-axis | UNDOCUMENTED (upstream 7a3526e) | `swe_calc` SE_KRONOS without `seorbel.txt` | ≤ 0.026° in 1300–2400; ported (253) |
+| D62 | heliacal latitude limit | §29.3 a, §8.17 (upstream 186f5fc) | `swe_heliacal_ut` | ERR for \|lat\| ≥ 90 − ε − 0.6 (~65.95°); ported (254) |

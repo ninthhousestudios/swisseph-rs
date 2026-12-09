@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Ports upstream Swiss Ephemeris **SE3 3.00.01** (upstream `main` at 25510ef).
+
+- **Breaking (SE3 3.00.01 §29.3 a):** `heliacal_ut` returns an error at geographic latitudes
+  |lat| ≥ 90 − true obliquity − 0.6° (about 65.95° N/S), where the Sun does not rise or set on
+  some days of the year. Before, the default model skipped those days, and `HeliacalFlags::AVKIND_VR`
+  returned meaningless times. `heliacal_pheno_ut` and `vis_limit_mag` are unchanged (D62,
+  swisseph-rs/254).
+
 ## 0.4.0 — 2026-12-09
 
 Companion crates: `swisseph-rs-se3-data` 0.1.0 (new, the data behind `embedded-ephe`),
