@@ -11,7 +11,8 @@ stars. Verified against the upstream C library by golden differential tests.
 
 | swisseph-rs | Upstream C Swiss Ephemeris |
 |---|---|
-| 0.4.x | **SE3 3.00** (upstream `main` at b092d62), with the differences listed below |
+| 0.4.1 | **SE3 3.00.01** (upstream `main` at 25510ef), with the differences listed below |
+| 0.4.0 | SE3 3.00 (upstream `main` at b092d62) |
 | 0.3.x | 2.10.04, the final v2 release |
 
 0.4.0 changes default results: SE3 changed precession, apparent speeds, the Moon's

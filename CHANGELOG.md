@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 — 2026-12-09
 
 Ports upstream Swiss Ephemeris **SE3 3.00.01** (upstream `main` at 25510ef).
 
