@@ -59,8 +59,8 @@ there (`swi_test_eclipse_where_dcore`, needed by `gen_eclipse`). Generators run 
 
 **One ephe directory.** Rust tests read the same `swisseph-rs/ephe` through `ephe_dir()` in
 `tests/golden/main.rs`. Unit tests, benches and `tools/bench_c` use `CARGO_MANIFEST_DIR/ephe`.
-Don't point a test at `../swisseph/ephe`: its upstream `sefstars.txt` (~1600-line `alCMa`) is
-not the port's 4248-line `alfCMa` catalog.
+Don't point a test at `../swisseph/ephe` or `../swisseph3/ephe`: their `sefstars.txt` (SE2 4248-line
+`alfCMa`, SE3 1601-line `alCMa`) are not the port's 4461-line catalog.
 
 Golden data files are checked into git so CI doesn't need the C toolchain. Regenerate when:
 - Adding new test vectors or a new module
