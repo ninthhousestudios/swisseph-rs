@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "swephexp.h"
+#include "sweph.h"
 #include "swephlib.h"
 
 #define J2000 2451545.0
@@ -107,7 +108,7 @@ int main(void) {
         set_prec_model(prec_models[m].id, prec_models[m].id);
         for (i = 0; i < n_epochs; i++) {
             double jd = test_epochs[i];
-            double eps = swi_epsiln(jd, 0);
+            double eps = swi_epsiln(&swed, jd, 0);
             if (!first) printf(",\n");
             first = 0;
             printf("    {\"model\": \"%s\", \"jd\": %.1f, \"eps\": %.20e}",
@@ -123,9 +124,9 @@ int main(void) {
         double jd_in_range = J2000 + 50.0 * 36525.0;   /* 50 centuries, in IAU2006 range */
         double jd_out_range = J2000 + 76.0 * 36525.0;  /* 76 centuries, outside IAU2006 range */
         double eps;
-        eps = swi_epsiln(jd_in_range, 0);
+        eps = swi_epsiln(&swed, jd_in_range, 0);
         printf(",\n    {\"model\": \"shortterm_IAU2006\", \"jd\": %.1f, \"eps\": %.20e}", jd_in_range, eps);
-        eps = swi_epsiln(jd_out_range, 0);
+        eps = swi_epsiln(&swed, jd_out_range, 0);
         printf(",\n    {\"model\": \"fallback_Vondrak\", \"jd\": %.1f, \"eps\": %.20e}", jd_out_range, eps);
     }
 
@@ -135,11 +136,11 @@ int main(void) {
         double eps;
         /* SEFLG_JPLHOR_APPROX = 512*1024 = 524288 */
         /* jplhora_mode defaults to V3 */
-        eps = swi_epsiln(J2000, 524288);
+        eps = swi_epsiln(&swed, J2000, 524288);
         printf(",\n    {\"model\": \"Vondrak_JPLHOR_APPROX\", \"jd\": %.1f, \"eps\": %.20e}", J2000, eps);
-        eps = swi_epsiln(2437846.5, 524288);
+        eps = swi_epsiln(&swed, 2437846.5, 524288);
         printf(",\n    {\"model\": \"Vondrak_JPLHOR_APPROX\", \"jd\": %.1f, \"eps\": %.20e}", 2437846.5, eps);
-        eps = swi_epsiln(2460000.0, 524288);
+        eps = swi_epsiln(&swed, 2460000.0, 524288);
         printf(",\n    {\"model\": \"Vondrak_JPLHOR_APPROX\", \"jd\": %.1f, \"eps\": %.20e}", 2460000.0, eps);
     }
 
@@ -148,9 +149,9 @@ int main(void) {
     set_prec_model(12, 12);
     for (i = 0; i < n_vo_epochs; i++) {
         double jd = vo_epochs[i];
-        double eps = swi_epsiln(jd, 0);
+        double eps = swi_epsiln(&swed, jd, 0);
         printf(",\n    {\"model\": \"VondrakOwen\", \"jd\": %.1f, \"eps\": %.20e}", jd, eps);
-        eps = swi_epsiln(jd, 524288);
+        eps = swi_epsiln(&swed, jd, 524288);
         printf(",\n    {\"model\": \"VondrakOwen_JPLHOR_APPROX\", \"jd\": %.1f, \"eps\": %.20e}",
                jd, eps);
     }
@@ -159,9 +160,9 @@ int main(void) {
     {
         double eps;
         /* SEFLG_JPLHOR = SEFLG_DPSIDEPS_1980 = 256*1024 = 262144 */
-        eps = swi_epsiln(J2000, 262144);  /* in 1799-2202 range: uses IAU1976 */
+        eps = swi_epsiln(&swed, J2000, 262144);  /* in 1799-2202 range: uses IAU1976 */
         printf(",\n    {\"model\": \"JPLHOR_IAU1976\", \"jd\": %.1f, \"eps\": %.20e}", J2000, eps);
-        eps = swi_epsiln(2000000.0, 262144);  /* outside range: uses Owen */
+        eps = swi_epsiln(&swed, 2000000.0, 262144);  /* outside range: uses Owen */
         printf(",\n    {\"model\": \"JPLHOR_Owen\", \"jd\": %.1f, \"eps\": %.20e}", 2000000.0, eps);
     }
 
@@ -193,7 +194,7 @@ int main(void) {
                 double x[6];
                 for (i = 0; i < 6; i++) x[i] = test_vecs[v][i];
                 /* iflag = SEFLG_SPEED (256) to include velocity */
-                swi_bias(x, J2000, 256, directions[d]);
+                swi_bias(&swed, x, J2000, 256, directions[d]);
                 if (!first) printf(",\n");
                 first = 0;
                 printf("    {\"bias_model\": \"%s\", \"direction\": \"%s\", "
@@ -212,7 +213,7 @@ int main(void) {
     set_bias_model(1);  /* NONE=1 */
     {
         double x[6] = {1.0, 2.0, 3.0, 0.1, 0.2, 0.3};
-        swi_bias(x, J2000, 256, 0);
+        swi_bias(&swed, x, J2000, 256, 0);
         printf(",\n    {\"bias_model\": \"None\", \"direction\": \"GcrsToJ2000\", "
                "\"jd\": %.1f, \"flags\": %d, "
                "\"input\": [1.0, 2.0, 3.0, 0.1, 0.2, 0.3], "
@@ -245,7 +246,7 @@ int main(void) {
                 for (ji = 0; ji < n_dates; ji++) {
                     double x[6];
                     for (i = 0; i < 6; i++) x[i] = jplhor_vec[i];
-                    swi_bias(x, jplhor_dates[ji], flags_combos[fi], directions[di]);
+                    swi_bias(&swed, x, jplhor_dates[ji], flags_combos[fi], directions[di]);
                     printf(",\n    {\"bias_model\": \"IAU2006\", \"direction\": \"%s\", "
                            "\"jd\": %.1f, \"flags\": %d, "
                            "\"input\": [%.20e, %.20e, %.20e, %.20e, %.20e, %.20e], "

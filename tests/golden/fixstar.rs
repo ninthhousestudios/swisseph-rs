@@ -204,6 +204,23 @@ fn golden_fixstar_positions_jpl() {
     run_fixstar_cases(&eph, &cases);
 }
 
+/// Heliocentric stars as C's first call and after a geocentric call at another epoch
+/// (swisseph-rs/258). Before SE3 3.01.00, C took the Sun of the parallax observer from an
+/// earlier call under HELCTR; the batteries above always run a same-epoch call first and
+/// cannot see that. Golden data: `tests/c-gen/gen_fixstar_helctr_order.c` (se3 oracle).
+#[test]
+fn golden_fixstar_helctr_call_order() {
+    let cases: Vec<FixstarCase> = crate::load_json("fixstar_helctr_order.json");
+    let (sweph, jpl): (Vec<FixstarCase>, Vec<FixstarCase>) = cases
+        .into_iter()
+        .partition(|c| c.flag_name.starts_with("swieph"));
+    let expected_count = 3 * 3 * 2; // NSTARS × NEPOCHS × NORDERS
+    assert_eq!(sweph.len(), expected_count, "SWIEPH HELCTR order cases");
+    assert_eq!(jpl.len(), expected_count, "JPL HELCTR order cases");
+    run_fixstar_cases(&make_eph_sweph(), &sweph);
+    run_fixstar_cases(&make_eph_jpl(), &jpl);
+}
+
 /// Regression for swisseph-rs/165: `fixstar2*` must report the engine's effective
 /// retflag in `flags_used` (resolved ephemeris bit ORed in, NONUT forced for sidereal),
 /// exactly as the `calc`/`calc_ut` path does -- not the raw input iflag. Inputs here

@@ -67,7 +67,7 @@ int main(void) {
         set_nutation_model(nut_models[m].id);
         for (i = 0; i < n_epochs; i++) {
             double jd = test_epochs[i];
-            swi_nutation(jd, 0, nutlo);
+            swi_nutation(&swed, jd, 0, nutlo);
             if (!first) printf(",\n");
             first = 0;
             printf("    {\"model\": \"%s\", \"jd\": %.6f, \"flags\": 0, "

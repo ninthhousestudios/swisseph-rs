@@ -79,12 +79,12 @@ static void print_extinction(void) {
                 /* Compute extinction components */
                 int helflag = 0;
 
-                double dm = Deltam(AltO, AltS, sunra, Lat, HeightEye, datm, helflag, serr);
-                double kt_val = kt(AltS, sunra, Lat, HeightEye, datm[1], datm[2], datm[3], 4, serr);
+                double dm = Deltam(&swed, AltO, AltS, sunra, Lat, HeightEye, datm, helflag, serr);
+                double kt_val = kt(&swed, AltS, sunra, Lat, HeightEye, datm[1], datm[2], datm[3], 4, serr);
                 double kR_val = kR(AltS, HeightEye);
-                double kOZ_val = kOZ(AltS, sunra, Lat);
+                double kOZ_val = kOZ(&swed, AltS, sunra, Lat);
                 double kW_val = kW(HeightEye, datm[1], datm[2]);
-                double ka_val = ka(AltS, sunra, Lat, HeightEye, datm[1], datm[2], datm[3], serr);
+                double ka_val = ka(&swed, AltS, sunra, Lat, HeightEye, datm[1], datm[2], datm[3], serr);
 
                 comma();
                 printf("{\"AltO\":%.17g,\"AltS\":%.17g,\"sunra\":%.17g,"
@@ -279,12 +279,12 @@ static void print_brightness(void) {
             memcpy(datm, datm_configs[id], sizeof(datm));
             double JDNDaysUT = jdn_vals[ij];
 
-            double bn_val = Bn(AltO, JDNDaysUT, AltS, sunra, lat, HeightEye, datm, helflag, serr);
-            double bm_val = Bm(AltO, azi_o, AltM, azi_m, AltS, AziS, sunra, lat, HeightEye, datm, helflag, serr);
-            double btwi_val = Btwi(AltO, azi_o, AltS, AziS, sunra, lat, HeightEye, datm, helflag, serr);
-            double bday_val = Bday(AltO, azi_o, AltS, AziS, sunra, lat, HeightEye, datm, helflag, serr);
+            double bn_val = Bn(&swed, AltO, JDNDaysUT, AltS, sunra, lat, HeightEye, datm, helflag, serr);
+            double bm_val = Bm(&swed, AltO, azi_o, AltM, azi_m, AltS, AziS, sunra, lat, HeightEye, datm, helflag, serr);
+            double btwi_val = Btwi(&swed, AltO, azi_o, AltS, AziS, sunra, lat, HeightEye, datm, helflag, serr);
+            double bday_val = Bday(&swed, AltO, azi_o, AltS, AziS, sunra, lat, HeightEye, datm, helflag, serr);
             double bcity_val = Bcity(0, datm[0]);
-            double bsky_val = Bsky(AltO, azi_o, AltM, azi_m, JDNDaysUT, AltS, AziS, sunra, lat, HeightEye, datm, helflag, serr);
+            double bsky_val = Bsky(&swed, AltO, azi_o, AltM, azi_m, JDNDaysUT, AltS, AziS, sunra, lat, HeightEye, datm, helflag, serr);
 
             comma();
             printf("{\"AltO\":%.17g,\"AziO\":%.17g,"
@@ -341,7 +341,7 @@ static void print_objectloc(void) {
 
                 strcpy(object_name, objects[io]);
                 double dret = 0;
-                int32 retval = ObjectLoc(jd_ut, dgeo, datm, object_name, Angle, helflag, &dret, serr);
+                int32 retval = ObjectLoc(&swed, jd_ut, dgeo, datm, object_name, Angle, helflag, &dret, serr);
                 if (retval == ERR)
                     continue;
 
@@ -385,7 +385,7 @@ static void print_magnitude(void) {
 
             strcpy(object_name, objects[io]);
             double dmag = 0;
-            int32 retval = Magnitude(jd_ut, dgeo, object_name, helflag, &dmag, serr);
+            int32 retval = Magnitude(&swed, jd_ut, dgeo, object_name, helflag, &dmag, serr);
             if (retval == ERR)
                 continue;
 
@@ -427,7 +427,7 @@ static void print_azaltcart(void) {
 
             strcpy(object_name, objects[io]);
             double dret[6] = {0};
-            int32 retval = azalt_cart(jd_ut, dgeo, datm, object_name, helflag, dret, serr);
+            int32 retval = azalt_cart(&swed, jd_ut, dgeo, datm, object_name, helflag, dret, serr);
             if (retval == ERR)
                 continue;
 
@@ -474,7 +474,7 @@ static void print_search(void) {
             for (int it = 0; it < n_te; it++) {
                 for (int ij = 0; ij < n_tjd; ij++) {
                     tjd_out = 0;
-                    retval = find_conjunct_sun(tjd_starts[ij], ipls[ii],
+                    retval = find_conjunct_sun(&swed, tjd_starts[ij], ipls[ii],
                         helflag, type_events[it], &tjd_out, serr);
                     comma();
                     printf("{\"test\":\"find_conjunct_sun\","
@@ -493,10 +493,10 @@ static void print_search(void) {
     {
         /* Find Venus inferior conjunction near 2453391 (Jan 2005) */
         double tjd_conj = 0;
-        find_conjunct_sun(2453350.0, SE_VENUS, helflag, 1, &tjd_conj, serr);
+        find_conjunct_sun(&swed, 2453350.0, SE_VENUS, helflag, 1, &tjd_conj, serr);
         /* Day-search from conjunction */
         strcpy(objname, "venus");
-        retval = get_heliacal_day(tjd_conj, dgeo, datm, dobs, objname,
+        retval = get_heliacal_day(&swed, tjd_conj, dgeo, datm, dobs, objname,
             helflag, 1, &thel_venus_mf, serr);
         comma();
         printf("{\"test\":\"get_heliacal_day\","
@@ -510,7 +510,7 @@ static void print_search(void) {
     double topt_venus = 0;
     {
         strcpy(objname, "venus");
-        retval = time_optimum_visibility(thel_venus_mf, dgeo, datm, dobs,
+        retval = time_optimum_visibility(&swed, thel_venus_mf, dgeo, datm, dobs,
             objname, helflag, &topt_venus, serr);
         comma();
         printf("{\"test\":\"time_optimum_visibility\","
@@ -524,7 +524,7 @@ static void print_search(void) {
         strcpy(objname, "venus");
         for (int dir = -1; dir <= 1; dir += 2) {
             double tlim = 0;
-            retval = time_limit_invisible(topt_venus, dgeo, datm, dobs,
+            retval = time_limit_invisible(&swed, topt_venus, dgeo, datm, dobs,
                 objname, helflag, dir, &tlim, serr);
             comma();
             printf("{\"test\":\"time_limit_invisible\","
@@ -539,7 +539,7 @@ static void print_search(void) {
     {
         double dret[10] = {0};
         strcpy(objname, "venus");
-        retval = get_heliacal_details(thel_venus_mf, dgeo, datm, dobs,
+        retval = get_heliacal_details(&swed, thel_venus_mf, dgeo, datm, dobs,
             objname, 1, helflag, dret, serr);
         comma();
         printf("{\"test\":\"get_heliacal_details\","

@@ -8,6 +8,10 @@
   message says "no ephemeris file serves JD …" when the date lies inside that span (a gap between
   files, or a file's lead-in before its 600-year block). `[0, 0]` remains only when no loaded
   file carries the body. (swisseph-rs/256)
+- Verified against upstream **SE3 3.01.00** (62dd0c9); no library change was needed. 3.01.00 adds
+  the `swe_ctx_*` API and fixes heliocentric fixed stars, which in C used the Sun of an earlier
+  call (up to 2.9e-6° off); the port already used the Sun at the requested date. The Swiss/JPL
+  golden suites are now generated against 3.01.00. (swisseph-rs/258)
 
 ## 0.4.1 — 2026-12-09
 

@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "swephexp.h"
+#include "sweph.h"
 #include "swejpl.h"
 
 /* J_* body index constants (swejpl.h:68-83) */
@@ -70,7 +71,7 @@ int main(void) {
 
         for (int it = 0; it < nntargs; it++) {
             int ntarg = ntargs[it];
-            int ret = swi_pleph(jd, ntarg, J_SBARY, rrd, serr);
+            int ret = swi_pleph(&swed, jd, ntarg, J_SBARY, rrd, serr);
             if (ret != 0) {
                 fprintf(stderr, "swi_pleph failed ntarg=%d jd=%.1f: %s\n",
                         ntarg, jd, serr);
@@ -85,7 +86,7 @@ int main(void) {
         }
 
         /* Geocentric Moon */
-        int ret = swi_pleph(jd, J_MOON, J_EARTH, rrd, serr);
+        int ret = swi_pleph(&swed, jd, J_MOON, J_EARTH, rrd, serr);
         if (ret != 0) {
             fprintf(stderr, "swi_pleph failed Moon/Earth jd=%.1f: %s\n", jd, serr);
         } else {

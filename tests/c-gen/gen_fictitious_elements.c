@@ -47,7 +47,7 @@ int main(void) {
             int32 fict_ifl = 0;
 
             memset(pname, 0, sizeof(pname));
-            int retc = read_elements_file(row, tjd, &tjd0, &tequ, &mano, &sema, &ecce,
+            int retc = read_elements_file(&swed, row, tjd, &tjd0, &tequ, &mano, &sema, &ecce,
                                           &parg, &node_val, &incl, pname, &fict_ifl, serr);
             if (retc == ERR) continue;
 
@@ -63,7 +63,7 @@ int main(void) {
 
             /* ── swi_osc_el_plan ─────────────────────────────────────── */
             double xp[6] = {0, 0, 0, 0, 0, 0};
-            retc = swi_osc_el_plan(tjd, xp, row, SEI_ANYBODY,
+            retc = swi_osc_el_plan(&swed, tjd, xp, row, SEI_ANYBODY,
                                    xearth, xsun, serr);
             if (retc != OK) continue;
 

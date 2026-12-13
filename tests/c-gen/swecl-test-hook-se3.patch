@@ -1,0 +1,17 @@
+--- a/swecl.c
++++ b/swecl.c
+@@ -930,6 +930,14 @@
+   return retc;
+ }
+ 
++/* swisseph-rs test-only hook (tests/c-gen/gen_eclipse.c): forwards the full dcore[0..9]
++ * array out of the static eclipse_where(), on the default context. Not part of the public API. */
++int32 swi_test_eclipse_where_dcore(double tjd_ut, int32 ipl, char *starname, int32 ifl,
++                                   double *geopos, double *dcore, char *serr)
++{
++  return eclipse_where(&swed, tjd_ut, ipl, starname, ifl, geopos, dcore, serr);
++}
++
+ /* Computes attributes of a solar eclipse for given tjd, geo. longitude, 
+  * geo. latitude, and geo. height.
+  * 

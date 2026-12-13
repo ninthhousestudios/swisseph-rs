@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "swephexp.h"
+#include "sweph.h"
 #include "swephlib.h"
 
 #define J2000 2451545.0
@@ -101,7 +102,7 @@ int main(void) {
             for (i = 0; i < n_epochs; i++) {
                 double jd = test_epochs[i];
                 double x[3] = {input[0], input[1], input[2]};
-                swi_precess(x, jd, 0, directions[d]);
+                swi_precess(&swed, x, jd, 0, directions[d]);
                 if (!first) printf(",\n");
                 first = 0;
                 printf("    {\"model\": \"%s\", \"direction\": \"%s\", "
@@ -130,7 +131,7 @@ int main(void) {
             for (i = 0; i < n_jplhor; i++) {
                 double jd = jplhor_epochs[i];
                 double x[3] = {input[0], input[1], input[2]};
-                swi_precess(x, jd, 262144, directions[d]);
+                swi_precess(&swed, x, jd, 262144, directions[d]);
                 if (!first) printf(",\n");
                 first = 0;
                 printf("    {\"model\": \"JPLHOR\", \"direction\": \"%s\", "
@@ -160,7 +161,7 @@ int main(void) {
             for (i = 0; i < n_approx; i++) {
                 double jd = jplhor_approx_epochs[i];
                 double x[3] = {input[0], input[1], input[2]};
-                swi_precess(x, jd, 524288, directions[d]);
+                swi_precess(&swed, x, jd, 524288, directions[d]);
                 if (!first) printf(",\n");
                 first = 0;
                 printf("    {\"model\": \"JPLHOR_APPROX\", \"direction\": \"%s\", "
@@ -180,7 +181,7 @@ int main(void) {
         for (i = 0; i < n_vo_epochs; i++) {
             double jd = vo_epochs[i];
             double x[3] = {input[0], input[1], input[2]};
-            swi_precess(x, jd, 0, directions[d]);
+            swi_precess(&swed, x, jd, 0, directions[d]);
             printf(",\n    {\"model\": \"VondrakOwen\", \"direction\": \"%s\", "
                    "\"jd\": %.1f, \"flags\": 0, "
                    "\"input\": [%.20e, %.20e, %.20e], "
@@ -224,7 +225,7 @@ int main(void) {
                 for (me = 0; me < n_mixed_epochs; me++) {
                     double jd = mixed_epochs[me];
                     double x[3] = {input[0], input[1], input[2]};
-                    swi_precess(x, jd, 0, directions[d]);
+                    swi_precess(&swed, x, jd, 0, directions[d]);
                     printf(",\n    {\"model\": \"%s\", \"direction\": \"%s\", "
                            "\"jd\": %.1f, \"flags\": 0, "
                            "\"input\": [%.20e, %.20e, %.20e], "
@@ -251,8 +252,8 @@ int main(void) {
             for (ri = 0; ri < n_rt_epochs; ri++) {
                 double jd = rt_epochs[ri];
                 double x[3] = {input[0], input[1], input[2]};
-                swi_precess(x, jd, 0, -1);   /* J2000 -> Date */
-                swi_precess(x, jd, 0, 1);    /* Date -> J2000 */
+                swi_precess(&swed, x, jd, 0, -1);   /* J2000 -> Date */
+                swi_precess(&swed, x, jd, 0, 1);    /* Date -> J2000 */
                 printf(",\n    {\"model\": \"roundtrip_%s\", \"direction\": \"roundtrip\", "
                        "\"jd\": %.1f, \"flags\": 0, "
                        "\"input\": [%.20e, %.20e, %.20e], "

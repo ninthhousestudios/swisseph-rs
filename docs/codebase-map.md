@@ -744,6 +744,9 @@ tests/
 │                          frame, sidereal speeds incl. the ayanamsa rate (D48). context.rs
 │                          calc_fixstar_inner: rdot after parallax, radial component replaced
 │                          before polar conversion unless Se2Semantics::fixstar_numeric_dist_speed
+│   ├── fixstar.rs::golden_fixstar_helctr_call_order — HELCTR stars as C's first call and after
+│                          a geocentric call at tjd-3000 (swisseph-rs/258, SE3 3.01.00 §28.3 e,
+│                          gen_fixstar_helctr_order.c, se3 oracle, 36 cases Swiss/JPL)
 │   ├── moshier_se3_speeds.rs — no-oracle check (swisseph-rs/229): the SE2→SE3 change of
 │                          Sun/Mars/Jupiter speeds is the same on Moshier as on Swiss (≤ 5e-8)
 │   ├── calc_topo.rs   — golden tests for SEFLG_TOPOCTR (170 cases across 3 sub-matrices, swisseph-rs/80: moshier — 90 cases, 3 observers × 5 bodies × 3 epochs incl. a SPEED3 file-boundary epoch × 2 flag shapes {speed, speed_noaberr}; sweph — 40 cases, 2 observers × 5 bodies × 2 epochs (incl. the sepl_18 SPEED3 file-boundary epoch, widened tolerance there per the documented C-state artifact) × 2 flag shapes; jpl — 40 cases, same shape as sweph; positions eps 1e-9/speeds eps 1e-7 except the sweph file-boundary widening and an OPEN-BUG widening for jpl epochs != J2000 (swisseph-rs/81 — JPL TOPOCTR diverges from C away from J2000, root cause unconfirmed) — TOPOCTR+SPEED+!NOABERR forces SPEED3 (calc.rs plaus_iflag) for the "speed" shape only; "speed_noaberr" exercises the non-SPEED3 analytic-speed path)

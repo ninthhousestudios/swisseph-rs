@@ -42,7 +42,7 @@ tests/
 
 ## Regenerating golden data
 
-Requires the two C checkouts `../swisseph` (2.10.04) and `../swisseph3` (SE3 3.00):
+Requires the two C checkouts `../swisseph` (2.10.04) and `../swisseph3` (SE3 3.01.00, tag `v3.01.00`):
 
 ```sh
 tools/regen-golden.sh                    # all generators, each against its declared oracle
@@ -52,8 +52,9 @@ GOLDEN_ORACLE=se3 tools/regen-golden.sh calc_sweph   # triage only: override the
 ```
 
 The script builds each oracle's `libswe.a` out of tree in `target/golden-oracle/{se2,se3}`
-(incremental; the checkouts are never modified) and applies `tests/c-gen/swecl-test-hook.patch`
-there (`swi_test_eclipse_where_dcore`, needed by `gen_eclipse`). Generators run from
+(incremental; the checkouts are never modified) and applies
+`tests/c-gen/swecl-test-hook-{se2,se3}.patch` there (`swi_test_eclipse_where_dcore`, needed by
+`gen_eclipse`; one patch per oracle because the internal signatures differ, see "C oracles"). Generators run from
 `tests/c-gen/` and read `swisseph-rs/ephe` (`../../ephe`); build/run logs go to
 `/tmp/swisseph-rs-regen-golden/`.
 
@@ -88,8 +89,15 @@ Upstream moved to SE3 (`../swisseph3`), which **removed Moshier** (`SEFLG_MOSEPH
 
 | Oracle | C source | Used for |
 |---|---|---|
-| `se3` | `../swisseph3` (3.00) | default for everything without Moshier |
+| `se3` | `../swisseph3` (3.01.00) | default for everything without Moshier |
 | `se2` | `../swisseph` (2.10.04 + fixes to 255717a) | Moshier, permanently; and Swiss/JPL suites whose SE3 semantics the port has not adopted yet |
+
+**Internal C functions take the state since 3.01.00** (swisseph-rs/258). Upstream moved its globals
+into `struct swe_data` and passes it as the first parameter of most `swi_*` and static functions. An
+se3 generator that calls one passes `&swed` (the default context, declared in `sweph.h`; include it
+after `swephexp.h`). Such a generator (precession, nutation, obliquity_bias, jpl_pleph,
+fictitious_elements, heliacal_internals) does not compile against se2 or an SE3 before 3.01, so
+`GOLDEN_ORACLE=se2` does not work on it. The public `swe_*` functions are unchanged.
 
 Every generator (`tests/c-gen/gen_*.c`, `tools/golden_gen.c`) declares its oracle in a first-line
 comment. A missing declaration is an error.

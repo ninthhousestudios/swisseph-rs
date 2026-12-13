@@ -2,7 +2,7 @@
 # Rebuild every C golden generator against its C oracle and regenerate tests/golden-data/*.json.
 #
 # Two oracles (see docs/golden-testing.md § "C oracles"):
-#   se3  Swiss Ephemeris 3.00   ../swisseph3   default for everything without Moshier
+#   se3  Swiss Ephemeris 3.01.00 ../swisseph3  default for everything without Moshier
 #   se2  Swiss Ephemeris 2.10.04 ../swisseph   Moshier suites (SE3 removed Moshier) and suites
 #                                              whose SE3 semantics the port has not adopted yet
 # Every generator (tests/c-gen/gen_*.c, tools/golden_gen.c) declares its oracle in a comment:
@@ -15,7 +15,8 @@
 # A generator without the line is an error.
 #
 # Each oracle is built out of tree in target/golden-oracle/<name> from the source checkout, with
-# tests/c-gen/swecl-test-hook.patch applied (gen_eclipse needs swi_test_eclipse_where_dcore); the
+# tests/c-gen/swecl-test-hook-<name>.patch applied (gen_eclipse needs swi_test_eclipse_where_dcore;
+# one patch per oracle because SE3 3.01 passes the state, `struct swe_data *`, to eclipse_where); the
 # checkouts are never modified. Incremental: only changed sources recompile.
 #
 # Ephemeris files: generators run from tests/c-gen/, so "../../ephe" is swisseph-rs/ephe (.se1).
@@ -39,7 +40,6 @@ CGEN="$ROOT/tests/c-gen"
 OUT="$ROOT/tests/golden-data"
 LOG="${TMPDIR:-/tmp}/swisseph-rs-regen-golden"
 ORACLE_DIR="$ROOT/target/golden-oracle"
-PATCH="$CGEN/swecl-test-hook.patch"
 STAMP="$OUT/oracle-commits.tsv"
 mkdir -p "$LOG" "$ORACLE_DIR"
 
@@ -74,7 +74,7 @@ stamp() {
 # Build target/golden-oracle/<name>/libswe.a from the oracle checkout (once per run).
 declare -A BUILT=() REV=()
 build_oracle() {
-    local name="$1" src dir f
+    local name="$1" src dir f patch="$CGEN/swecl-test-hook-$1.patch"
     [ -n "${BUILT[$name]:-}" ] && return 0
     src="$(oracle_src "$name")"
     REV[$name]="$(oracle_rev "$src")" || { echo "cannot read the commit of $src" >&2; return 1; }
@@ -89,7 +89,7 @@ build_oracle() {
         fi
     done
     if ! grep -q swi_test_eclipse_where_dcore "$dir/swecl.c"; then
-        patch -s -d "$dir" -p1 <"$PATCH" || { echo "cannot apply $PATCH to $name" >&2; return 1; }
+        patch -s -d "$dir" -p1 <"$patch" || { echo "cannot apply $patch to $name" >&2; return 1; }
     fi
     if ! make -C "$dir" libswe.a >"$LOG/oracle-$name.build" 2>&1; then
         echo "BUILD FAIL oracle $name (see $LOG/oracle-$name.build)" >&2; return 1
