@@ -532,6 +532,15 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Port:** `nodaps::transform_nodaps_output`; the old behaviour stays under `Se2Semantics::nodes_apsides` for the 2.10.04 Moshier goldens. Verified against 2b19744: nodaps files half, `nodes_se3`, `jpl_denum`, `ephemeris_fallback_se3`; `nodes_se3::nod_aps_speed_flag_keeps_positions` checks SPEED against no SPEED on Swiss and JPL, where the positions are bit-identical (swisseph-rs/261).
 - **Attribution:** swephprg3 §28.3 (m) (3.02.00).
 
+### D64 — heliacal conjunction search: sign change + bisection instead of Newton (upstream 2e44006, 3.01.01)
+- **Where:** `swehel.c` `find_conjunct_sun` and the new `conj_lon_diff`, `conj_is_crossing`, `conj_bisect`.
+- **Change:** the old Newton iteration stopped at any negative longitude difference and had no step limit. Now the longitude difference is sampled outwards from the mean date (`tcon[]` + n synodic periods) in steps of 1/20 synodic period, for at most one period each way, until it changes sign in the direction of the wanted conjunction (increasing for the Moon and for Mercury/Venus with event types 3/4, else decreasing); then bisection to 1e-5 day. Bodies without a `tcon[]` row (Pluto, asteroids) start at `tjd_start` and search forward only; before, C read `tcon[]` beyond its end.
+- **Effect:** evening lasts of Mercury, up to weeks. Upstream: 894 of 158040 searches change, all of them Mercury evening lasts, the rest agree within 1 s. The seed itself moves by up to 0.16 day in our old Venus/Mars rows, which moves the events by ≤ 7e-8 day.
+- **API:** `swe_heliacal_ut`, default (vis_lim) model only; the arcus visionis models do not use the search.
+- **Port:** `heliacal.rs` `find_conjunct_sun`, unconditional with no `Se2Semantics` switch: the Moshier half of `gen_heliacal` has no event cases. C returns ERR, not -2, when nothing is found, so the port's message avoids the words that `is_retryable` matches. Goldens: `find_conjunct_sun` for Moon..Pluto × event types 1–4 × 4 dates, and events 17–19 (Mercury at São Paulo 2015 and 1962, Vesta). The dates depend on the atmosphere: with the generator's `datm` the two Mercury events fall on 17 Sep 2015 and 23 Sep 1962 UT; with `datm` all 0, on 19 and 25 Sep (upstream's commit message says 20 and 26 Sep, settings not stated). Rust equals C in both (swisseph-rs/262).
+- **Oracle:** `heliacal_files.json` and `heliacal_internals.json` are stamped 2e44006, not the checkout's 2b19744, because 3.02.00 also moves them through changes not ported yet (swisseph-rs/266 `ObjectLoc`, swisseph-rs/267 `swe_rise_trans`). swisseph-rs/267 regenerates them.
+- **Attribution:** swephprg3 §28.4 (a) (3.01.01).
+
 ---
 
 ## 11. JPL (swejpl.c)
@@ -643,3 +652,4 @@ in `gen_heliacal.c`. Every other se3 JSON is byte-identical, and the golden suit
 | D61 | built-in Kronos semi-axis | UNDOCUMENTED (upstream 7a3526e) | `swe_calc` SE_KRONOS without `seorbel.txt` | ≤ 0.026° in 1300–2400; ported (253) |
 | D62 | heliacal latitude limit | §29.3 a, §8.17 (upstream 186f5fc) | `swe_heliacal_ut` | ERR for \|lat\| ≥ 90 − ε − 0.6 (~65.95°); ported (254) |
 | D63 | `swe_nod_aps` + SPEED | §28.3 m (upstream f36abaa) | `swe_nod_aps` descending node, perihelion, aphelion | ≤ 7e-4° (Jupiter's node), else ≤ 1.5e-5°; ported (261) |
+| D64 | heliacal conjunction search | §28.4 a (upstream 2e44006) | `swe_heliacal_ut`, default model | Mercury evening lasts, up to weeks; ported (262) |

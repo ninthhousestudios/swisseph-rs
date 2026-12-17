@@ -464,24 +464,22 @@ static void print_search(void) {
     printf("\"search\":[");
     first_item = 1;
 
-    /* ── find_conjunct_sun: Venus/Mars × TypeEvent {1,2} × tjd_start ── */
+    /* ── find_conjunct_sun: Moon..Pluto × TypeEvent 1..4 × tjd_start. The last two starts
+     * are 30 d before the Mercury evening lasts of swisseph-rs/262; Pluto has no tcon[] row ── */
     {
-        int ipls[] = {SE_VENUS, SE_MARS};
-        int type_events[] = {1, 2};
-        double tjd_starts[] = {2453000.0, 2451545.0};
-        int n_ipl = 2, n_te = 2, n_tjd = 2;
-        for (int ii = 0; ii < n_ipl; ii++) {
-            for (int it = 0; it < n_te; it++) {
-                for (int ij = 0; ij < n_tjd; ij++) {
+        double tjd_starts[] = {2453000.0, 2451545.0, 2457236.5, 2437890.5};
+        for (int ipl = SE_MOON; ipl <= SE_PLUTO; ipl++) {
+            for (int te = 1; te <= 4; te++) {
+                for (int ij = 0; ij < 4; ij++) {
                     tjd_out = 0;
-                    retval = find_conjunct_sun(&swed, tjd_starts[ij], ipls[ii],
-                        helflag, type_events[it], &tjd_out, serr);
+                    retval = find_conjunct_sun(&swed, tjd_starts[ij], ipl,
+                        helflag, te, &tjd_out, serr);
                     comma();
                     printf("{\"test\":\"find_conjunct_sun\","
                            "\"ipl\":%d,\"TypeEvent\":%d,"
                            "\"tjd_start\":%.17g,\"retval\":%d,"
                            "\"tjd_out\":%.17g}\n",
-                           ipls[ii], type_events[it],
+                           ipl, te,
                            tjd_starts[ij], retval, tjd_out);
                 }
             }

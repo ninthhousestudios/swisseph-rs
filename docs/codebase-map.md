@@ -508,7 +508,7 @@ src/
 │                          (width_moon/length_moon/q_yallop/yallop_grade), deter_tav,
 │                          heliacal_pheno_ut (visibility-window search + DeterTAV sampling).
 │                          **Layer 5 — event search infrastructure** (7/8): get_synodic_period,
-│                          TCON table, find_conjunct_sun (Pluto → Err, not C's OOB read),
+│                          TCON table, find_conjunct_sun (sign-change search + bisection, D64),
 │                          get_asc_obl/get_asc_obl_diff/get_asc_obl_with_sun (oblique-ascension
 │                          bracket+bisection), get_heliacal_day (adaptive day/minute stepping),
 │                          get_acronychal_day (photopic-forced convergence),
@@ -530,8 +530,7 @@ src/
 │                          Sun/Moon rejection, TypeEvent validation, acronychal 5/6→3/4 remapping
 │                          for arc_vis, synodic-period retry loop with MAX_COUNT_SYNPER=5 or
 │                          LONG_SEARCH=1M, SEARCH_1_PERIOD post-hoc rejection).
-│                          **Deviations from C**: find_conjunct_sun returns Err for Pluto (C has
-│                          latent TCON OOB read); arc_vis dret[1..2] explicitly zeroed (C leaves
+│                          **Deviations from C**: arc_vis dret[1..2] explicitly zeroed (C leaves
 │                          uninitialized); arc_vis sanity bound uses tjd_start not stale loop var;
 │                          moon_event_arc_vis strips TOPOCTR from pheno_ut flags (geocentric
 │                          quantity, C uses global swe_set_topo).
@@ -875,9 +874,9 @@ tests/
 │                          battery 36 cases (alt×TempE×PresE, asserts AppAltfromTopoAlt +
 │                          TopoAltfromAppAlt at 1e-12); optic battery 20 cases (B×4 dobs configs
 │                          {default,age60,binocular,optical_params}, asserts CVA + PupilDia +
-│                          OpticFactor{intensity,background} at 1e-12); search battery 13 cases
-│                          (swisseph-rs/110, sub-task 7/8): find_conjunct_sun 8 cases (Venus/Mars ×
-│                          TypeEvent {1,2} × tjd_start {2453000,2451545}), get_heliacal_day 1 case
+│                          OpticFactor{intensity,background} at 1e-12); search battery 149 cases
+│                          (swisseph-rs/110, sub-task 7/8): find_conjunct_sun 144 cases (Moon..Pluto ×
+│                          TypeEvent 1–4 × 4 tjd_start, swisseph-rs/262), get_heliacal_day 1 case
 │                          (Venus morning first from conjunction seed), time_optimum_visibility 1
 │                          case, time_limit_invisible 2 cases (dir=±1), get_heliacal_details 1 case
 │                          (Venus te=1), all at Cairo observer, eps 2e-5 day.

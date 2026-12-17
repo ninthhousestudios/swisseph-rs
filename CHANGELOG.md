@@ -18,6 +18,12 @@
   those without. Jupiter's descending node changes by up to 7e-4° and 0.018°/day in longitude
   speed, the other points checked by up to 1.5e-5°. The ascending node and the Moon's points are
   unchanged (D63, swisseph-rs/261).
+- **Fixed (SE3 3.01.01 §28.4 a):** `heliacal_ut` could start its search up to weeks away from the
+  conjunction with the Sun near Mercury's stations, so evening lasts of Mercury came out too early
+  or were missed (São Paulo, start 1 Sep 2015, default atmosphere: 3 Sep instead of 19 Sep). The conjunction is now
+  found by a sign-change search and bisection. Other events move by less than 0.01 s in our
+  goldens. Asteroids, given by number, now work as objects for morning first and evening last,
+  instead of returning an error (D64, swisseph-rs/262).
 
 ## 0.4.1 — 2026-12-09
 

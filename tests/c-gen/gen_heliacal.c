@@ -547,6 +547,7 @@ int main(void) {
         double dgeo_lat659[3] = {0.0, 65.9, 0.0};
         double dgeo_lat66n[3] = {0.0, 66.0, 0.0};
         double dgeo_lat66s[3] = {0.0, -66.0, 0.0};
+        double dgeo_saopaulo[3] = {-46.633, -23.55, 0.0};
 
         struct event_case {
             const char *obj;
@@ -586,6 +587,12 @@ int main(void) {
             {"venus", 1, 2415020.6, dgeo_lat66s, SEFLG_SWIEPH, "venus_mf_lat66s_err"},
             {"moon", 3, 2415020.6, dgeo_lat66n, SEFLG_SWIEPH, "moon_ef_lat66n_err"},
             {"venus", 1, 2415020.6, dgeo_lat66s, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "venus_mf_lat66s_vr_err"},
+            /* 17-19: conjunction search (SE3 3.01.01, upstream 2e44006, swisseph-rs/262):
+             * Mercury evening lasts that the old Newton iteration placed weeks off, and
+             * Vesta, which has no tcon[] row */
+            {"mercury", 2, 2457266.5, dgeo_saopaulo, SEFLG_SWIEPH, "mercury_el_saopaulo_2015"},
+            {"mercury", 2, 2437920.5, dgeo_saopaulo, SEFLG_SWIEPH, "mercury_el_saopaulo_1962"},
+            {"4", 1, 2457266.5, dgeo, SEFLG_SWIEPH, "vesta_mf_cairo"},
         };
         int ncases = sizeof(cases) / sizeof(cases[0]);
 

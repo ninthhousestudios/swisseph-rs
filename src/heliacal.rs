@@ -2380,9 +2380,63 @@ const TCON: [f64; 18] = [
     2451568.0, 2451753.0, // Neptune
 ];
 
-/// Internal: finds the Julian day of the conjunction (or opposition, for
-/// acronychal events) between `ipl` and the Sun nearest after `tjd_start`,
-/// seeded from a lookup table (`TCON`) of known conjunction epochs.
+/// Longitude of `ipl` minus longitude of the Sun minus `daspect`, in (-180, 180]
+/// (C `conj_lon_diff`).
+fn conj_lon_diff(
+    eph: &Ephemeris,
+    tjd: f64,
+    ipl: Body,
+    epheflag: CalcFlags,
+    daspect: f64,
+) -> Result<f64, Error> {
+    let x = eph.calc(tjd, ipl, epheflag)?;
+    let xs = eph.calc(tjd, Body::Sun, epheflag)?;
+    let ds = normalize_degrees(x.data[0] - xs.data[0] - daspect);
+    Ok(if ds > 180.0 { ds - 360.0 } else { ds })
+}
+
+/// Whether the longitude difference passes through 0 between `ds1` (earlier) and `ds2`
+/// (later), upwards if `increasing`, else downwards. The jump at ±180° is not a crossing
+/// (C `conj_is_crossing`).
+fn conj_is_crossing(ds1: f64, ds2: f64, increasing: bool) -> bool {
+    if increasing {
+        ds1 < 0.0 && ds2 >= 0.0 && ds2 - ds1 < 180.0
+    } else {
+        ds1 > 0.0 && ds2 <= 0.0 && ds1 - ds2 < 180.0
+    }
+}
+
+/// Bisects the crossing between `t1` (where the difference is `ds1`) and `t2` to 1e-5 day
+/// (C `conj_bisect`).
+fn conj_bisect(
+    mut t1: f64,
+    mut t2: f64,
+    ds1: f64,
+    lon_diff: impl Fn(f64) -> Result<f64, Error>,
+) -> Result<f64, Error> {
+    while t2 - t1 > 1e-5 {
+        let tm = (t1 + t2) / 2.0;
+        if (lon_diff(tm)? > 0.0) == (ds1 > 0.0) {
+            t1 = tm;
+        } else {
+            t2 = tm;
+        }
+    }
+    Ok((t1 + t2) / 2.0)
+}
+
+/// Steps of the conjunction search per synodic period (C `CONJ_NSTEP`).
+const CONJ_NSTEP: i32 = 20;
+
+/// Internal: finds the Julian day of the conjunction of `ipl` with the Sun (opposition for
+/// Mars and beyond with `type_event` 3/4) that seeds a heliacal event search: inferior
+/// conjunction of Mercury/Venus for events 1/2, superior for 3/4.
+///
+/// The true conjunction nearest to the first mean date (`TCON` + n synodic periods) after
+/// `tjd_start` is searched outwards from that date in steps of 1/20 synodic period, as a sign
+/// change of the longitude difference in the direction of that kind of conjunction, then
+/// bisected. Bodies without a `TCON` row (Pluto, asteroids) are searched forward from
+/// `tjd_start`. (SE3 3.01.01; D64 in `docs/c-ref-se3-delta.md`.)
 pub fn find_conjunct_sun(
     eph: &Ephemeris,
     tjd_start: f64,
@@ -2390,47 +2444,65 @@ pub fn find_conjunct_sun(
     epheflag: CalcFlags,
     type_event: i32,
 ) -> Result<f64, Error> {
-    let ipl_idx = ipl.to_raw_id() as usize;
-
-    // Pluto (index 9) has no TCON row — latent C out-of-bounds bug.
-    if ipl_idx > 8 {
-        return Err(Error::CError(format!(
-            "find_conjunct_sun: body {} not supported (no TCON entry beyond Neptune)",
-            ipl_idx,
-        )));
-    }
-
-    let daspect = if ipl_idx >= 4 && type_event >= 3 {
+    let ipl_id = ipl.to_raw_id();
+    let daspect = if ipl_id >= Body::Mars.to_raw_id() && type_event >= 3 {
         180.0
     } else {
         0.0
     };
-
-    let i = (type_event - 1) / 2 + (ipl_idx as i32) * 2;
-    let tjd0 = TCON[i as usize];
     let dsynperiod = get_synodic_period(ipl);
 
-    let mut tjdcon = tjd0 + (((tjd_start - tjd0) / dsynperiod).floor() + 1.0) * dsynperiod;
+    let tjdcon = if (Body::Moon.to_raw_id()..=Body::Neptune.to_raw_id()).contains(&ipl_id) {
+        let tjd0 = TCON[((type_event - 1) / 2 + ipl_id * 2) as usize];
+        tjd0 + (((tjd_start - tjd0) / dsynperiod).floor() + 1.0) * dsynperiod
+    } else {
+        tjd_start
+    };
 
-    let efl = epheflag & calc::EPHMASK | CalcFlags::SPEED;
-    let mut ds = 100.0_f64;
-    let mut niter = 0;
-    while ds > 0.5 {
-        let x = eph.calc(tjdcon, ipl, efl)?;
-        let xs = eph.calc(tjdcon, Body::Sun, efl)?;
-        ds = normalize_degrees(x.data[0] - xs.data[0] - daspect);
-        if ds > 180.0 {
-            ds -= 360.0;
+    // The Moon, and the inner planets at superior conjunction, overtake the Sun.
+    let increasing =
+        ipl == Body::Moon || (matches!(ipl, Body::Mercury | Body::Venus) && type_event >= 3);
+
+    let efl = epheflag & calc::EPHMASK;
+    let lon_diff = |t: f64| conj_lon_diff(eph, t, ipl, efl, daspect);
+    let dstep = dsynperiod / f64::from(CONJ_NSTEP);
+
+    // Outer ends of the searched span and the longitude differences there.
+    let (mut t_fwd, mut t_back) = (tjdcon, tjdcon);
+    let mut ds_fwd = lon_diff(tjdcon)?;
+    let mut ds_back = ds_fwd;
+    for _ in 0..CONJ_NSTEP {
+        let mut found: Option<f64> = None;
+
+        let t = t_fwd + dstep;
+        let ds = lon_diff(t)?;
+        if conj_is_crossing(ds_fwd, ds, increasing) {
+            found = Some(conj_bisect(t_fwd, t, ds_fwd, lon_diff)?);
         }
-        tjdcon -= ds / (x.data[3] - xs.data[3]);
-        niter += 1;
-        if niter > 10_000 {
-            return Err(Error::CError(
-                "find_conjunct_sun: convergence failure".into(),
-            ));
+        (t_fwd, ds_fwd) = (t, ds);
+
+        // Backward only from a mean date, not from tjd_start itself.
+        if tjdcon != tjd_start {
+            let t = t_back - dstep;
+            let ds = lon_diff(t)?;
+            if conj_is_crossing(ds, ds_back, increasing) {
+                let tc = conj_bisect(t, t_back, ds, lon_diff)?;
+                // Of two conjunctions at the same step, the one nearer to the mean date.
+                if found.is_none_or(|tf| (tc - tjdcon).abs() < (tf - tjdcon).abs()) {
+                    found = Some(tc);
+                }
+            }
+            (t_back, ds_back) = (t, ds);
+        }
+
+        if let Some(tc) = found {
+            return Ok(tc);
         }
     }
-    Ok(tjdcon)
+    // ERR in C, not -2: the wording must not match `is_retryable` in `heliacal_ut`.
+    Err(Error::CError(format!(
+        "no conjunction with the sun within one synodic period of JD {tjdcon:.1}"
+    )))
 }
 
 // §2: Oblique-ascension machinery

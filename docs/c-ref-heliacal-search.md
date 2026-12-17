@@ -144,6 +144,10 @@ search. **There is no `SE_PLUTO` (index 9) row** — the table has only 9 body-p
 `get_synodic_period` supports Pluto, but `tcon[]` does not have a slot for it.
 
 ### `find_conjunct_sun(tjd_start, ipl, helflag, TypeEvent, *tjd, serr) -> OK/ERR` — 2579–2602
+**This section describes 2.10.04 (through 3.01.00).** SE3 3.01.01 replaced the Newton iteration
+with a sign-change search and bisection, and supports bodies without a `tcon[]` row; the port
+follows that version (D64 in `c-ref-se3-delta.md`, swisseph-rs/262).
+
 Finds the next Sun–object conjunction (Mercury/Venus, inferior or superior) or
 conjunction/opposition (Mars and beyond) after `tjd_start`, via Newton iteration on ecliptic
 longitude difference.
@@ -1141,10 +1145,8 @@ dret[2]: end of visibility   (Julian day, UT; 0 if SE_HELFLAG_AV[KIND] any varia
   `heliacal_ut_arc_vis`) — never port debug output.
 
 ### Other gotchas worth flagging explicitly during implementation review
-- **`tcon[]` has no Pluto row** (§1) — a latent C out-of-bounds-read risk if `find_conjunct_sun`
-  is ever reached with `ipl == SE_PLUTO`; the Rust port must not reproduce undefined behavior
-  here (extend the table with a documented value, or return an explicit error/`Result::Err` for
-  Pluto through this code path, and note the deviation).
+- **`tcon[]` has no Pluto row** (§1) — an out-of-bounds read in C through 3.01.00. Since 3.01.01
+  Pluto and asteroids are searched forward from `tjd_start`; the port does the same (D64).
 - **`get_acronychal_day`** (§3) and **`heliacal_ut_arc_vis`'s inner Sun rise/set call** (§6 step
   5) both call `my_rise_trans` without checking for a `-2` (circumpolar/no-rise-or-set) return —
   only `== ERR` is checked. A Rust port should decide explicitly how to handle this (propagate
