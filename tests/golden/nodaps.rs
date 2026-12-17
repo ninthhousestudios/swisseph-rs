@@ -83,7 +83,7 @@ fn ephemeris_for(
 /// speed) of the given node/apsis `point`.
 ///
 /// Positions match C to ~3e-11° on all three backends (swisseph-rs/187 fixed the
-/// double frame bias, the missing nutation-rate term and C's stale save area —
+/// double frame bias, the missing nutation-rate term and 2.10.04's stale save area —
 /// docs/swisseph-c-potential-bugs.md §8, §12). Speeds are central differences of
 /// those positions (`dt` = 1e-4 d for the Moon), so a ~2e-11° position residual
 /// shows up as ~2.6e-7°/day on the Moon's perigee/apogee. The descending-node speed
@@ -185,8 +185,8 @@ fn load() -> GoldenData {
 ///
 /// Raw geometry and apparent output alike match C to ~2e-13° / ~4e-9°/day, for every
 /// point, including Jupiter's ill-conditioned descending node (docs/swisseph-c-potential-bugs.md §7).
-/// The apparent descending node used to need 1e-3°. That gap was C's no-op save-area
-/// restore (§12), not FP-ordering noise (swisseph-rs/187).
+/// The apparent descending node used to need 1e-3°. That gap was 2.10.04's no-op save-area
+/// restore (§12, fixed in SE3 3.02.00), not FP-ordering noise (swisseph-rs/187, 261).
 fn tolerance(k: usize) -> f64 {
     if k >= 3 { 1e-8 } else { 1e-9 }
 }

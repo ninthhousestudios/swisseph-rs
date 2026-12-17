@@ -402,7 +402,10 @@ sun_bary (sweplan batch-fetches both), JPL uses original-epoch sun_bary
 (swi_pleph only re-fetches earth). Both backends match C at standard golden
 tolerance (1e-9° position, 1e-7°/day speed). Found during swisseph-rs/96.
 
-## 12. swe_nod_aps: the "restore save area" call is a no-op for planets
+## 12. swe_nod_aps: the "restore save area" call is a no-op for planets (fixed in SE3 3.02.00)
+
+**Status:** fixed upstream in f36abaa (SE3 3.02.00): the restore now recomputes `ipli` at `tjd_et`
+instead of `SE_SUN`. The text below describes 2.10.04 through 3.01.x.
 
 **Location:** `swecl.c` `swe_nod_aps()` output transform, aberration-speed step (lines
 ~5511-5545).
@@ -417,13 +420,14 @@ So every later point in the 4-point loop uses the Earth/Sun at the *previous* po
 `tjd_et - dt`, both in "to barycenter" (`xp += xsun`) and inside `swi_deflect_light`.
 
 **Impact:** For planets, the descending node, perihelion and aphelion are computed with a Sun
-that is light-time stale (tens of seconds to minutes). This gives up to ~1e-4° when a point lies
+that is light-time stale (tens of seconds to minutes). This gives up to ~7e-4° when a point lies
 near the Sun, because of the deflection. The ascending node and the Moon are unaffected (the
 Moon's `iflg0` has no HELCTR, so its restore works). The same happens in the mean branch.
 
-**Our Rust code:** `nodaps::transform_nodaps_output` reproduces it deterministically. After a
-point's aberration-speed step it carries `frame_ret`'s Sun/Earth into the following points
-(`xsun`/`xear`), only for `ipli != Moon`. The deflection also ports C's light-time retardation
+**Our Rust code:** `nodaps::transform_nodaps_output` uses the Earth and Sun at `tjd_et` for all
+four points, as 3.02.00 does (D63 in `c-ref-se3-delta.md`, swisseph-rs/261). Only under
+`Se2Semantics::nodes_apsides` (the 2.10.04 oracle) does it carry `frame_ret`'s Sun/Earth into the
+following points (`xsun`/`xear`), for `ipli != Moon`. The deflection also ports C's light-time retardation
 of the Sun (`corrections::deflect_light_sun_retarded`), which `deflect_light` omits.
 (swisseph-rs/187)
 

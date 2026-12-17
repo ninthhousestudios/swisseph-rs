@@ -315,6 +315,9 @@ fn expected_kind(scenario: &str, body: Body, serr: &str) -> ErrorKind {
         || serr.contains("not available at JD")
         // C's stale message when a light-time point lands before de200 (fictitious body).
         || serr.contains("geographic position has not been set")
+        // C 3.02.00 returns ERR without a message for a fictitious body outside the built-in
+        // range in an empty dir (before: "sepl_*.se3' not found", plus a seorbel.txt notice).
+        || (serr.is_empty() && scenario == "empty" && matches!(body, Body::Fictitious(_)))
     {
         // D52/D56: no file serves the date, or the date is outside the body's range.
         ErrorKind::BeyondEphemerisLimits

@@ -524,6 +524,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Port:** `heliacal.rs` `heliacal_ut` (`HEL_LAT_REFRACTION`), unconditional with no `Se2Semantics` switch: the se2-pinned Moshier half of `gen_heliacal` has no event cases, and every heliacal generator uses latitudes ≤ 47.4°. deltaT comes from `effective_config(epheflag & (JPLEPH|SWIEPH))` and the obliquity from `calc_ecl_nut`, as C does. `gen_heliacal.c` events 12–16 (files half, SE3): Venus morning first at 65.9° N (found, = setest 9.3.9), at 66° N and 66° S (ERR, = 9.3.10–11), the Moon at 66° N, and VR at 66° S (ERR). At jd 2415020.6 the port gives latmax 65.948, and C prints 65.95 (swisseph-rs/254).
 - **Attribution:** swephprg3 §29.3 (a), §8.17 (3.00.01).
 
+### D63 — `swe_nod_aps` with SPEED: Earth and Sun restored after the t − dt call (upstream f36abaa, 3.02.00)
+- **Where:** `swecl.c` `nod_aps_end` (3.02.00; `swe_ctx_nod_aps` in f36abaa), aberration-speed step of the 4-point loop.
+- **Change:** the call that restores the save area after `swe_calc(tjd_et - dt, ipli, ..)` is `swe_calc(tjd_et, ipli, ..)` instead of `swe_calc(tjd_et, SE_SUN, ..)`. The old call did not touch the Earth and Sun for `ipli != SE_MOON`, so each point after the first used those of the previous point's `tjd_et - dt` (`swisseph-c-potential-bugs.md` §12).
+- **Effect:** descending node, perihelion and aphelion with SPEED: in our goldens the largest shift is Jupiter's descending node, which lies near the Sun and gets strong deflection: 4.7e-4° geocentric (1950; 1.2e-4° at J2000, the figure upstream quotes) and 7.0e-4° with BARYCTR (J2000). Everything else measured is ≤ 1.5e-5°; Jupiter's descending-node longitude speed up to 0.018 °/d. Positions with SPEED now equal those without. The ascending node and the Moon are unchanged.
+- **API:** `swe_nod_aps[_ut]` + SPEED, mean and osculating.
+- **Port:** `nodaps::transform_nodaps_output`; the old behaviour stays under `Se2Semantics::nodes_apsides` for the 2.10.04 Moshier goldens. Verified against 2b19744: nodaps files half, `nodes_se3`, `jpl_denum`, `ephemeris_fallback_se3`; `nodes_se3::nod_aps_speed_flag_keeps_positions` checks SPEED against no SPEED on Swiss and JPL, where the positions are bit-identical (swisseph-rs/261).
+- **Attribution:** swephprg3 §28.3 (m) (3.02.00).
+
 ---
 
 ## 11. JPL (swejpl.c)
@@ -634,3 +642,4 @@ in `gen_heliacal.c`. Every other se3 JSON is byte-identical, and the golden suit
 | D60 | raw `SEFLG_MOSEPH` 4 | §2.3 (upstream 8dd922f) | `swe_calc*` / `plaus_iflag` callers passing 4 | return flags only; not adopted (251) |
 | D61 | built-in Kronos semi-axis | UNDOCUMENTED (upstream 7a3526e) | `swe_calc` SE_KRONOS without `seorbel.txt` | ≤ 0.026° in 1300–2400; ported (253) |
 | D62 | heliacal latitude limit | §29.3 a, §8.17 (upstream 186f5fc) | `swe_heliacal_ut` | ERR for \|lat\| ≥ 90 − ε − 0.6 (~65.95°); ported (254) |
+| D63 | `swe_nod_aps` + SPEED | §28.3 m (upstream f36abaa) | `swe_nod_aps` descending node, perihelion, aphelion | ≤ 7e-4° (Jupiter's node), else ≤ 1.5e-5°; ported (261) |

@@ -12,6 +12,12 @@
   the `swe_ctx_*` API and fixes heliocentric fixed stars, which in C used the Sun of an earlier
   call (up to 2.9e-6° off); the port already used the Sun at the requested date. The Swiss/JPL
   golden suites are now generated against 3.01.00. (swisseph-rs/258)
+- **Fixed (SE3 3.02.00 §28.3 m):** `nod_aps` with `CalcFlags::SPEED` computed the descending node,
+  perihelion and aphelion of planets and asteroids with the Earth and Sun of a slightly earlier
+  time (the previous point's light-time), as C did before 3.02.00. Positions with `SPEED` now equal
+  those without. Jupiter's descending node changes by up to 7e-4° and 0.018°/day in longitude
+  speed, the other points checked by up to 1.5e-5°. The ascending node and the Moon's points are
+  unchanged (D63, swisseph-rs/261).
 
 ## 0.4.1 — 2026-12-09
 

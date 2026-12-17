@@ -138,8 +138,10 @@ pub struct Se2Semantics {
     /// the ephemeris DE number (D24); in `nod_aps`, the mean perihelion/aphelion latitude speed
     /// left as an auxiliary position (D25), the J2000 obliquity for the ecliptic-to-equator
     /// step with `J2000` (D26), the frame bias applied twice to the osculating samples (D27),
-    /// nutation kept with `J2000`/`SIDEREAL` (D28), and the obliquity cache of a preceding
-    /// `swe_calc` emulated by `nod_aps_after_calc` (D15); no obliquity rate in the equatorial
+    /// nutation kept with `J2000`/`SIDEREAL` (D28), the obliquity cache of a preceding
+    /// `swe_calc` emulated by `nod_aps_after_calc` (D15), and with `SPEED` the Earth and Sun
+    /// of the previous point's `t - dt` used for every point after the first (D63,
+    /// swisseph-rs/261); no obliquity rate in the equatorial
     /// speed of the true node and osculating apogee (D29); and the interpolated apsides'
     /// light-time correction skipping x (D30).
     pub nodes_apsides: bool,

@@ -219,7 +219,7 @@ speed factor; se3 suites jpl_moon_edge, calc_helctr and pctr files halves, helct
 with mean sidereal time on the mean equator and no frame bias, and the 2.10.04 Earth radius and
 flattening; se3 suites asteroid, plmoon, azalt, heliacal_internals and the calc_topo, heliacal and
 pheno files halves); `nodes_apsides` (swisseph-rs/233: SE2 mean node/apogee correction table,
-`nod_aps` without the D25-D28 fixes and with the `nod_aps_after_calc` obliquity leak, no
+`nod_aps` without the D25-D28 and D63 fixes and with the `nod_aps_after_calc` obliquity leak, no
 equatorial obliquity rate on the true node, intp apsides light-time skipping x; se3 suites
 nodes_se3 and the nodaps, truenode and intp_apsides files halves); `eclipses` (swisseph-rs/234:
 SE2 full lunar radius for the umbra, `attr[8] = attr[0]`, two-pass `eclipse_where` place, Earth

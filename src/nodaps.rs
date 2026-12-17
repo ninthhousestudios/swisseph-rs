@@ -758,15 +758,14 @@ pub(crate) fn transform_nodaps_output(
         None
     };
 
-    // C's `xsun` points at the barycentric-Sun save area. The aberration-speed
-    // step's `swe_calc(tjd_et - dt, ipli, iflg0)` overwrites it, and the
-    // "restore" `swe_calc(tjd_et, SE_SUN, iflg0)` is a no-op whenever `iflg0`
-    // carries HELCTR (every `ipli != Moon`): heliocentric Sun returns zeros
-    // before touching the save area (sweph.c:866; obliquity/nutation ARE
-    // refreshed, sweph.c:672-676). So points after the first add the Sun at the
-    // previous point's `tjd_et - dt` (swecl.c:5534-5545; swisseph-rs/187).
-    // `swi_deflect_light` reads the same save area (`pedp->x`, `psdp->x`), so
-    // the Earth used for deflection goes stale the same way.
+    // Earth and Sun at `tjd_et`, used by "to barycenter" and the deflection of all four
+    // points. C keeps them in its save area, which the aberration-speed step's
+    // `swe_calc(tjd_et - dt, ipli, iflg0)` overwrites. SE3 3.02.00 restores them by
+    // recomputing `ipli` at `tjd_et` (D63, swisseph-rs/261). Earlier versions restored with
+    // SE_SUN, a no-op whenever `iflg0` carries HELCTR (every `ipli != Moon`), so each point
+    // after the first used the Earth and Sun of the previous point's `tjd_et - dt`
+    // (swisseph-c-potential-bugs.md §12, swisseph-rs/187). `Se2Semantics::nodes_apsides`
+    // keeps that for the 2.10.04 oracle.
     let mut xsun = frame0.sun_bary;
     let mut xear = frame0.xear;
 
@@ -836,7 +835,7 @@ pub(crate) fn transform_nodaps_output(
         let dt = r * AUNIT / CLIGHT / 86400.0;
         if do_defl {
             // C's `swi_deflect_light` reads the save-area Earth/Sun (`xear`/
-            // `xsun`, possibly stale — see above), not the HELCTR/BARYCTR-selected
+            // `xsun`, see above), not the HELCTR/BARYCTR-selected
             // `xobs`, and retards the Sun by `dt` (sweph.c:3743-3776).
             let mut earth_helio = [0.0f64; 6];
             for i in 0..6 {
@@ -856,7 +855,7 @@ pub(crate) fn transform_nodaps_output(
                 for i in 0..3 {
                     xp[i + 3] += xobs[i + 3] - xobs_ret[i + 3];
                 }
-                if ipli != Body::Moon {
+                if eph.config().se2_semantics.nodes_apsides && ipli != Body::Moon {
                     xsun = frame_ret.sun_bary;
                     xear = frame_ret.xear;
                 }

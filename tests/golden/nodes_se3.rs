@@ -219,3 +219,99 @@ fn golden_nodes_se3_after_calc() {
     }
     report(&failures);
 }
+
+/// Largest position difference (longitude/latitude in deg, distance in AU) between `nod_aps`
+/// with and without SPEED, over all four points. Fails on a case above `eps`, if given.
+fn max_speed_flag_shift(
+    source: EphemerisSource,
+    sem: swisseph::Se2Semantics,
+    eps: Option<f64>,
+) -> f64 {
+    let eph = Ephemeris::new(EphemerisConfig {
+        ephemeris_source: source,
+        jpl_filename: (source == EphemerisSource::Jpl).then(|| "de441.eph".into()),
+        se2_semantics: sem,
+        ..crate::se3_config()
+    })
+    .expect("ephemeris (ephe/se3, de441.eph)");
+    let backend = if source == EphemerisSource::Jpl {
+        CalcFlags::JPLEPH
+    } else {
+        CalcFlags::SWIEPH
+    };
+    let mut max = 0.0f64;
+    let mut failures = Vec::new();
+    for body in [
+        Body::Sun,
+        Body::Moon,
+        Body::Mercury,
+        Body::Mars,
+        Body::Jupiter,
+        Body::Pluto,
+        Body::Chiron,
+    ] {
+        for method in [
+            NodApsMethod::MEAN,
+            NodApsMethod::OSCU,
+            NodApsMethod::OSCU_BAR,
+        ] {
+            for frame in [
+                CalcFlags::empty(),
+                CalcFlags::J2000,
+                CalcFlags::HELCTR,
+                CalcFlags::BARYCTR,
+            ] {
+                for jd in [2_415_020.5, 2_451_545.0, 2_460_310.5] {
+                    let flags = backend | frame;
+                    let label = format!("{source:?} {body:?} {method:?} {frame:?} jd={jd}");
+                    let run = |f| {
+                        let r = eph
+                            .nod_aps(jd, body, f, method)
+                            .unwrap_or_else(|e| panic!("{label}: {e}"));
+                        [r.ascending, r.descending, r.perihelion, r.aphelion]
+                    };
+                    let (with, without) = (run(flags | CalcFlags::SPEED), run(flags));
+                    for (point, (a, b)) in ["asc", "desc", "peri", "aphe"]
+                        .iter()
+                        .zip(with.iter().zip(&without))
+                    {
+                        for k in 0..3 {
+                            let mut d = (a[k] - b[k]).abs();
+                            if k == 0 {
+                                d = d.min(360.0 - d);
+                            }
+                            max = max.max(d);
+                            if eps.is_some_and(|eps| d > eps) {
+                                failures.push(format!("{label} {point}[{k}]: {d:.3e}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    report(&failures);
+    max
+}
+
+/// D63: SPEED does not change the positions of any of the four points. Under the SE 2.10.04
+/// rule it did, so the same comparison must show a shift there.
+#[test]
+fn nod_aps_speed_flag_keeps_positions() {
+    for source in [EphemerisSource::Swiss, EphemerisSource::Jpl] {
+        let se3 = max_speed_flag_shift(source, swisseph::Se2Semantics::default(), Some(1e-10));
+        let se2 = max_speed_flag_shift(
+            source,
+            swisseph::Se2Semantics {
+                nodes_apsides: true,
+                ..swisseph::Se2Semantics::default()
+            },
+            None,
+        );
+        eprintln!("{source:?}: max shift SE3 {se3:.3e}, SE2 {se2:.3e}");
+        assert!(
+            se2 > 1e-5,
+            "{source:?}: the SE2 rule shifts positions: {se2:.3e}"
+        );
+    }
+}
