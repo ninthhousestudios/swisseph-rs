@@ -884,7 +884,9 @@ Seven-step geometric procedure (full derivation in the C comment block at swehou
 7. Compute houses at `(armcx, lat, epsx)` via `swe_houses_armc_ex2`.
 8. `dvpxe = acosd(swi_dot_prod_unit(x, xvpx))`, sign-flipped if `tjde < sip->t0`; subtract
    `dvpxe + sip->ayan_t0` from every cusp and every `ascmc[i]` (`i != 2`, i.e. skip armc); if
-   `hsys=='N'`, re-fix all cusps to `(i-1)*30` afterward.
+   `hsys=='N'`, re-fix all cusps to `(i-1)*30` afterward. SE3 3.02.00 also computes 'W' as 'E' and
+   cuts each shifted cusp to its sidereal sign, in both geometric modes; the port follows that
+   (D67 in `c-ref-se3-delta.md`, swisseph-rs/263).
 
 ### `sidereal_houses_ssypl` (swehouse.c:425–532) — projection onto solar system plane
 Same nine-step shape as `ecl_t0` (see the C comment at swehouse.c:405–424) but starts from the

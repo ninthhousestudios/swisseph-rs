@@ -2113,67 +2113,51 @@ pub fn sidereal_houses_trad(
     ayanamsa: f64,
     ayanamsa_rate: f64,
 ) -> Result<HouseResult, Error> {
-    // Whole Sign is computed as Equal, then re-fixed to 30-degree boundaries below.
-    let ihs2 = if hsys == HouseSystem::WholeSign {
+    let (result, ito) = sidereal_base_houses(armc, geolat, eps, hsys, sundec)?;
+    let mut result = apply_sidereal_shift(result, hsys, ito, &[ayanamsa]);
+
+    // Speeds (C 2.10.04): every cusp and every ascmc point except armc moves by the ayanamsa rate.
+    if ayanamsa_rate != 0.0 {
+        for v in result.cusp_speeds.iter_mut().take(ito + 1).skip(1) {
+            *v -= ayanamsa_rate;
+        }
+        shift_ascmc_speeds(&mut result.ascmc_speeds, 1.0, ayanamsa_rate);
+    }
+    pin_sign_cusp_speeds(&mut result, hsys, ito);
+    Ok(result)
+}
+
+/// Houses from which a sidereal mode derives its cusps, and the number of defined cusps.
+/// Whole Sign is computed as Equal; [`apply_sidereal_shift`] cuts it to sidereal sign boundaries.
+fn sidereal_base_houses(
+    armc: f64,
+    geolat: f64,
+    eps: f64,
+    hsys: HouseSystem,
+    sundec: Option<f64>,
+) -> Result<(HouseResult, usize), Error> {
+    let base = if hsys == HouseSystem::WholeSign {
         HouseSystem::Equal
     } else {
         hsys
     };
-    let (mut result, failed) = houses_armc_ex(armc, geolat, eps, ihs2, sundec)?;
-
+    let (result, failed) = houses_armc_ex(armc, geolat, eps, base, sundec)?;
     // On failure only the twelve Porphyry cusps exist (C 2.10.04).
     let ito = if hsys == HouseSystem::Gauquelin && !failed {
         36
     } else {
         12
     };
-    for cusp in result.cusps.iter_mut().take(ito + 1).skip(1) {
-        *cusp = normalize_degrees(*cusp - ayanamsa);
-        if hsys == HouseSystem::WholeSign {
-            *cusp -= *cusp % 30.0;
+    Ok((result, ito))
+}
+
+/// Whole Sign and 0° Aries cusps sit on sidereal sign boundaries and stand still.
+fn pin_sign_cusp_speeds(result: &mut HouseResult, hsys: HouseSystem, ito: usize) {
+    if matches!(hsys, HouseSystem::WholeSign | HouseSystem::EqualAries) {
+        for v in result.cusp_speeds.iter_mut().take(ito + 1).skip(1) {
+            *v = 0.0;
         }
     }
-    // Equal-Aries: re-fixed to exact 0,30,60... boundaries (the ayanamsa shift above
-    // would otherwise leave them off-multiple).
-    if hsys == HouseSystem::EqualAries {
-        for (i, cusp) in result.cusps.iter_mut().enumerate().take(13).skip(1) {
-            *cusp = (i as f64 - 1.0) * 30.0;
-        }
-    }
-
-    // ascmc[2] is armc — skipped, per swehouse.c:892 (loop excludes it).
-    result.ascmc.ascendant = normalize_degrees(result.ascmc.ascendant - ayanamsa);
-    result.ascmc.mc = normalize_degrees(result.ascmc.mc - ayanamsa);
-    result.ascmc.vertex = normalize_degrees(result.ascmc.vertex - ayanamsa);
-    result.ascmc.equatorial_ascendant =
-        normalize_degrees(result.ascmc.equatorial_ascendant - ayanamsa);
-    result.ascmc.coascendant_koch = normalize_degrees(result.ascmc.coascendant_koch - ayanamsa);
-    result.ascmc.coascendant_munkasey =
-        normalize_degrees(result.ascmc.coascendant_munkasey - ayanamsa);
-    result.ascmc.polar_ascendant = normalize_degrees(result.ascmc.polar_ascendant - ayanamsa);
-
-    // Speeds (C 2.10.04). Whole Sign / 0° Aries cusps sit on sidereal sign boundaries and
-    // stand still: 'W' is computed as Equal above, so its equal-house speeds must be zeroed
-    // here. Every other cusp and every ascmc point except armc moves by the ayanamsa rate.
-    let pinned = matches!(hsys, HouseSystem::WholeSign | HouseSystem::EqualAries);
-    if pinned {
-        result
-            .cusp_speeds
-            .iter_mut()
-            .take(ito + 1)
-            .skip(1)
-            .for_each(|v| *v = 0.0);
-    }
-    if ayanamsa_rate != 0.0 {
-        if !pinned {
-            for v in result.cusp_speeds.iter_mut().take(ito + 1).skip(1) {
-                *v -= ayanamsa_rate;
-            }
-        }
-        shift_ascmc_speeds(&mut result.ascmc_speeds, 1.0, ayanamsa_rate);
-    }
-
-    Ok(result)
 }
 
 /// `ascmc_speed[i] = ascmc_speed[i] * fac - shift` for every point except armc
@@ -2327,9 +2311,10 @@ fn ssypl_frame(
 }
 
 /// Subtract the `shifts` terms, one at a time and in order, from cusps `1..=ito` and every
-/// `ascmc` entry (except `armc`), matching the C tail shared by `sidereal_houses_ecl_t0`/`_ssypl`
-/// (`x - dvpxe - ayan_t0 [- x00]`: left to right, not the pre-summed shift, so the rounding is
-/// C's). Re-fixes Equal-Aries cusps to exact 30-degree multiples afterward.
+/// `ascmc` entry (except `armc`), matching the C tail shared by the sidereal modes (traditional:
+/// `x - ayanamsa`; geometric: `x - dvpxe - ayan_t0 [- x00]`, left to right, not the pre-summed
+/// shift, so the rounding is C's). Whole Sign cusps are cut to the sidereal sign boundary and
+/// Equal-Aries cusps set to exact 30-degree multiples.
 fn apply_sidereal_shift(
     mut result: HouseResult,
     hsys: HouseSystem,
@@ -2339,6 +2324,9 @@ fn apply_sidereal_shift(
     let sub = |v: f64| normalize_degrees(shifts.iter().fold(v, |acc, s| acc - s));
     for cusp in result.cusps.iter_mut().take(ito + 1).skip(1) {
         *cusp = sub(*cusp);
+        if hsys == HouseSystem::WholeSign {
+            *cusp -= *cusp % 30.0;
+        }
     }
 
     let a = &mut result.ascmc;
@@ -2389,16 +2377,11 @@ impl SiderealFrame {
 /// `armcx` moves at `ARMCS − d(dvpx)/dt` and the frame turns at `d(dvpxe)/dt`. The rates are
 /// central differences over 0.2 day with that date's obliquity/nutation (as `houses_ex2`); in
 /// ECL_T0 mode, within 0.1 day of `t0` the difference is one-sided on `tjde`'s side because
-/// `dvpxe` changes sign there. 0° Aries cusps stand still; armc takes only the `fac` scaling.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "C sidereal_frame_speeds inputs plus the se2 switch"
-)]
+/// `dvpxe` changes sign there. armc takes only the `fac` scaling.
 fn sidereal_frame_speeds(
     frame: SiderealFrame,
     tjde: f64,
     nonut: bool,
-    hsys: HouseSystem,
     ito: usize,
     models: &AstroModels,
     se2: Se2Semantics,
@@ -2430,10 +2413,8 @@ fn sidereal_frame_speeds(
     let ddvpx = diff_degrees(dvpx1, dvpx0) / (t2 - t1);
     let ddvpxe = diff_degrees(dvpxe1, dvpxe0) / (t2 - t1);
     let fac = 1.0 - ddvpx / ARMCS;
-    if hsys != HouseSystem::EqualAries {
-        for v in result.cusp_speeds.iter_mut().take(ito + 1).skip(1) {
-            *v = *v * fac - ddvpxe;
-        }
+    for v in result.cusp_speeds.iter_mut().take(ito + 1).skip(1) {
+        *v = *v * fac - ddvpxe;
     }
     shift_ascmc_speeds(&mut result.ascmc_speeds, fac, ddvpxe);
 }
@@ -2459,18 +2440,13 @@ fn sidereal_houses_geom(
 ) -> Result<HouseResult, Error> {
     let (dvpx, epsx, dvpxe) = frame.frame(tjde, eps, nutlo, models, se2);
     let armcx = normalize_degrees(armc - dvpx);
-    let (result, failed) = houses_armc_ex(armcx, lat, epsx, hsys, sundec)?;
-    // On failure only the twelve Porphyry cusps exist (C 2.10.04).
-    let ito = if hsys == HouseSystem::Gauquelin && !failed {
-        36
-    } else {
-        12
-    };
+    let (result, ito) = sidereal_base_houses(armcx, lat, epsx, hsys, sundec)?;
     let mut result = match x00 {
         Some(x00) => apply_sidereal_shift(result, hsys, ito, &[dvpxe, ayan_t0, x00]),
         None => apply_sidereal_shift(result, hsys, ito, &[dvpxe, ayan_t0]),
     };
-    sidereal_frame_speeds(frame, tjde, nonut, hsys, ito, models, se2, &mut result);
+    sidereal_frame_speeds(frame, tjde, nonut, ito, models, se2, &mut result);
+    pin_sign_cusp_speeds(&mut result, hsys, ito);
     Ok(result)
 }
 

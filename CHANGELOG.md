@@ -36,6 +36,12 @@
   12 % slower. In our goldens the optimum moves by up to 93 s (D66, swisseph-rs/267).
 - **Breaking:** `heliacal::calc_rise_and_set`, the simplified method, is no longer public. Use
   `Ephemeris::rise_trans` (swisseph-rs/267).
+- **Fixed (SE3 3.02.00 §28.3 d):** whole-sign cusps in the sidereal modes with
+  `SiderealBits::ECL_T0` or `SSY_PLANE` now start at sidereal sign boundaries, as in the other
+  sidereal modes, and their speeds are 0. Before, they were the whole signs of the projection
+  plane shifted by the ayanamsa (Lahiri at J2000, 51.5° N: cusp 1 at 336.15° instead of 0°). This
+  also applies to the modes that imply `ECL_T0`: J2000, J1900, B1950 and Galactic Alignment
+  (Mardyks). Other house systems are unchanged (D67, swisseph-rs/263).
 
 ## 0.4.1 — 2026-12-09
 

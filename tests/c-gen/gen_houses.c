@@ -86,7 +86,7 @@ static char sidereal_trad_systems[] = { 'P', 'W', 'E' };
 
 /* --- Houses 9/9 (ECL_T0 / SSY_PLANE geometric sidereal projections) --- */
 
-static char sidereal_geom_systems[] = { 'P', 'C', 'W' };
+static char sidereal_geom_systems[] = { 'P', 'C', 'W', 'N' };
 #define N_SIDEREAL_GEOM_SYS (sizeof(sidereal_geom_systems) / sizeof(sidereal_geom_systems[0]))
 
 static int sidereal_geom_modes[] = {

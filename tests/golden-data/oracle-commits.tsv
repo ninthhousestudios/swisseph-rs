@@ -41,7 +41,7 @@ helctr_aberr.json	se3	62dd0c92c1e3
 heliacal_files.json	se3	2b19744b59cf
 heliacal_internals.json	se3	2b19744b59cf
 heliacal.json	se2	255717a309b3-dirty
-houses_files.json	se3	62dd0c92c1e3
+houses_files.json	se3	2b19744b59cf
 houses.json	se2	255717a309b3-dirty
 intp_apsides_files.json	se3	62dd0c92c1e3
 intp_apsides.json	se2	255717a309b3-dirty
@@ -84,4 +84,4 @@ tfend_edge.json	se3	62dd0c92c1e3
 truenode_files.json	se3	62dd0c92c1e3
 truenode.json	se2	255717a309b3-dirty
 utilities.json	se3	62dd0c92c1e3
-vec_angle.json	se3	62dd0c92c1e3
+vec_angle.json	se3	2b19744b59cf

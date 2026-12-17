@@ -649,8 +649,8 @@ fn sidereal_geom() {
     let data = load();
     assert_eq!(
         data.sidereal_geom.len(),
-        18,
-        "expected 18 golden cases (2 sid_modes x 3 systems x 3 triples)"
+        24,
+        "expected 24 golden cases (2 sid_modes x 4 systems x 3 triples)"
     );
     for (i, c) in data.sidereal_geom.iter().enumerate() {
         let hsys = parse_hsys(&c.hsys);

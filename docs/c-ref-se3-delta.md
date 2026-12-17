@@ -556,6 +556,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Port:** `heliacal::my_rise_trans`. The old path stays under `Se2Semantics::heliacal_fast_rise_set`: the 2.10.04 Moshier pheno goldens need it (`TfirstVR` of Venus is 6.6 s off without it). `calc_rise_and_set` is no longer public. Verified against 2b19744: the heliacal files half and `heliacal_internals` (swisseph-rs/267).
 - **Attribution:** swephprg3 §28.3 (b) (3.02.00).
 
+### D67 — sidereal ECL_T0 / SSY_PLANE houses: whole-sign cusps on sidereal sign boundaries (upstream c9add29, 3.02.00)
+- **Where:** `swehouse.c` `sidereal_houses_frame` (replaces `sidereal_houses_ecl_t0` and `sidereal_houses_ssypl`).
+- **Change:** 'W' is computed as 'E' and each shifted cusp is cut with `cusp -= fmod(cusp, 30)`, as `sidereal_houses_trad` already did. Until 3.01 the whole signs of the auxiliary frame were shifted by the ayanamsa, so the cusps lay inside the sidereal signs. Cusp speeds of 'W' are 0 (until 3.01: the frame motion, about 7e-5 °/d). Also: 'n' behaves as 'N', and `ascmc[8]` stays 0 instead of being shifted.
+- **Effect:** 'W' cusps only. Lahiri at J2000, 51.5° N: cusp 1 is 0° instead of 336.15°. No other system moves in our goldens.
+- **API:** `swe_houses_ex[2]` with SE_SIDBIT_ECL_T0 / SE_SIDBIT_SSY_PLANE, and the modes that imply ECL_T0 (J2000, J1900, B1950, GALALIGN_MARDYKS).
+- **Port:** `houses::sidereal_base_houses`, `apply_sidereal_shift` and `pin_sign_cusp_speeds`, shared with the traditional mode. Unconditional with no `Se2Semantics` switch: no 2.10.04 golden has 'W' in these modes. 'n' already parsed as `EqualAries`, and `AscMc` has no element 8. Verified against 2b19744: `houses::sidereal_geom` (now also 'N') and `vec_angle::houses_ecl_t0_ssy_plane`, the latter bit-for-bit (swisseph-rs/263).
+- **Attribution:** swephprg3 §28.3 (d) (3.02.00).
+
 ---
 
 ## 11. JPL (swejpl.c)
@@ -670,3 +678,4 @@ in `gen_heliacal.c`. Every other se3 JSON is byte-identical, and the golden suit
 | D64 | heliacal conjunction search | §28.4 a (upstream 2e44006) | `swe_heliacal_ut`, default model | Mercury evening lasts, up to weeks; ported (262) |
 | D65 | heliacal `ObjectLoc` angle 4 | UNDOCUMENTED (upstream c9add29) | none in C; `heliacal::object_loc` in the port | 0.15° at 5.7° altitude; ported (266) |
 | D66 | heliacal risings and settings | §28.3 b (upstream c9add29) | `swe_heliacal_ut`, `swe_heliacal_pheno_ut` | median 0.3 s (start/end), 5–16 s (optimum, ≤ 98 s); ported (267) |
+| D67 | sidereal ECL_T0 / SSY_PLANE 'W' houses | §28.3 d (upstream c9add29) | `swe_houses_ex[2]` | cusps up to 30°; ported (263) |

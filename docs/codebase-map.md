@@ -208,8 +208,10 @@ src/
 │                          ayanamsa::resolve_t0's callers, C's own sidereal_houses_ecl_t0/ssypl
 │                          never apply the t0_is_UT deltaT adjustment); shared helpers
 │                          rotate_to_true_equator, aux_frame, ecl_t0_frame/ssypl_frame,
-│                          sidereal_houses_geom, apply_sidereal_shift, sidereal_frame_speeds
+│                          sidereal_houses_geom, sidereal_frame_speeds
 │                          (frame-motion speed terms, central difference over ±0.1 day);
+│                          shared with trad: sidereal_base_houses (W as Equal),
+│                          apply_sidereal_shift (cuts W to sidereal signs, D67), pin_sign_cusp_speeds;
 │                          house_pos (swe_house_pos port: planet ecl.[lon,lat] → continuous house
 │                          position 1.0..13.0, all 25 HouseSystem variants; house_pos's Alcabitius
 │                          branch is self-contained; Koch returns Err on circumpolar dfac-out-of-range;
