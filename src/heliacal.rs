@@ -3410,6 +3410,14 @@ fn moon_event_jd_ut(
 
 // ── §6 Event drivers — arc_vis path ──────────────────────────────
 
+// SE3 3.02.00 (D69): limits of the walks below. The first is ERR in C, the other two are -2,
+// which `heliacal_ut` retries in the next period; `is_retryable` tells them apart by wording.
+const NO_NEW_MOON: &str = "no new moon within 60 days";
+const NO_ARCVIS_MINIMUM: &str =
+    "heliacal event not found: no minimum of the arcus visionis within one day";
+const NO_HORIZON_CROSSING: &str =
+    "heliacal event not found: the object does not rise or set (circumpolar)";
+
 fn moon_event_arc_vis(
     eph: &Ephemeris,
     tjd_start: f64,
@@ -3458,7 +3466,7 @@ fn moon_event_arc_vis(
     let ph = eph.pheno_ut(jdn_days_ut, Body::Moon, efl)?;
     let mut phase2 = ph.0.phase_angle;
     let mut goingup = false;
-    let mut nm_iters = 0;
+    let jdn_days_ut_start = jdn_days_ut;
     loop {
         let phase1 = phase2;
         jdn_days_ut += daystep;
@@ -3467,14 +3475,12 @@ fn moon_event_arc_vis(
         if phase2 > phase1 {
             goingup = true;
         }
-        if goingup && phase2 <= phase1 {
-            break;
+        let new_moon_passed = goingup && phase2 <= phase1;
+        if (jdn_days_ut - jdn_days_ut_start).abs() >= 60.0 {
+            return Err(Error::CError(NO_NEW_MOON.into()));
         }
-        nm_iters += 1;
-        if nm_iters > 10_000 {
-            return Err(Error::CError(
-                "moon_event_arc_vis: new moon search failure".into(),
-            ));
+        if new_moon_passed {
+            break;
         }
     }
     jdn_days_ut -= daystep; // back to day with smallest phase
@@ -3785,15 +3791,16 @@ fn heliacal_ut_arc_vis(
     }
 
     let time_step_default = 1.0 / 24.0 / 60.0; // 1 minute in days
-    let mut direct = time_step_default;
-    if day_step < 0.0 {
-        direct = -direct;
-    }
+    let direct = if day_step < 0.0 {
+        -time_step_default
+    } else {
+        time_step_default
+    };
 
     // AVKIND_VR per-minute walkthrough
     if helflag.contains(HeliacalFlags::AVKIND_VR) {
-        let time_step = direct;
-        let mut tb_vr = 0.0_f64;
+        // Reversed below if needed; AVKIND_PTO keeps the sign of `direct`.
+        let mut time_step = direct;
         let mut time_pointer = jdn_arc_vis_ut;
 
         let mut oldest_min_tav = deter_tav(
@@ -3821,16 +3828,16 @@ fn heliacal_ut_arc_vis(
         let mut min_tav_act;
         if min_tav_oud > oldest_min_tav {
             time_pointer = jdn_arc_vis_ut;
-            direct = -direct;
+            time_step = -time_step;
             min_tav_act = oldest_min_tav;
         } else {
             min_tav_act = min_tav_oud;
             min_tav_oud = oldest_min_tav;
         }
 
-        let mut vr_iters = 0;
-        loop {
-            time_pointer += direct;
+        let walk_start = time_pointer;
+        jdn_arc_vis_ut = loop {
+            time_pointer += time_step;
             oldest_min_tav = min_tav_oud;
             min_tav_oud = min_tav_act;
             min_tav_act = deter_tav(
@@ -3846,28 +3853,19 @@ fn heliacal_ut_arc_vis(
 
             if min_tav_oud < min_tav_act {
                 let extrax = x2min(min_tav_act, min_tav_oud, oldest_min_tav);
-                tb_vr = time_pointer - (1.0 - extrax) * direct;
+                break time_pointer - (1.0 - extrax) * time_step;
             }
-
-            vr_iters += 1;
-            if tb_vr != 0.0 || vr_iters > 10_000 {
-                break;
+            if (time_pointer - walk_start).abs() >= 1.0 {
+                return Err(Error::CError(NO_ARCVIS_MINIMUM.into()));
             }
-        }
-
-        if tb_vr == 0.0 {
-            return Err(Error::CError(
-                "heliacal_ut_arc_vis: AVKIND_VR refinement did not converge".into(),
-            ));
-        }
-        jdn_arc_vis_ut = tb_vr;
+        };
     }
 
     // AVKIND_PTO symmetric-crossing averaging
     if helflag.contains(HeliacalFlags::AVKIND_PTO) {
         let mut oude_datum;
         let mut angle;
-        let mut pto_iters = 0;
+        let walk_start = jdn_arc_vis_ut;
         loop {
             oude_datum = jdn_arc_vis_ut;
             jdn_arc_vis_ut -= direct;
@@ -3904,9 +3902,11 @@ fn heliacal_ut_arc_vis(
                 angle = xaz_s[1];
             }
 
-            pto_iters += 1;
-            if angle <= 0.0 || pto_iters > 10_000 {
+            if angle <= 0.0 {
                 break;
+            }
+            if (jdn_arc_vis_ut - walk_start).abs() >= 1.0 {
+                return Err(Error::CError(NO_HORIZON_CROSSING.into()));
             }
         }
         jdn_arc_vis_ut = (jdn_arc_vis_ut + oude_datum) / 2.0;
@@ -3960,6 +3960,22 @@ fn heliacal_ut_dispatch(
     }
 }
 
+/// C retries on retval==-2 ("not found this period") but propagates ERR (-1)
+/// immediately. Our CError conflates both. Classify: "not found" / "does not
+/// happen" / "no date found" messages are retryable; everything else
+/// (convergence failure, unsupported body, etc.) is fatal.
+fn is_retryable(e: &Error) -> bool {
+    match e {
+        Error::CircumpolarBody => true,
+        Error::CError(msg) => {
+            msg.contains("not found")
+                || msg.contains("does not happen")
+                || msg.contains("no date found")
+        }
+        _ => false,
+    }
+}
+
 /// Port of `swe_heliacal_ut` (swehel.c:3385-3511). Finds the next heliacal
 /// event (rising, setting, evening first, morning last, acronychal) for the
 /// named celestial object after `tjd_start_ut`.
@@ -4009,22 +4025,6 @@ pub fn heliacal_ut(
 
     let object_lower = tolower_string_star(object_name);
     default_heliacal_parameters(datm, dgeo, dobs, helflag);
-
-    // C retries on retval==-2 ("not found this period") but propagates ERR (-1)
-    // immediately. Our CError conflates both. Classify: "not found" / "does not
-    // happen" / "no date found" messages are retryable; everything else
-    // (convergence failure, unsupported body, etc.) is fatal.
-    let is_retryable = |e: &Error| -> bool {
-        match e {
-            Error::CircumpolarBody => true,
-            Error::CError(msg) => {
-                msg.contains("not found")
-                    || msg.contains("does not happen")
-                    || msg.contains("no date found")
-            }
-            _ => false,
-        }
-    };
 
     let planet = object_to_body(&object_lower);
     let mut type_event = event as i32;
@@ -4186,6 +4186,14 @@ pub fn heliacal_ut(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn walk_limits_are_classified_like_c() {
+        let retryable = |msg: &str| is_retryable(&Error::CError(msg.into()));
+        assert!(retryable(NO_ARCVIS_MINIMUM)); // C: -2
+        assert!(retryable(NO_HORIZON_CROSSING)); // C: -2
+        assert!(!retryable(NO_NEW_MOON)); // C: ERR
+    }
 
     #[test]
     fn object_to_body_planets() {

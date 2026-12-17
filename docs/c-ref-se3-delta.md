@@ -572,6 +572,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Port:** `calc.rs` `retarded_moon_earth`, with `PositionProvider::emb_segment_end` (`None` except on Swiss files). Under `Se2Semantics::moon_light_time` the old step stays. Verified against 2b19744: new suite `moon_segment_boundary` (9 EMB boundaries and 2 file-change dates, 7 flag sets, and the `mooncross_ut` case), positions at 1e-10, speeds at 1e-7 (swisseph-rs/264).
 - **Attribution:** swephprg3 §28.4 (b) (3.01.01).
 
+### D69 — heliacal arcus visionis walks limited to one day, new moon search to 60 days (upstream c9add29, 3.02.00)
+- **Where:** `swehel.c` `heliacal_ut_arc_vis` (`SE_HELFLAG_AVKIND_VR` and `SE_HELFLAG_AVKIND_PTO` loops), `moon_event_arc_vis`.
+- **Change:** the two one-minute walks stop after one day and return -2, which `swe_heliacal_ut` retries in the next period: "no minimum of the arcus visionis within one day" (VR), "the object does not rise or set (circumpolar)" (PTO). Until 3.01 they had no end. The new moon search stops after 60 days with ERR and checks the return value of `swe_pheno_ut`. PTO also returns OK instead of the flags of its last position call.
+- **Effect:** PTO with a circumpolar star is an error: Capella at 47° N, "no heliacal date found within 5 synodic periods". Other events do not move.
+- **API:** `swe_heliacal_ut` with an `SE_HELFLAG_AVKIND_*` flag.
+- **Port:** `heliacal::heliacal_ut_arc_vis`, `moon_event_arc_vis`, with no `Se2Semantics` switch. The port had caps of 10000 steps: PTO then used the time it had reached (a made-up date), VR gave an error that was not retried. Also fixed: with VR and PTO both set, a reversed VR walk reversed the PTO walk too, which C never did. Verified against 2b19744: the `*_pto`, `*_vr` and `*_vr_pto` cases of `heliacal_files.json`. The VR and new moon limits have no golden, since no input that reaches them is known; a unit test checks which limits are retried (swisseph-rs/265).
+- **Attribution:** swephprg3 §28.3 (j) (3.02.00).
+
 ---
 
 ## 11. JPL (swejpl.c)
@@ -688,3 +696,4 @@ in `gen_heliacal.c`. Every other se3 JSON is byte-identical, and the golden suit
 | D66 | heliacal risings and settings | §28.3 b (upstream c9add29) | `swe_heliacal_ut`, `swe_heliacal_pheno_ut` | median 0.3 s (start/end), 5–16 s (optimum, ≤ 98 s); ported (267) |
 | D67 | sidereal ECL_T0 / SSY_PLANE 'W' houses | §28.3 d (upstream c9add29) | `swe_houses_ex[2]` | cusps up to 30°; ported (263) |
 | D68 | Moon light-time at EMB segment boundaries | §28.4 b (upstream 7922b61) | `swe_calc` Moon apparent, Swiss files; `swe_mooncross` | up to 47 mas for 1.3 s after a boundary; ported (264) |
+| D69 | heliacal arcus visionis walk limits | §28.3 j (upstream c9add29) | `swe_heliacal_ut` with AVKIND flags | ERR for circumpolar stars with PTO; ported (265) |

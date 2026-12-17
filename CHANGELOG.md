@@ -46,6 +46,11 @@
   (mostly 5 to 20) for about 1.3 s after each boundary between two Earth segments of the file.
   `mooncross` for a longitude inside such a step came out 7 ms late in the case checked.
   Moon positions outside those 1.3 s are unchanged, as are JPL and Moshier (D68, swisseph-rs/264).
+- **Fixed (SE3 3.02.00 §28.3 j):** `heliacal_ut` with `HeliacalFlags::AVKIND_PTO` returned a
+  made-up date for a star that never sets (Capella at 47° N); it now returns an error. With
+  `AVKIND_VR`, a search without a minimum within one day goes on in the next synodic period
+  instead of failing. With both flags set, the `AVKIND_PTO` step could run in the wrong
+  direction (D69, swisseph-rs/265).
 
 ## 0.4.1 — 2026-12-09
 

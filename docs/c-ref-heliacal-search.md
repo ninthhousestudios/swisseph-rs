@@ -857,6 +857,8 @@ day-stepping outer search (adaptive step, powers-of-two-ish backoff) plus an opt
      **unbounded**, no iteration cap, relies on the metric having exactly one minimum in the
      search direction).
    - `JDNarcvisUT = TbVR`.
+   - **SE3 3.02.00 and the port:** no minimum within one day gives `-2` (D69 in
+     `c-ref-se3-delta.md`, swisseph-rs/265).
 10. **`AVKIND_PTO` symmetric-crossing averaging** (2420–2438, only if `SE_HELFLAG_AVKIND_PTO`
     set — **mutually possible in combination with step 9**, since these are independent flag
     bits, though in practice callers likely pick one; the code applies both if both bits are
@@ -868,6 +870,8 @@ day-stepping outer search (adaptive step, powers-of-two-ish backoff) plus an opt
     - `JDNarcvisUT = (JDNarcvisUT + OudeDatum) / 2.0` — average the last two samples (one just
       below the horizon, one just above), a crude linear-interpolation-via-averaging estimate of
       the object's own horizon-crossing instant near the arc-vis date.
+    - **SE3 3.02.00 and the port:** an object still above the horizon after one day (circumpolar)
+      gives `-2` (D69). 2.10.04 walks on without end.
 11. **Sanity bound**: `JDNarcvisUT < -9999999 || > 9999999` → `dret[0] = JDNDaysUT` (note: **not
     `JDNarcvisUT`** — uses the loop variable `JDNDaysUT`, which at this point holds whatever
     `swe_deltat_ex`'s last write left it as, since `JDNDaysUT` isn't otherwise assigned after

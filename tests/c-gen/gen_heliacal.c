@@ -548,6 +548,7 @@ int main(void) {
         double dgeo_lat66n[3] = {0.0, 66.0, 0.0};
         double dgeo_lat66s[3] = {0.0, -66.0, 0.0};
         double dgeo_saopaulo[3] = {-46.633, -23.55, 0.0};
+        double dgeo_zurich[3] = {8.55, 47.0, 400.0};
 
         struct event_case {
             const char *obj;
@@ -593,6 +594,15 @@ int main(void) {
             {"mercury", 2, 2457266.5, dgeo_saopaulo, SEFLG_SWIEPH, "mercury_el_saopaulo_2015"},
             {"mercury", 2, 2437920.5, dgeo_saopaulo, SEFLG_SWIEPH, "mercury_el_saopaulo_1962"},
             {"4", 1, 2457266.5, dgeo, SEFLG_SWIEPH, "vesta_mf_cairo"},
+            /* 20-26: one-day limits of the arcus visionis walks (SE3 3.02.00, upstream
+             * c9add29, swisseph-rs/265). Capella is circumpolar at 47 N */
+            {"capella", 1, 2451545.0, dgeo_zurich, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_PTO, "capella_mf_47n_pto_err"},
+            {"capella", 2, 2451545.0, dgeo_zurich, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_PTO, "capella_el_47n_pto_err"},
+            {"sirius", 1, 2451545.0, dgeo_zurich, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_PTO, "sirius_mf_47n_pto"},
+            {"venus", 2, 2453000.0, dgeo, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_PTO, "venus_el_cairo_pto"},
+            {"capella", 1, 2451545.0, dgeo_zurich, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "capella_mf_47n_vr"},
+            {"sirius", 1, 2451545.0, dgeo_zurich, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR | SE_HELFLAG_AVKIND_PTO, "sirius_mf_47n_vr_pto"},
+            {"venus", 2, 2453000.0, dgeo, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR | SE_HELFLAG_AVKIND_PTO, "venus_el_cairo_vr_pto"},
         };
         int ncases = sizeof(cases) / sizeof(cases[0]);
 
