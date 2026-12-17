@@ -723,7 +723,7 @@ more than 60" apart. Duplicate records of one star under two keys (`gamLeo`/`gam
 resolves to, for a sub-arcsecond gain. Under the legacy path, "Gamma Leonis" still resolves to
 the `gam01Leo` record (about 1" from `gamLeo`). The invariant is enforced by
 `shipped_sefstars_prefix_order` (`tests/sefstars_file.rs`). `make-swe-stars --fix-order
--o ephe/sefstars.txt` restores it by moving the later star's block, comments included, to just
+-o ../ephemeris-data/sefstars.txt` (the master copy; then copy it to `ephe/`) restores it by moving the later star's block, comments included, to just
 before the earlier one. `--check-order FILE` reports violations.
 
 ---

@@ -500,6 +500,23 @@ mod tests {
         );
     }
 
+    /// ephe/ is untracked: the catalogue's master copy is `sefstars.txt` in the
+    /// ephemeris-data repo. Edit it there and copy it here.
+    #[test]
+    fn shipped_sefstars_matches_master() {
+        let master_path = repo_file("../ephemeris-data/sefstars.txt");
+        let Ok(master) = fs::read(&master_path) else {
+            eprintln!("skipping: {} not found", master_path.display());
+            return;
+        };
+        let shipped = fs::read(repo_file("ephe/sefstars.txt")).expect("ephe/sefstars.txt");
+        assert!(
+            shipped == master,
+            "ephe/sefstars.txt differs from {}: copy the master here",
+            master_path.display()
+        );
+    }
+
     /// Stock SE3 names our file cannot carry: the star itself is absent from it.
     const STOCK_EXCLUSIONS: &[&str] = &["barnard'sstar", "pipirima"];
 

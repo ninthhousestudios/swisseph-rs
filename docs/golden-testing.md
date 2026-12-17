@@ -62,7 +62,9 @@ The script builds each oracle's `libswe.a` out of tree in `target/golden-oracle/
 **One ephe directory.** Rust tests read the same `swisseph-rs/ephe` through `ephe_dir()` in
 `tests/golden/main.rs`. Unit tests, benches and `tools/bench_c` use `CARGO_MANIFEST_DIR/ephe`.
 Don't point a test at `../swisseph/ephe` or `../swisseph3/ephe`: their `sefstars.txt` (SE2 4248-line
-`alfCMa`, SE3 1601-line `alCMa`) are not the port's 4461-line catalog.
+`alfCMa`, SE3 1601-line `alCMa`) are not the port's catalog. Its master copy is tracked as `sefstars.txt` in the
+`ephemeris-data` repo: edit it there, then copy it to `ephe/` (`shipped_sefstars_matches_master`
+checks this when that repo is checked out alongside).
 
 Golden data files are checked into git so CI doesn't need the C toolchain. Regenerate when:
 - Adding new test vectors or a new module
