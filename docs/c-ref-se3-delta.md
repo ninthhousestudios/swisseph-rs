@@ -564,6 +564,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Port:** `houses::sidereal_base_houses`, `apply_sidereal_shift` and `pin_sign_cusp_speeds`, shared with the traditional mode. Unconditional with no `Se2Semantics` switch: no 2.10.04 golden has 'W' in these modes. 'n' already parsed as `EqualAries`, and `AscMc` has no element 8. Verified against 2b19744: `houses::sidereal_geom` (now also 'N') and `vec_angle::houses_ecl_t0_ssy_plane`, the latter bit-for-bit (swisseph-rs/263).
 - **Attribution:** swephprg3 §28.3 (d) (3.02.00).
 
+### D68 — apparent Moon: no step at the Earth's (EMB) segment boundaries (upstream 7922b61, 3.01.01)
+- **Where:** `sweapp.c` `app_pos_etc_moon` 1349–1359 (3.02.00; `sweph.c` in 7922b61), Swiss branch of both light-time passes.
+- **Change:** if the EMB segment that serves `t = teval - dt` ends before `teval` (`pldat[SEI_EMB].tseg1 < pdp->teval`), the Earth at `t` is `xe = earth(teval) - (teval - t) * earth_speed(teval)`, with the speed of `teval`. Adjacent segments differ by some 10 m, so until 3.01.00 the Earth at `t` and at `teval` did not fit together during the light-time (~1.3 s) after a boundary.
+- **Effect:** in those windows only: a step of up to 47 mas (upstream; mostly 5–20 mas, at all 30033 boundaries) becomes < 0.005 mas. Everything else is bit-identical. `swe_mooncross_ut` no longer hangs for a longitude inside a step.
+- **API:** `swe_calc[_ut]` SE_MOON apparent on Swiss files, all centres. JPL is not affected, and C did not change `swe_calc_pctr`.
+- **Port:** `calc.rs` `retarded_moon_earth`, with `PositionProvider::emb_segment_end` (`None` except on Swiss files). Under `Se2Semantics::moon_light_time` the old step stays. Verified against 2b19744: new suite `moon_segment_boundary` (9 EMB boundaries and 2 file-change dates, 7 flag sets, and the `mooncross_ut` case), positions at 1e-10, speeds at 1e-7 (swisseph-rs/264).
+- **Attribution:** swephprg3 §28.4 (b) (3.01.01).
+
 ---
 
 ## 11. JPL (swejpl.c)
@@ -679,3 +687,4 @@ in `gen_heliacal.c`. Every other se3 JSON is byte-identical, and the golden suit
 | D65 | heliacal `ObjectLoc` angle 4 | UNDOCUMENTED (upstream c9add29) | none in C; `heliacal::object_loc` in the port | 0.15° at 5.7° altitude; ported (266) |
 | D66 | heliacal risings and settings | §28.3 b (upstream c9add29) | `swe_heliacal_ut`, `swe_heliacal_pheno_ut` | median 0.3 s (start/end), 5–16 s (optimum, ≤ 98 s); ported (267) |
 | D67 | sidereal ECL_T0 / SSY_PLANE 'W' houses | §28.3 d (upstream c9add29) | `swe_houses_ex[2]` | cusps up to 30°; ported (263) |
+| D68 | Moon light-time at EMB segment boundaries | §28.4 b (upstream 7922b61) | `swe_calc` Moon apparent, Swiss files; `swe_mooncross` | up to 47 mas for 1.3 s after a boundary; ported (264) |

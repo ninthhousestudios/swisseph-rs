@@ -36,6 +36,7 @@ mod jpl_moshier_fallback;
 mod jpl_pleph;
 mod math;
 mod mean_elements;
+mod moon_segment_boundary;
 mod moshier_backend;
 mod moshier_moon;
 mod moshier_planet;

@@ -11,6 +11,7 @@ mod segment;
 pub mod types;
 
 pub use evaluate::evaluate_body;
+pub(crate) use segment::segment_end;
 
 use std::path::{Path, PathBuf};
 

@@ -23,12 +23,13 @@ const MAX_BISECT_ITERATIONS: u32 = 100;
 /// convergence, returns the Julian Day after the final Newton step (matching C, which
 /// applies the step before testing the tolerance).
 ///
-/// With DE441 Moon files, Newton can enter a stable 2-cycle straddling the crossing and
-/// never converge — the C library hangs on such inputs (swisseph-rs/156). After
-/// [`MAX_NEWTON_ITERATIONS`] we bisect the sign-changing bracket accumulated during the
-/// Newton phase. The cycle is caused by a longitude jump discontinuity at a Chebyshev
-/// segment boundary in the compressed .se1 data, so bisection may terminate by bracket
-/// collapse rather than by tolerance — see [`bisect_cross`].
+/// Where the longitude jumps by more than [`CROSS_PRECISION`], Newton can enter a stable
+/// 2-cycle straddling the crossing and never converge; C before 3.01.01 hung on such inputs
+/// (swisseph-rs/156). After [`MAX_NEWTON_ITERATIONS`] we bisect the sign-changing bracket
+/// accumulated during the Newton phase; it may terminate by bracket collapse rather than by
+/// tolerance, see [`bisect_cross`]. The known jump was the apparent Moon's at the Earth's file
+/// segment boundaries. SE3 semantics no longer have it (D68, swisseph-rs/264), but
+/// `Se2Semantics::moon_light_time` does, so the fallback stays.
 fn refine_lon_cross<F>(x2cross: f64, mut jd: f64, mut eval: F) -> Result<f64, Error>
 where
     F: FnMut(f64) -> Result<(f64, f64), Error>,
@@ -72,8 +73,8 @@ where
         let jd_mid = 0.5 * (jd_a + jd_b);
         if jd_mid == jd_a || jd_mid == jd_b {
             // The bracket has collapsed to adjacent f64s without meeting the tolerance:
-            // the compressed ephemeris longitude has a jump discontinuity at the crossing
-            // (DE441 Chebyshev segment boundary) larger than CROSS_PRECISION. The collapsed
+            // the longitude has a jump discontinuity at the crossing (see `refine_lon_cross`)
+            // larger than CROSS_PRECISION. The collapsed
             // point locates the crossing time itself to full f64 precision.
             return Ok(jd_mid);
         }

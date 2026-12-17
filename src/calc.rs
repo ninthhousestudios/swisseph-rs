@@ -28,7 +28,7 @@ use crate::sweph_file::types::SEI_MOON;
 #[cfg(feature = "swisseph-files")]
 use crate::sweph_file::{
     SEI_FLG_HELIO, SEI_SUNBARY, SwissEphFile, beyond_files, body_file_id, evaluate_body,
-    find_file_for_jd,
+    find_file_for_jd, segment_end,
 };
 use crate::types::{
     AstroModels, Body, EphemerisSource, Epsilon, FrameTransform, Nutation as NutationType,
@@ -2069,6 +2069,11 @@ pub(crate) trait PositionProvider {
     fn updates_sun_in_light_time(&self) -> bool {
         true
     }
+    /// End of the Earth (EMB) file segment that serves `jd` (C `pldat[SEI_EMB].tseg1`);
+    /// `None` for backends that have no Swiss file segments.
+    fn emb_segment_end(&self, _jd: f64) -> Option<f64> {
+        None
+    }
 }
 
 #[cfg(feature = "swisseph-files")]
@@ -2177,6 +2182,13 @@ impl<'a> PositionProvider for SwephProvider<'a> {
     fn moon_from_moshier(&self, jd: f64) -> bool {
         self.moon_fallback.is_some()
             && find_file_for_jd(self.moon_files, SEI_MOON, jd, self.jd_calc).is_none()
+    }
+
+    fn emb_segment_end(&self, jd: f64) -> Option<f64> {
+        let emb = body_file_id(Body::Earth)?;
+        find_file_for_jd(self.planet_files, emb, jd, self.jd_calc)?
+            .planet_data(emb)
+            .map(|planet| segment_end(planet, jd))
     }
 }
 
@@ -2545,12 +2557,17 @@ struct RetardedMoon {
 ///
 /// The Sun (C `xs`, the heliocentric observer for the aberration speed term) is not computed on
 /// the Moshier branch; C leaves `xs` unset there, so the un-retarded `jd` Sun stands in.
+///
+/// With `one_earth_segment` (SE3 3.01.01, D68), an Earth at `jd - dt` that a Swiss file serves
+/// from an earlier EMB segment than `jd` is extrapolated from its `jd` state instead: adjacent
+/// segments differ by some 10 m, a step of up to 47 mas in the apparent Moon (swisseph-rs/264).
 fn retarded_moon_earth<P: PositionProvider>(
     p: &P,
     jd: f64,
     dt: f64,
     moon_geo: &[f64; 6],
     pos: &SwephPositions,
+    one_earth_segment: bool,
 ) -> Result<RetardedMoon, Error> {
     let mut moon_bary = [0.0; 6];
     if p.moon_from_moshier(jd) {
@@ -2568,14 +2585,22 @@ fn retarded_moon_earth<P: PositionProvider>(
             sun_bary: pos.sun_bary,
         });
     }
-    let pos_ret = p.positions(Body::Earth, jd - dt, true)?;
-    let moon_geo_ret = p.moon_geo(jd - dt, true)?;
+    let t = jd - dt;
+    let pos_ret = p.positions(Body::Earth, t, true)?;
+    let moon_geo_ret = p.moon_geo(t, true)?;
+    let mut earth_bary = pos_ret.earth_bary;
+    if one_earth_segment && p.emb_segment_end(t).is_some_and(|end| end < jd) {
+        earth_bary = pos.earth_bary;
+        for i in 0..3 {
+            earth_bary[i] -= (jd - t) * pos.earth_bary[i + 3];
+        }
+    }
     for i in 0..6 {
-        moon_bary[i] = moon_geo_ret[i] + pos_ret.earth_bary[i];
+        moon_bary[i] = moon_geo_ret[i] + earth_bary[i];
     }
     Ok(RetardedMoon {
         moon_bary,
-        earth_bary: pos_ret.earth_bary,
+        earth_bary,
         sun_bary: pos_ret.sun_bary,
     })
 }
@@ -2588,7 +2613,8 @@ fn retarded_moon_earth<P: PositionProvider>(
 ///
 /// SE3 (D4-D6, swisseph-rs/230): a second pass with the distance from `xobs` to the Moon at
 /// `jd - dt`; after each pass the Moon is moved from the rounded `t = jd - dt` to the exact
-/// `jd - dt` with the `jd` speeds; with SPEED its speed is scaled by `1 - d(dt)/dt`. Under
+/// `jd - dt` with the `jd` speeds; with SPEED its speed is scaled by `1 - d(dt)/dt`. The Earth
+/// at `jd` and `jd - dt` comes from one file segment (D68). Under
 /// [`Se2Semantics::moon_light_time`], and on the Moshier stand-in (whose linear extrapolation
 /// is exact in dt and has no SE3 counterpart), one pass and nothing else.
 #[expect(
@@ -2609,7 +2635,7 @@ fn moon_light_time<P: PositionProvider>(
     let light_time =
         |x: &[f64]| (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt() * AUNIT / CLIGHT / 86400.0;
     let pass = |dt: f64| -> Result<RetardedMoon, Error> {
-        let mut ret = retarded_moon_earth(p, jd, dt, moon_geo, pos)?;
+        let mut ret = retarded_moon_earth(p, jd, dt, moon_geo, pos, se3)?;
         if se3 {
             // D5: t - jd is exact; the speeds are those at jd (C pdp->x, pedp->x).
             let t = jd - dt;

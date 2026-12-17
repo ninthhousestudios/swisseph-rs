@@ -42,6 +42,10 @@
   plane shifted by the ayanamsa (Lahiri at J2000, 51.5° N: cusp 1 at 336.15° instead of 0°). This
   also applies to the modes that imply `ECL_T0`: J2000, J1900, B1950 and Galactic Alignment
   (Mardyks). Other house systems are unchanged (D67, swisseph-rs/263).
+- **Fixed (SE3 3.01.01 §28.4 b):** the apparent Moon from Swiss files had a step of up to 47 mas
+  (mostly 5 to 20) for about 1.3 s after each boundary between two Earth segments of the file.
+  `mooncross` for a longitude inside such a step came out 7 ms late in the case checked.
+  Moon positions outside those 1.3 s are unchanged, as are JPL and Moshier (D68, swisseph-rs/264).
 
 ## 0.4.1 — 2026-12-09
 

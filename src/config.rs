@@ -118,7 +118,8 @@ pub struct Se2Semantics {
     /// the light-time state's speed taken unchanged; instead of a second pass with the distance
     /// from the observer to the Moon at `t - dt` (D4), the position moved from the rounded `t`
     /// to `teval - dt` (D5, also `calc_pctr` with the Moon as body), and the speed scaled by
-    /// `1 - d(dt)/dt` (D6).
+    /// `1 - d(dt)/dt` (D6). Also the Earth at `t - dt` from the preceding file segment when a
+    /// segment boundary lies in between (swisseph-rs/264), instead of the segment of `t` (D68).
     pub moon_light_time: bool,
     /// SE 2.10.04 `SEFLG_SPEED3` (swisseph-rs/231): the parabola's derivative at `t + dt`
     /// divided by the nominal `dt`, and a 0.1-day step for TrueNode/OscuApogee; instead of the

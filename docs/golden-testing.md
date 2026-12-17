@@ -214,7 +214,7 @@ angles as `acos` of the dot product, se3 suite `gen_vec_angle.c`); `deltat_table
 (swisseph-rs/229: SE2 light-time speed step, aberration speed, no obliquity rate, longitude-only
 precession speed; se3 suites jpl_denum, asteroid_numbered, fixstar_dist_speed); `moon_light_time`
 (swisseph-rs/230: SE2 single-pass Moon light-time, no t-rounding correction, no `1 - d(dt)/dt`
-speed factor; se3 suites jpl_moon_edge, calc_helctr and pctr files halves, helctr_aberr Moon rows);
+speed factor, and the Earth's segment step of D68; se3 suites moon_segment_boundary, jpl_moon_edge, calc_helctr and pctr files halves, helctr_aberr Moon rows);
 `speed3` (swisseph-rs/231); `topo_observer` and `earth_ellipsoid` (swisseph-rs/232: SE2 observer
 with mean sidereal time on the mean equator and no frame bias, and the 2.10.04 Earth radius and
 flattening; se3 suites asteroid, plmoon, azalt, heliacal_internals and the calc_topo, heliacal and

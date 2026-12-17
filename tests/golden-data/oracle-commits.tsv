@@ -52,6 +52,7 @@ jpl_moshier_fallback.json	se2	255717a309b3-dirty
 jpl_pleph.json	se3	62dd0c92c1e3
 math.json	se3	62dd0c92c1e3
 mean_elements.json	se2	255717a309b3-dirty
+moon_segment_boundary.json	se3	2b19744b59cf
 moshier_backend.json	se2	255717a309b3-dirty
 moshier_moon.json	se2	255717a309b3-dirty
 moshier_planet.json	se2	255717a309b3-dirty

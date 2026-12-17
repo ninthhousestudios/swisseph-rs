@@ -12,8 +12,22 @@ use super::types::{ByteOrder, PlanetFileData};
 pub(super) struct SegmentData {
     pub coeffs: Vec<f64>,
     pub tseg0: f64,
-    #[allow(dead_code)]
-    pub tseg1: f64,
+}
+
+/// Index and start of the segment that serves `jd` (C `get_new_segment`).
+fn segment_at(planet: &PlanetFileData, jd: f64) -> (usize, f64) {
+    let mut iseg = ((jd - planet.tfstart) / planet.dseg) as usize;
+    // jd == tfend passes the range check but lands one past the last segment
+    // index; C 2.10.04 get_new_segment clamps to the last segment.
+    if iseg >= planet.nndx && planet.nndx > 0 {
+        iseg = planet.nndx - 1;
+    }
+    (iseg, planet.tfstart + iseg as f64 * planet.dseg)
+}
+
+/// End of the segment that serves `jd` (C `tseg1`).
+pub(crate) fn segment_end(planet: &PlanetFileData, jd: f64) -> f64 {
+    segment_at(planet, jd).1 + planet.dseg
 }
 
 pub(super) fn unpack_segment(
@@ -22,14 +36,7 @@ pub(super) fn unpack_segment(
     jd: f64,
     order: ByteOrder,
 ) -> Result<SegmentData, Error> {
-    let mut iseg = ((jd - planet.tfstart) / planet.dseg) as usize;
-    // jd == tfend passes the range check but lands one past the last segment
-    // index; C 2.10.04 get_new_segment clamps to the last segment.
-    if iseg >= planet.nndx && planet.nndx > 0 {
-        iseg = planet.nndx - 1;
-    }
-    let tseg0 = planet.tfstart + iseg as f64 * planet.dseg;
-    let tseg1 = tseg0 + planet.dseg;
+    let (iseg, tseg0) = segment_at(planet, jd);
 
     let fpos = read_segment_offset(data, planet.lndx0 + iseg * 3, order)?;
     let ncoe = planet.ncoe;
@@ -96,11 +103,7 @@ pub(super) fn unpack_segment(
         }
     }
 
-    Ok(SegmentData {
-        coeffs,
-        tseg0,
-        tseg1,
-    })
+    Ok(SegmentData { coeffs, tseg0 })
 }
 
 fn read_segment_offset(data: &[u8], pos: usize, order: ByteOrder) -> Result<usize, Error> {
