@@ -38,8 +38,8 @@ fixstar_helctr_order.json	se3	62dd0c92c1e3
 fixstar.json	se2	255717a309b3-dirty
 fixstar_lookup.json	se3	62dd0c92c1e3
 helctr_aberr.json	se3	62dd0c92c1e3
-heliacal_files.json	se3	2e44006c386c
-heliacal_internals.json	se3	2e44006c386c-dirty
+heliacal_files.json	se3	2b19744b59cf
+heliacal_internals.json	se3	2b19744b59cf
 heliacal.json	se2	255717a309b3-dirty
 houses_files.json	se3	62dd0c92c1e3
 houses.json	se2	255717a309b3-dirty

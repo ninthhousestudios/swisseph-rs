@@ -28,6 +28,14 @@
   altitude) passed pressure as temperature and temperature as pressure, as C did before 3.02.00.
   Venus at 5.7° altitude came out 0.15° too low. Only direct callers are affected; no other
   library function uses angle 4 (D65, swisseph-rs/266).
+- **Changed (SE3 3.02.00 §28.3 b):** `heliacal_ut` and `heliacal_pheno_ut` compute risings and
+  settings with `rise_trans`, using the refraction from `datm` and apparent positions. Planets
+  below 63° latitude used a simplified method before (fixed 34.5' refraction, no nutation, true
+  positions). Upstream figures: start and end of visibility move by a median of 0.3 s, the optimum
+  time by 5 to 16 s (at most 98 s), 20 of 6496 events change by one day, and the search is 2 to
+  12 % slower. In our goldens the optimum moves by up to 93 s (D66, swisseph-rs/267).
+- **Breaking:** `heliacal::calc_rise_and_set`, the simplified method, is no longer public. Use
+  `Ephemeris::rise_trans` (swisseph-rs/267).
 
 ## 0.4.1 — 2026-12-09
 

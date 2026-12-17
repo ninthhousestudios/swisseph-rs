@@ -70,7 +70,7 @@
 ,{"alt":0,"TempE":0,"PresE":900,"AppAltfromTopoAlt":0.45337944796805563,"TopoAltfromAppAlt":-0.53801978013046337}
 ,{"alt":0,"TempE":15,"PresE":1013.25,"AppAltfromTopoAlt":0.47187164891572125,"TopoAltfromAppAlt":-0.55988864426334572}
 ,{"alt":0,"TempE":15,"PresE":900,"AppAltfromTopoAlt":0.42194892695527109,"TopoAltfromAppAlt":-0.49194608978938498}
-,{"alt":0,"TempE":30,"PresE":1013.25,"AppAltfromTopoAlt":0.44168967963286176,"TopoAltfromAppAlt":-0.51572424708141829}
+,{"alt":0,"TempE":30,"PresE":1013.25,"AppAltfromTopoAlt":0.44168967963286182,"TopoAltfromAppAlt":-0.51572424708141829}
 ,{"alt":0,"TempE":30,"PresE":900,"AppAltfromTopoAlt":0.39440108816958708,"TopoAltfromAppAlt":-0.45314104752934697}
 ,{"alt":1,"TempE":0,"PresE":1013.25,"AppAltfromTopoAlt":1.3811664328638127,"TopoAltfromAppAlt":0.57112385864809323}
 ,{"alt":1,"TempE":0,"PresE":900,"AppAltfromTopoAlt":1.3391595702762593,"TopoAltfromAppAlt":0.62316803010065525}
@@ -342,9 +342,9 @@
 ,{"test":"find_conjunct_sun","ipl":9,"TypeEvent":4,"tjd_start":2451545,"retval":0,"tjd_out":2451697.2635825677}
 ,{"test":"find_conjunct_sun","ipl":9,"TypeEvent":4,"tjd_start":2457236.5,"retval":0,"tjd_out":2457577.4360923208}
 ,{"test":"find_conjunct_sun","ipl":9,"TypeEvent":4,"tjd_start":2437890.5,"retval":0,"tjd_out":2438090.6878024181}
-,{"test":"get_heliacal_day","object":"venus","TypeEvent":1,"tjd_seed":2453749.4998297878,"retval":0,"thel":2453755.6901533236}
-,{"test":"time_optimum_visibility","object":"venus","tjd":2453755.6901533236,"retval":0,"tret":2453755.6820514733}
-,{"test":"time_limit_invisible","object":"venus","tjd":2453755.6820514733,"direct":-1,"retval":0,"tret":2453755.6763223093}
-,{"test":"time_limit_invisible","object":"venus","tjd":2453755.6820514733,"direct":1,"retval":0,"tret":2453755.6904889708}
-,{"test":"get_heliacal_details","object":"venus","TypeEvent":1,"tjd":2453755.6901533236,"retval":0,"dret0":2453755.6763223093,"dret1":2453755.6820514733,"dret2":2453755.6904889708}
+,{"test":"get_heliacal_day","object":"venus","TypeEvent":1,"tjd_seed":2453749.4998297878,"retval":0,"thel":2453755.6902045268}
+,{"test":"time_optimum_visibility","object":"venus","tjd":2453755.6902045268,"retval":0,"tret":2453755.6821026765}
+,{"test":"time_limit_invisible","object":"venus","tjd":2453755.6821026765,"direct":-1,"retval":0,"tret":2453755.6763272164}
+,{"test":"time_limit_invisible","object":"venus","tjd":2453755.6821026765,"direct":1,"retval":0,"tret":2453755.690493878}
+,{"test":"get_heliacal_details","object":"venus","TypeEvent":1,"tjd":2453755.6902045268,"retval":0,"dret0":2453755.6763272164,"dret1":2453755.6821026765,"dret2":2453755.690493878}
 ]}

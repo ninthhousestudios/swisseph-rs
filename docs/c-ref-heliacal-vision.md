@@ -364,6 +364,10 @@ choice" idiom. Rust port: this maps directly to selecting which `Ephemeris` back
 no other flag needs to cross this boundary.
 
 ### `calc_rise_and_set(double tjd_start, int32 ipl, double *dgeo, double *datm, int32 eventflag, int32 helflag, double *trise, char *serr)` — swehel.c:416–506
+**2.10.04 (through 3.01.x) only.** SE3 3.02.00 removed this function and `my_rise_trans` always
+calls `swe_rise_trans`. The port keeps it under `Se2Semantics::heliacal_fast_rise_set` for the
+Moshier goldens (D66 in `c-ref-se3-delta.md`, swisseph-rs/267).
+
 Fast Newton-style rise/set specifically for the heliacal module (distinct from, but structurally
 similar to, `swecl.c`'s `rise_set_fast` — see `docs/c-ref-riseset.md` §3; **do not merge/dedupe
 these two into one Rust function** unless a review of both confirms the underlying math and

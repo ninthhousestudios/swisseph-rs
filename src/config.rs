@@ -167,6 +167,10 @@ pub struct Se2Semantics {
     /// `mdd / 361` with a fixed star's position kept from the start, instead of
     /// `mdd / (360.985647 - ra_speed)` with the star recomputed every iteration (D43).
     pub rise_trans: bool,
+    /// SE 2.10.04 risings and settings in the heliacal functions (swisseph-rs/267): planets below
+    /// 63° latitude with a fixed 34.5' refraction, no nutation and true positions, instead of
+    /// always `rise_trans` with the `datm` atmosphere and apparent positions (D66).
+    pub heliacal_fast_rise_set: bool,
     /// SE 2.10.04 built-in Galactic Centre record (swisseph-rs/237): "Gal. Center,SgrA*" with
     /// epoch `2000` (FK5) instead of `ICRS` (D49, 34 mas). Moves every `",SgrA*"` lookup,
     /// including the galactic-centre ayanamshas.

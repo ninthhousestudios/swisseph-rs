@@ -1022,11 +1022,10 @@ const SUN_RADIUS_M: f64 = 696000000.0;
 const MOON_RADIUS_M: f64 = 1737000.0;
 const LAT_THRESHOLD_FAST: f64 = 63.0;
 
-/// Internal: computes the rise or set Julian day (UT) of `ipl` using the
-/// fast direct-search algorithm (valid for `|latitude| < 63°`); see
-/// `my_rise_trans` for the dispatcher that falls back to the general
-/// rise/transit search at high latitudes.
-pub fn calc_rise_and_set(
+/// SE 2.10.04 rise or set (UT) of `ipl` with a simplified model: fixed 34.5' refraction, and
+/// without `HIGH_PRECISION` no nutation and true positions. Only reached from [`my_rise_trans`]
+/// under `Se2Semantics::heliacal_fast_rise_set`; SE3 3.02.00 removed it (D66).
+fn calc_rise_and_set(
     eph: &Ephemeris,
     tjd_start: f64,
     ipl: Body,
@@ -1184,9 +1183,11 @@ pub fn calc_rise_and_set(
     Ok(tjdrise)
 }
 
-/// Internal: rise/set dispatcher for a planet or (via `starname`) a fixed
-/// star; uses the fast `calc_rise_and_set` path for recognized planets at
-/// `|latitude| < 63°`, otherwise falls back to the general rise/transit search.
+/// Internal: rise or set (UT) of a planet or, via `starname`, a fixed star, with
+/// [`Ephemeris::rise_trans`]: refraction from `datm`, apparent positions (SE3 3.02.00, D66).
+/// A `starname` that names a planet is searched as that planet. Under
+/// `Se2Semantics::heliacal_fast_rise_set`, planets at `|latitude| < 63°` take
+/// `calc_rise_and_set` instead.
 pub fn my_rise_trans(
     eph: &Ephemeris,
     tjd: f64,
@@ -1198,63 +1199,32 @@ pub fn my_rise_trans(
     dgeo: &[f64; 3],
     datm: &[f64; 4],
 ) -> Result<f64, Error> {
-    // If starname is provided, resolve to body first
-    let resolved_ipl = if let Some(name) = starname {
-        if !name.is_empty() {
-            if let Some(body) = object_to_body(name) {
-                body
-            } else {
-                // Fixed star: always use full rise_trans
-                let rsmi = eventtype;
-                let atpress = datm[0];
-                let attemp = datm[1];
-                let result = eph.rise_trans(
-                    tjd,
-                    Body::Sun, // unused for stars
-                    Some(name),
-                    epheflag & calc::EPHMASK,
-                    rsmi,
-                    [dgeo[0], dgeo[1], dgeo[2]],
-                    atpress,
-                    attemp,
-                )?;
-                return Ok(result.time);
-            }
-        } else {
-            ipl
-        }
-    } else {
-        ipl
+    let (body, star) = match starname.filter(|name| !name.is_empty()) {
+        Some(name) => match object_to_body(name) {
+            Some(body) => (body, None),
+            None => (ipl, Some(name)), // `rise_trans` ignores the body of a star
+        },
+        None => (ipl, None),
     };
 
-    // Fast path: recognized planet AND |lat| < 63°
-    if dgeo[1].abs() < LAT_THRESHOLD_FAST {
-        calc_rise_and_set(
-            eph,
-            tjd,
-            resolved_ipl,
-            dgeo,
-            datm,
-            eventtype,
-            epheflag,
-            helflag,
-        )
-    } else {
-        let rsmi = eventtype;
-        let atpress = datm[0];
-        let attemp = datm[1];
-        let result = eph.rise_trans(
-            tjd,
-            resolved_ipl,
-            None,
-            epheflag & calc::EPHMASK,
-            rsmi,
-            [dgeo[0], dgeo[1], dgeo[2]],
-            atpress,
-            attemp,
-        )?;
-        Ok(result.time)
+    if star.is_none()
+        && eph.config().se2_semantics.heliacal_fast_rise_set
+        && dgeo[1].abs() < LAT_THRESHOLD_FAST
+    {
+        return calc_rise_and_set(eph, tjd, body, dgeo, datm, eventtype, epheflag, helflag);
     }
+
+    let result = eph.rise_trans(
+        tjd,
+        body,
+        star,
+        epheflag & calc::EPHMASK,
+        eventtype,
+        *dgeo,
+        datm[0],
+        datm[1],
+    )?;
+    Ok(result.time)
 }
 
 /// Internal: resolves `object_name` to a body or star and computes its rise

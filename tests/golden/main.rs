@@ -106,6 +106,7 @@ fn se2_config() -> EphemerisConfig {
             eclipses: true,
             saturn_ring_tilt: true,
             rise_trans: true,
+            heliacal_fast_rise_set: true,
             builtin_sgra_fk5: true,
             utc_ut1_after_table: true,
             ephemeris_fallback: true,

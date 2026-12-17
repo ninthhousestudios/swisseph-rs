@@ -502,7 +502,8 @@ src/
 │                          extinction (kw/koz/kr/ka/kt/deltam), airmass, optics (cva/pupil_dia/
 │                          optic_factor), refraction (topo_alt_from_app_alt/app_alt_from_topo_alt).
 │                          **Layer 2 — object location** (3/8): object_loc (7 angle types),
-│                          azalt_cart, magnitude, calc_rise_and_set/my_rise_trans/rise_set.
+│                          azalt_cart, magnitude, my_rise_trans/rise_set (always rise_trans, D66;
+│                          calc_rise_and_set only under Se2Semantics).
 │                          **Layer 3 — vis_limit_mag** (4/8): vis_lim_magn + vis_limit_mag.
 │                          **Layer 4 — heliacal_pheno_ut** (6/8): Moon crescent geometry
 │                          (width_moon/length_moon/q_yallop/yallop_grade), deter_tav,

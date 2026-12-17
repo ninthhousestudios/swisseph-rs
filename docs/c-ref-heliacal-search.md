@@ -37,6 +37,8 @@ the control flow in this file.
   `OK`/`ERR`/`-2` return convention as `swe_rise_trans` (§5.6 of that doc): **`-2` = body does not
   rise/set** (e.g. sun circumpolar at high latitude) — this is threaded through the entire
   heliacal search as a "try a different day" signal, never a hard error.
+  **This describes 2.10.04 (through 3.01.x).** SE3 3.02.00 removed `calc_rise_and_set` and always
+  calls `swe_rise_trans`; the port follows that (D66 in `c-ref-se3-delta.md`, swisseph-rs/267).
 - **`RiseSet(JDNDaysUT, dgeo, datm, ObjectName, RSEvent, helflag, Rim, tret, serr)`** (535–546):
   `RSEvent` 1=rise/2=set/3=up-transit/4=down-transit; `Rim` 0=disc-center (ORs in
   `SE_BIT_DISC_CENTER`), 1=disc-top(default limb). Resolves `ObjectName` via `DeterObject`, then

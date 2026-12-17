@@ -538,7 +538,6 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Effect:** evening lasts of Mercury, up to weeks. Upstream: 894 of 158040 searches change, all of them Mercury evening lasts, the rest agree within 1 s. The seed itself moves by up to 0.16 day in our old Venus/Mars rows, which moves the events by ≤ 7e-8 day.
 - **API:** `swe_heliacal_ut`, default (vis_lim) model only; the arcus visionis models do not use the search.
 - **Port:** `heliacal.rs` `find_conjunct_sun`, unconditional with no `Se2Semantics` switch: the Moshier half of `gen_heliacal` has no event cases. C returns ERR, not -2, when nothing is found, so the port's message avoids the words that `is_retryable` matches. Goldens: `find_conjunct_sun` for Moon..Pluto × event types 1–4 × 4 dates, and events 17–19 (Mercury at São Paulo 2015 and 1962, Vesta). The dates depend on the atmosphere: with the generator's `datm` the two Mercury events fall on 17 Sep 2015 and 23 Sep 1962 UT; with `datm` all 0, on 19 and 25 Sep (upstream's commit message says 20 and 26 Sep, settings not stated). Rust equals C in both (swisseph-rs/262).
-- **Oracle:** `heliacal_files.json` is stamped 2e44006, not the checkout's 2b19744, because 3.02.00 also moves it through a change not ported yet (swisseph-rs/267 `swe_rise_trans`). `heliacal_internals.json` is stamped `2e44006c386c-dirty`: 2e44006 plus only the one-line `ObjectLoc` change of D65. swisseph-rs/267 regenerates both.
 - **Attribution:** swephprg3 §28.4 (a) (3.01.01).
 
 ### D65 — heliacal `ObjectLoc` angle 4: temperature and pressure in the right order (upstream c9add29, 3.02.00)
@@ -548,6 +547,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **API:** none in C: `ObjectLoc` is static and nothing calls it with angle 4. In the port `heliacal::object_loc` is public, so direct callers see it.
 - **Port:** `heliacal::object_loc`, unconditional with no `Se2Semantics` switch (no library result depends on it). The `objectloc` section of `heliacal_internals.json` is identical to that of a run against 2b19744 (swisseph-rs/266).
 - **Attribution:** UNDOCUMENTED (a comment in `swehel.c` only).
+
+### D66 — heliacal risings and settings always with `swe_rise_trans` (upstream c9add29, 3.02.00)
+- **Where:** `swehel.c` `my_rise_trans`; `calc_rise_and_set` removed.
+- **Change:** until 3.01, planets below 63° latitude used `calc_rise_and_set`: fixed 34.5' refraction, two secant steps, and without `SE_HELFLAG_HIGH_PRECISION` no nutation and true positions. Now every body goes to `swe_rise_trans` with `datm[0]`, `datm[1]` and apparent positions. A planet given by name is passed as a body, with an empty star name.
+- **Effect:** upstream (6496 events): start and end of visibility move by a median of 0.3 s, optimum time by 5–16 s (at most 98 s), 20 events change by one day, and the search is 2–12 % slower. Our goldens: `heliacal_ut` start/end < 1 s except one Moon start (6.6 s), optimum 2–8 s, but 52 s (Sirius, Athens) and 93 s (Moon, Mecca); the arcus visionis events ≤ 0.003 s. `heliacal_pheno_ut`: 97 values, `RiseO`/`RiseS` ≤ 9 s, `Lag` ≤ 5.2 s, `TfirstVR`/`TlastVR` ≤ 8.2 s. A planet or Moon that does not rise or set now gives -2 at every latitude; the fast path had no check and gave NaN.
+- **API:** `swe_heliacal_ut`, `swe_heliacal_pheno_ut`. `swe_vis_limit_mag` does not use risings.
+- **Port:** `heliacal::my_rise_trans`. The old path stays under `Se2Semantics::heliacal_fast_rise_set`: the 2.10.04 Moshier pheno goldens need it (`TfirstVR` of Venus is 6.6 s off without it). `calc_rise_and_set` is no longer public. Verified against 2b19744: the heliacal files half and `heliacal_internals` (swisseph-rs/267).
+- **Attribution:** swephprg3 §28.3 (b) (3.02.00).
 
 ---
 
@@ -662,3 +669,4 @@ in `gen_heliacal.c`. Every other se3 JSON is byte-identical, and the golden suit
 | D63 | `swe_nod_aps` + SPEED | §28.3 m (upstream f36abaa) | `swe_nod_aps` descending node, perihelion, aphelion | ≤ 7e-4° (Jupiter's node), else ≤ 1.5e-5°; ported (261) |
 | D64 | heliacal conjunction search | §28.4 a (upstream 2e44006) | `swe_heliacal_ut`, default model | Mercury evening lasts, up to weeks; ported (262) |
 | D65 | heliacal `ObjectLoc` angle 4 | UNDOCUMENTED (upstream c9add29) | none in C; `heliacal::object_loc` in the port | 0.15° at 5.7° altitude; ported (266) |
+| D66 | heliacal risings and settings | §28.3 b (upstream c9add29) | `swe_heliacal_ut`, `swe_heliacal_pheno_ut` | median 0.3 s (start/end), 5–16 s (optimum, ≤ 98 s); ported (267) |
