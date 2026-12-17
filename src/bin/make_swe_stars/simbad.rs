@@ -32,6 +32,7 @@ pub struct SimbadResult {
 }
 
 const ASCII_HEADER: &str = "C.D.S.";
+const ERROR_PREFIX: &str = "!!";
 const IDENTIFIERS_LABEL: &str = "Identifiers (";
 const ICRS_LABEL: &str = "Coordinates(ICRS";
 const PM_LABEL: &str = "Proper motions:";
@@ -42,7 +43,8 @@ const FLUX_V_LABEL: &str = "Flux V";
 /// Queries each `sim-id` base in `mirrors` in turn through `fetch` (base -> body).
 /// Moves on only when this mirror is not answering as SIMBAD: a transport error
 /// (incl. HTTP error status) or a body that is not SIMBAD ASCII. Any SIMBAD ASCII body
-/// is final, so a SIMBAD-level error such as `!! Identifier not found` is not retried.
+/// is final, so a SIMBAD-level error such as `!! 'X': No known catalog could be found`
+/// is not retried.
 pub fn query_mirrors(
     mirrors: &[&str],
     mut fetch: impl FnMut(&str) -> Result<String, String>,
@@ -61,8 +63,10 @@ pub fn query_mirrors(
     ))
 }
 
+/// An object record opens with the `C.D.S.` banner; an error reply (unknown identifier)
+/// opens directly with its `!!` line.
 fn is_simbad_ascii(text: &str) -> bool {
-    first_line(text).is_some_and(|l| l.starts_with(ASCII_HEADER))
+    first_line(text).is_some_and(|l| l.starts_with(ASCII_HEADER) || l.starts_with(ERROR_PREFIX))
 }
 
 fn first_line(text: &str) -> Option<&str> {
@@ -76,7 +80,7 @@ fn not_ascii_error(text: &str) -> String {
         "not SIMBAD ASCII"
     };
     format!(
-        "response is {what} (expected a `{ASCII_HEADER}` header line); first line: {:?}",
+        "response is {what} (expected a `{ASCII_HEADER}` header or `{ERROR_PREFIX}` error line); first line: {:?}",
         first_line(text).unwrap_or("")
     )
 }
@@ -86,7 +90,10 @@ pub fn parse_simbad_response(text: &str) -> Result<SimbadResult, String> {
     if !is_simbad_ascii(text) {
         return Err(not_ascii_error(text));
     }
-    if let Some(err) = text.lines().find(|l| l.trim_start().starts_with("!!")) {
+    if let Some(err) = text
+        .lines()
+        .find(|l| l.trim_start().starts_with(ERROR_PREFIX))
+    {
         return Err(format!("SIMBAD error: {}", err.trim()));
     }
 
@@ -211,6 +218,10 @@ mod tests {
     /// its "Page unavailable" page (swisseph-rs/247). Do not hand-edit.
     const ALF_UMI: &str = include_str!("fixtures/simbad-alf-umi.txt");
 
+    /// Byte-for-byte live reply of the simbad.harvard.edu mirror to `sim-id?Ident=Reglus`
+    /// on 2026-12-14: no `C.D.S.` banner (swisseph-rs/259). Do not hand-edit.
+    const NOT_FOUND: &str = include_str!("fixtures/simbad-not-found.txt");
+
     #[test]
     fn alf_umi_names_in_full() {
         let r = parse_simbad_response(ALF_UMI).expect("fixture parses");
@@ -266,9 +277,14 @@ mod tests {
 
     #[test]
     fn simbad_error_is_an_error() {
-        let text = "C.D.S.  -  SIMBAD4\n\n!! Identifier not found in the database : NAME Nostar\n";
-        let err = parse_simbad_response(text).expect_err("not-found must not parse");
-        assert!(err.contains("Identifier not found"), "{err}");
+        let with_banner = format!("C.D.S.  -  SIMBAD4\n\n{NOT_FOUND}");
+        for text in [NOT_FOUND, with_banner.as_str()] {
+            let err = parse_simbad_response(text).expect_err("not-found must not parse");
+            assert_eq!(
+                err,
+                "SIMBAD error: !! 'Reglus': No known catalog could be found"
+            );
+        }
     }
 
     #[test]
@@ -337,12 +353,10 @@ mod tests {
     #[test]
     fn simbad_error_does_not_fall_back() {
         let mut tried = Vec::new();
-        let not_found =
-            "C.D.S.  -  SIMBAD4\n\n!! Identifier not found in the database : NAME Nostar\n";
-        let responses = [("cds", Ok(not_found)), ("harvard", Ok(ALF_UMI))];
+        let responses = [("cds", Ok(NOT_FOUND)), ("harvard", Ok(ALF_UMI))];
         let err = query_mirrors(&MIRRORS, fetch_from(&mut tried, &responses))
             .expect_err("not-found is final");
-        assert!(err.contains("Identifier not found"), "{err}");
+        assert!(err.contains("No known catalog could be found"), "{err}");
         assert_eq!(tried, ["cds"]);
     }
 
