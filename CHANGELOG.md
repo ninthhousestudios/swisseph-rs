@@ -51,6 +51,10 @@
   `AVKIND_VR`, a search without a minimum within one day goes on in the next synodic period
   instead of failing. With both flags set, the `AVKIND_PTO` step could run in the wrong
   direction (D69, swisseph-rs/265).
+- **Fixed:** `heliacal_ut` for the Moon with `HeliacalFlags::AVKIND_VR` started its new moon
+  search 30 days late for the evening first, so it could return the event of the next lunation
+  (Mecca, start JD 2453461.5: 29 days late). C gives those 30 days to the morning last
+  (swisseph-rs/275).
 
 ## 0.4.1 — 2026-12-09
 

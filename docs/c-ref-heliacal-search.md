@@ -681,8 +681,8 @@ wrapper — **not itself part of the Rust port's public API surface** (the Rust 
    "set"-type code); else (`TypeEvent==4`, morning last) → `TypeEvent = 1` (remapped to
    "rise"-type), **and** `Daystep = -Daystep` (search backward for morning-last).
 5. **New-moon-date determination**: `JDNDaysUT = JDNDaysUTStart` (`+30` if remapped
-   `TypeEvent==1`, i.e. the original evening-first request — start the phase search a synodic
-   month later to avoid the immediately-preceding new moon). `swe_pheno_ut(JDNDaysUT, SE_MOON,
+   `TypeEvent==1`, i.e. the original morning-last request (4) — its search runs backward, so it
+   starts a synodic month later). `swe_pheno_ut(JDNDaysUT, SE_MOON,
    iflag, x, serr)` → `phase2 = x[0]` (phase angle / illuminated-fraction proxy — exact `x[]`
    slot semantics belong to the phenomena ref doc). `goingup = 0`; loop: step `JDNDaysUT +=
    Daystep`, `phase1 = phase2`, recompute `phase2`; `phase2 > phase1` → `goingup = 1`; continue

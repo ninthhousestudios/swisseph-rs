@@ -3460,7 +3460,8 @@ fn moon_event_arc_vis(
 
     // New-moon-date determination via pheno_ut phase angle
     let mut jdn_days_ut = tjd_start;
-    if type_event == 3 {
+    // C tests the remapped code 1, the morning last (4): its search runs backward.
+    if type_event != 3 {
         jdn_days_ut += 30.0;
     }
     let ph = eph.pheno_ut(jdn_days_ut, Body::Moon, efl)?;

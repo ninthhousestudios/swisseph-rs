@@ -603,6 +603,9 @@ int main(void) {
             {"capella", 1, 2451545.0, dgeo_zurich, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "capella_mf_47n_vr"},
             {"sirius", 1, 2451545.0, dgeo_zurich, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR | SE_HELFLAG_AVKIND_PTO, "sirius_mf_47n_vr_pto"},
             {"venus", 2, 2453000.0, dgeo, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR | SE_HELFLAG_AVKIND_PTO, "venus_el_cairo_vr_pto"},
+            /* 27-28: Moon in the arcus visionis model (swisseph-rs/275) */
+            {"moon", 3, 2453461.5, dgeo_mecca, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "moon_ef_mecca_vr"},
+            {"moon", 4, 2453461.5, dgeo_mecca, SEFLG_SWIEPH | SE_HELFLAG_AVKIND_VR, "moon_ml_mecca_vr"},
         };
         int ncases = sizeof(cases) / sizeof(cases[0]);
 
