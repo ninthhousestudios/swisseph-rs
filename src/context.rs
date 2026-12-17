@@ -2034,7 +2034,7 @@ impl Ephemeris {
     /// anywhere on Earth from `tjd_start` (UT1). `starname` (if non-empty) takes precedence.
     /// `ifltype` filters types (empty = all). Types that do not exist are an error: `PENUMBRAL`,
     /// `PARTIAL | CENTRAL`, annular types except for the Sun, `PARTIAL` for a fixed star. Next to
-    /// a possible type they are ignored.
+    /// a possible type they are ignored. For the Sun, `HYBRID | NONCENTRAL` is an error.
     #[doc(alias = "swe_lun_occult_when_glob")]
     pub fn lun_occult_when_glob(
         &self,

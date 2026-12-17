@@ -470,6 +470,15 @@ fn reject_central_partial(ifltype: EclipseFlags) -> Result<(), Error> {
     Ok(())
 }
 
+fn reject_noncentral_hybrid(ifltype: EclipseFlags) -> Result<(), Error> {
+    if ifltype == (EclipseFlags::HYBRID | EclipseFlags::NONCENTRAL) {
+        return Err(Error::CError(
+            "non-central hybrid (annular-total) eclipses do not exist".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// SE3 normalisation of a global search's `ifltype` (`swe_sol_eclipse_when_glob` swecl.c:1234-
 /// 1252, `swe_lun_occult_when_glob` 1647-1663, D37), after the empty mask became "all types".
 /// Without a type bit, CENTRAL/NONCENTRAL each add every type possible with them (an
@@ -931,11 +940,7 @@ pub(crate) fn sol_eclipse_when_glob(
 
     let ifltype = strip_penumbral(ifltype, "solar eclipses")?;
     reject_central_partial(ifltype)?;
-    if ifltype == (EclipseFlags::HYBRID | EclipseFlags::NONCENTRAL) {
-        return Err(Error::CError(
-            "non-central hybrid (annular-total) eclipses do not exist".to_string(),
-        ));
-    }
+    reject_noncentral_hybrid(ifltype)?;
 
     let sem = config.se2_semantics;
     let mut ifltype = ifltype;
@@ -2638,6 +2643,10 @@ pub(crate) fn lun_occult_when_glob(
             }
             ifltype &= !EclipseFlags::PARTIAL;
         }
+    } else {
+        // Not in C, which searches to the end of the ephemeris and then fails; its solar search
+        // has this check (swisseph-rs/276).
+        reject_noncentral_hybrid(ifltype)?;
     }
     if ifltype.is_empty() {
         ifltype = EclipseFlags::TOTAL

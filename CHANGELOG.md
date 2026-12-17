@@ -60,6 +60,9 @@
   (20 to 56 s): `PENUMBRAL` alone, `PARTIAL | CENTRAL` also when combined with `PENUMBRAL`, and
   `PARTIAL` for a fixed star, which is a point. Next to a possible type, `PENUMBRAL` and a star's
   `PARTIAL` are ignored (D70, swisseph-rs/268).
+- **Fixed:** `lun_occult_when_glob` for the Sun returns an error at once for `HYBRID | NONCENTRAL`,
+  as `sol_eclipse_when_glob` does, instead of failing after a search of 53 s. C 3.02.00 still
+  searches (swisseph-rs/276).
 - **Fixed:** a NaN date on the JPL backend returned `Ok` with NaN positions for the Sun to Pluto, the
   true node and the osculating apogee. It is now `Error::BeyondEphemerisLimits`; C returns an error
   too (swisseph-rs/272).

@@ -1262,6 +1262,39 @@ fn sol_glob_ifltype_files() {
     }
 }
 
+/// HYBRID|NONCENTRAL does not exist: the occultation search for the Sun rejects it like the solar
+/// search. No golden: C searches to the end of the ephemeris there (swisseph-rs/276). HYBRID alone
+/// finds the same eclipse in both searches.
+#[test]
+fn occ_sun_noncentral_hybrid_rejected() {
+    let ephe = make_eph_files();
+    let search = |ifltype| {
+        ephe.lun_occult_when_glob(
+            2451545.0,
+            Body::Sun,
+            None,
+            CalcFlags::SWIEPH,
+            ifltype,
+            false,
+        )
+    };
+    let mask = EclipseFlags::HYBRID | EclipseFlags::NONCENTRAL;
+    for mask in [mask, mask | EclipseFlags::PENUMBRAL] {
+        assert_rejected(&format!("occult Sun {mask:?}"), -1, &search(mask));
+        let solar = ephe.sol_eclipse_when_glob(2451545.0, CalcFlags::SWIEPH, mask, false);
+        assert_rejected(&format!("solar {mask:?}"), -1, &solar);
+    }
+    let hybrid = search(EclipseFlags::HYBRID).unwrap();
+    assert_eq!(hybrid.flags, EclipseFlags::HYBRID | EclipseFlags::CENTRAL);
+    // C 3.02.00: 2005 Apr 8
+    super::assert_f64_eps(
+        "hybrid.time_maximum",
+        2453469.358169,
+        hybrid.time_maximum,
+        1e-5,
+    );
+}
+
 /// Place, local circumstances and local search at each `sol_glob_ifltype` maximum: D34 place,
 /// D32 core shadow/type/attr[1]/contacts 2-3, D33 attr[8] (incl. the non-central annular
 /// eclipse of 2014-04-29 and a non-central total one).

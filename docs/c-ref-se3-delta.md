@@ -585,7 +585,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Change:** `SE_ECL_PENUMBRAL` is removed first; alone it is ERR. The PARTIAL|CENTRAL check runs after that, and for occultations again after the annular types are removed. For a star given by name, PARTIAL without another type is ERR, and with other types it is dropped.
 - **Effect:** these masks were searched to the end of the ephemeris. For Regulus, PARTIAL returned an event thousands of years later. Masks with a possible type find the same events, except that a star never gives a partial occultation.
 - **API:** `swe_sol_eclipse_when_glob`, `swe_lun_occult_when_glob`.
-- **Port:** `eclipse::strip_penumbral`, `reject_central_partial` and the star block in `lun_occult_when_glob`, with no `Se2Semantics` switch (no Moshier golden needs the old behaviour). The errors are `Error::CError`. Verified against 2b19744: `sol_glob_ifltype` and `occ_when_glob_ifltype` in `eclipse_files.json`; the tests require `CError`, since a search to the end gives `BeyondEphemerisLimits` (swisseph-rs/268).
+- **Port:** `eclipse::strip_penumbral`, `reject_central_partial` and the star block in `lun_occult_when_glob`, with no `Se2Semantics` switch (no Moshier golden needs the old behaviour). The errors are `Error::CError`. Verified against 2b19744: `sol_glob_ifltype` and `occ_when_glob_ifltype` in `eclipse_files.json`; the tests require `CError`, since a search to the end gives `BeyondEphemerisLimits` (swisseph-rs/268). The port also rejects ANNULAR_TOTAL|NONCENTRAL for an occultation of the Sun, which C does not (swisseph-rs/276, `swisseph-c-potential-bugs.md` §15).
 - **Attribution:** swephprg3 §28.3 (f) (3.02.00).
 
 ---

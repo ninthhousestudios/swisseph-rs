@@ -465,3 +465,19 @@ So a sidereal `swe_nod_aps` speed is the tropical one.
 **Our Rust code:** ported. `nodaps::transform_nodaps_output` calls
 `Ephemeris::apply_sidereal_with(.., ayanamsa_speed: false)`. Before swisseph-rs/233 Rust
 subtracted the rate, which no golden suite covered; `nodes_se3` does.
+
+
+## 15. swe_lun_occult_when_glob searches for non-central hybrid eclipses of the Sun
+
+**Location:** `swecl.c` `swe_ctx_lun_occult_when_glob()` (SE3 3.02.00, type checks at
+~1749-1795).
+
+**What:** `swe_sol_eclipse_when_glob` rejects `SE_ECL_ANNULAR_TOTAL | SE_ECL_NONCENTRAL`
+("non-central hybrid (annular-total) eclipses do not exist"). The occultation search with
+`ipl = SE_SUN` and no star looks for the same eclipses but has no such check.
+
+**Impact:** The result is ERR either way, but only after a search to the end of the ephemeris:
+50 s from J2000 with files to 16997.
+
+**Our Rust code:** deliberate divergence. `eclipse::lun_occult_when_glob` rejects the mask
+before searching. (swisseph-rs/276)
