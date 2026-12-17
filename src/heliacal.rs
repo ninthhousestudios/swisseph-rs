@@ -930,8 +930,7 @@ pub fn object_loc(
         if angle == 0 {
             Ok(xaz[1])
         } else if angle == 4 {
-            // C's argument-order quirk: datm[0] (pressure) in TempE slot, datm[1] (temp) in PresE slot
-            Ok(app_alt_from_topo_alt(xaz[1], datm[0], datm[1], helflag))
+            Ok(app_alt_from_topo_alt(xaz[1], datm[1], datm[0], helflag))
         } else {
             // angle == 1: azimuth, flipped 180° from swe_azalt's south-origin convention
             let mut azi = xaz[0] + 180.0;

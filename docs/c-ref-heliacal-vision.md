@@ -1073,15 +1073,11 @@ else {
 }
 return OK;
 ```
-**Argument-order gotcha**: the call `AppAltfromTopoAlt(xaz[1], datm[0], datm[1], helflag)` passes
-`datm[0]` (pressure) into the function's `TempE` parameter slot and `datm[1]` (temperature) into
-`PresE` — **this looks like a swapped-argument bug relative to `AppAltfromTopoAlt`'s own signature
-`(TopoAlt, TempE, PresE, helflag)`** (compare `Deltam`'s correct usage:
-`AppAltfromTopoAlt(AltO, TempE, PresE, helflag)` computed from proper locals). **Verify against the
-live C behavior, not the "intended" signature, when porting `ObjectLoc`'s `Angle==4` branch** —
-replicate the swapped `datm[0]`/`datm[1]` order exactly as coded here (this is what
-`swe_heliacal_pheno_ut`, past line 1714, actually receives when it asks for Angle-4/AppAlt via this
-function) even though it differs from every other caller of `AppAltfromTopoAlt` in the file.
+**Argument order (changed in SE3 3.02.00)**: the code above is 2.10.04 (through 3.01.x), where the
+call `AppAltfromTopoAlt(xaz[1], datm[0], datm[1], helflag)` passes `datm[0]` (pressure) into the
+`TempE` parameter and `datm[1]` (temperature) into `PresE`. 3.02.00 passes `datm[1], datm[0]`, and
+the port follows that (D65 in `c-ref-se3-delta.md`, swisseph-rs/266). Nothing in the C library
+calls `ObjectLoc` with `Angle==4`.
 `Angle==1` (azimuth) flips the `swe_azalt` "from south" convention to "from north" by adding 180°
 (wrapped to `[0,360)`) — a convention difference from `azalt_cart` below, which returns the raw
 (un-flipped) `swe_azalt` azimuth. `iflag` mask: same narrow ephemeris-bit extraction pattern as

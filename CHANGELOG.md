@@ -24,6 +24,10 @@
   found by a sign-change search and bisection. Other events move by less than 0.01 s in our
   goldens. Asteroids, given by number, now work as objects for morning first and evening last,
   instead of returning an error (D64, swisseph-rs/262).
+- **Fixed (SE3 3.02.00, undocumented in §28.3):** `heliacal::object_loc` with angle 4 (apparent
+  altitude) passed pressure as temperature and temperature as pressure, as C did before 3.02.00.
+  Venus at 5.7° altitude came out 0.15° too low. Only direct callers are affected; no other
+  library function uses angle 4 (D65, swisseph-rs/266).
 
 ## 0.4.1 — 2026-12-09
 
