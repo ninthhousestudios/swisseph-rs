@@ -216,6 +216,9 @@ fn extract_asteroid_name(line: &[u8], ipl0: i32, name_field_30: &[u8]) -> String
         name_field_30
     };
 
+    // C treats either source as a C string: anything after a NUL is not name
+    // (some files NUL-terminate the 30-byte field and then pad it with spaces).
+    let name_bytes = name_bytes.split(|&b| b == 0).next().unwrap_or(name_bytes);
     let mut name = String::from_utf8_lossy(name_bytes).into_owned();
     name = name.trim_end().to_string();
     if let Some(pos) = name.find("  ") {
@@ -418,6 +421,28 @@ mod tests {
         assert_eq!(atof_prefix(b"   "), 0.0);
         assert_eq!(atof_prefix(b"-3.5e2"), -350.0);
         assert_eq!(atof_prefix(b"42xyz"), 42.0);
+    }
+
+    /// Header line and name field of s999032s.se1 (swisseph-rs/260): the number does
+    /// not parse as the MPC number, so the NUL-terminated, space-padded field is used.
+    #[test]
+    fn test_asteroid_name_stops_at_nul() {
+        let line = b"99999032  67P/Churyumov-Gerasimenko 2026-Apr-09 13:28:29JPL HORIZONS";
+        let field = b" 67P/Churyumov-Gera\0          ";
+        assert_eq!(field.len(), 30);
+        assert_eq!(
+            extract_asteroid_name(line, SE_AST_OFFSET + 999032, field),
+            " 67P/Churyumov-Gera"
+        );
+        // Spaces before the NUL are still trimmed (s999046s.se1 shape).
+        assert_eq!(
+            extract_asteroid_name(
+                line,
+                SE_AST_OFFSET + 999046,
+                b" Hale-Bopp/Comet   \0          "
+            ),
+            " Hale-Bopp/Comet"
+        );
     }
 
     #[test]
