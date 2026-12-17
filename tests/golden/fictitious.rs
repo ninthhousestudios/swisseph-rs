@@ -171,10 +171,14 @@ struct BuiltinCase {
     output: [f64; 6],
 }
 
-/// The built-in fictitious table (C `plan_oscu_elem`, SE_NEELY set), used when no
-/// `seorbel.txt` is found (swisseph-rs/253, c-ref-se3-delta.md D61). The dir holds only
-/// `sepl_12.se3`/`sepl_18.se3`, as in `gen_fictitious_builtin.c`. Bodies 40..54 are the 15
-/// built-in rows; 55 (Vulcan) exists only in `seorbel.txt`, so C and the port error.
+/// The built-in fictitious bodies (C `swi_builtin_fict[]`), used when no `seorbel.txt` is
+/// found (swisseph-rs/253, /270, c-ref-se3-delta.md D61, D71). The dir holds only
+/// `sepl_12.se3`/`sepl_18.se3`, as in `gen_fictitious_builtin.c`. Bodies 40..69 are the 30
+/// built-in records; 70 is past the last one, so C and the port error.
+///
+/// VEA (65) is 80000 AU away: one ulp of a coordinate (1.46e-11 AU) is 2.9e-5 AU/day in the
+/// deflection speed, a difference over `DEFL_SPEED_INTV` = 5e-7 d. With NOGDEFL the port equals
+/// C bit for bit, so only its geocentric AU/day components get a wider tolerance.
 #[test]
 fn golden_fictitious_builtin() {
     let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("fictitious-builtin");
@@ -194,7 +198,7 @@ fn golden_fictitious_builtin() {
     .expect("ephemeris");
 
     let cases: Vec<BuiltinCase> = crate::load_json("fictitious_builtin.json");
-    assert_eq!(cases.len(), 16 * 7 * 4);
+    assert_eq!(cases.len(), 31 * 7 * 4);
     let mut failures = Vec::new();
     for c in &cases {
         let body = Body::fictitious(c.body).expect("fictitious id");
@@ -207,7 +211,14 @@ fn golden_fictitious_builtin() {
             (Ok(r), false) => {
                 for k in 0..6 {
                     let diff = (c.output[k] - r.data[k]).abs();
-                    let eps = if k >= 3 { 5e-7 } else { 5e-9 };
+                    let au_per_day = k == 5 || (k >= 3 && flags.contains(CalcFlags::XYZ));
+                    let eps = if c.body == 65 && au_per_day && !flags.contains(CalcFlags::HELCTR) {
+                        6e-5
+                    } else if k >= 3 {
+                        5e-7
+                    } else {
+                        5e-9
+                    };
                     if diff > eps {
                         failures.push(format!(
                             "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",

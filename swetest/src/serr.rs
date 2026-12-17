@@ -515,10 +515,10 @@ pub(crate) fn calc_serr(
         (Error::FileFormat(msg), Some(Body::Fictitious(_)))
             if msg.starts_with("elements for planet") =>
         {
-            // swemplan.c:756/904: the line counter has run to the end of seorbel.txt.
+            // The last line of seorbel.txt; 96 is C's swi_builtin_fict_lastline.
             let path =
                 std::path::Path::new(args.ephe_dir.as_deref().unwrap_or(".")).join("seorbel.txt");
-            let iline = std::fs::read_to_string(path).map_or(0, |s| s.lines().count());
+            let iline = std::fs::read_to_string(path).map_or(96, |s| s.lines().count());
             format!(
                 "error in file seorbel.txt, line {iline:7}: elements for planet {:7} not found",
                 ipl - swisseph::constants::FICT_OFFSET

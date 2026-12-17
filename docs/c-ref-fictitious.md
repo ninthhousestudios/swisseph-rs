@@ -38,6 +38,10 @@ have NO built-in table row** — `SE_NFICT_ELEM` is 15, not 19. They exist only 
 `read_elements_file` (swemplan.c:709–713) — **these four bodies are unusable without the file**,
 unlike the first 15 which have a built-in fallback.
 
+**SE3 3.02.00 and the port:** every record of `seorbel.txt` is built in (bodies 40–69), and the
+built-in records go through the same code as the file. The built-in table (§1) and its fallback rules
+below describe 2.10.04. See c-ref-se3-delta.md D71.
+
 Other constants used: `J1900`=2415020.0, `J2000`=2451545.0, `B1950`=2433282.42345905
 (sweph.h:67–69); `DEGTORAD`=π/180, `RADTODEG`=180/π (sweodef.h:265–266); `AUNIT`=1.49597870700e11 m
 (DE431 value, sweph.h:273); `CLIGHT`=2.99792458e8 m/s (sweph.h:274); `KGAUSS`=0.01720209895

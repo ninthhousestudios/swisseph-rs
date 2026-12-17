@@ -432,7 +432,8 @@ src/
 │                          docs/c-ref-fixstar.md step 6. `calc_planet_star_topo` (this file) now
 │                          calls `fixstar2_with_config` instead of the geocentric-only `fixstar2`.
 ├── fictitious.rs       — fictitious planets (swisseph-rs/122 element layer + swisseph-rs/123
-│                          calc dispatch): FictitiousCatalog (built-in 15-row Neely table +
+│                          calc dispatch): FictitiousCatalog (built-in: the 30 records of
+│                          src/seorbel.txt, embedded with include_str!, D71;
 │                          seorbel.txt parser with check_t_terms polynomial-in-T evaluator);
 │                          load_fictitious_catalog (file path with built-in fallback,
 │                          same pattern as stars.rs load_catalog); resolve_elements
@@ -1088,8 +1089,8 @@ tests/
 │   ├── corrections.json — C-generated reference data for corrections (meff, aberr_light, pipeline)
 │   ├── fictitious.json — C-generated reference data for fictitious planet swe_calc (288 cases:
 │                          12 bodies × 4 epochs × 6 flag combos; see tests/golden/fictitious.rs)
-│   ├── fictitious_builtin.json — SE3 swe_calc of bodies 40..55 with no seorbel.txt (the built-in
-│                          table, D61); tests/golden/fictitious.rs::golden_fictitious_builtin
+│   ├── fictitious_builtin.json — SE3 swe_calc of bodies 40..70 with no seorbel.txt (the built-in
+│                          records, D61, D71); tests/golden/fictitious.rs::golden_fictitious_builtin
 │   ├── math.json       — C-generated reference data for math
 │   ├── date.json       — C-generated reference data for date
 │   ├── eclipse.json    — C-generated reference data for swe_sol_eclipse_where (sol_where key),

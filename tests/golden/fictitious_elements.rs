@@ -119,30 +119,32 @@ fn golden_fictitious_elements() {
     );
 }
 
-/// Bodies 55-58 (Vulcan, White Moon, Proserpina, Waldemath) must fail without seorbel.txt.
+/// The built-in records resolve to the same elements as `ephe/seorbel.txt`, bit for bit
+/// (`golden_fictitious_elements` compares the latter with C).
 #[test]
-fn fictitious_bodies_55_58_need_file() {
-    let catalog = FictitiousCatalog::builtin();
-    for row in 15..=18 {
-        let result = resolve_elements(&catalog, row, 2451545.0);
-        assert!(
-            result.is_err(),
-            "Expected error for row {row} (ipl {}) with builtin catalog",
-            row + 40
-        );
+fn builtin_equals_seorbel_file() {
+    let file = load_fictitious_catalog(Some(&crate::ephe_dir())).expect("ephe/seorbel.txt");
+    assert!(file.from_file());
+    let builtin = FictitiousCatalog::builtin();
+    assert_eq!(builtin.row_count(), file.row_count());
+    for row in 0..file.row_count() {
+        for tjd in [1720010.5, 2415020.0, 2451545.0, 2500000.5] {
+            let a = resolve_elements(&builtin, row, tjd).expect("builtin row");
+            let b = resolve_elements(&file, row, tjd).expect("file row");
+            let label = format!("row {row} tjd {tjd}");
+            assert_eq!((&a.name, a.is_geo), (&b.name, b.is_geo), "{label}");
+            for (x, y) in [
+                (a.tjd0, b.tjd0),
+                (a.tequ, b.tequ),
+                (a.mano, b.mano),
+                (a.sema, b.sema),
+                (a.ecce, b.ecce),
+                (a.parg, b.parg),
+                (a.node, b.node),
+                (a.incl, b.incl),
+            ] {
+                super::assert_f64_exact(&label, y, x);
+            }
+        }
     }
-}
-
-/// Built-in path must NOT normalize angles — C does plain `value * DEGTORAD`
-/// without swe_degnorm (swemplan.c:720-730). Nibiru's node is -44.567° in the
-/// built-in table, which must produce a negative radian, not the normalized 315.433°.
-#[test]
-fn builtin_nibiru_negative_node() {
-    let catalog = FictitiousCatalog::builtin();
-    let elem = resolve_elements(&catalog, 9, 2451545.0).unwrap(); // row 9 = Nibiru
-    assert_eq!(elem.name, "Nibiru");
-    // C: -44.567 * DEGTORAD — negative value, no degnorm
-    let expected = -44.567_f64 * swisseph::constants::DEGTORAD;
-    super::assert_f64_exact("nibiru_builtin_node", expected, elem.node);
-    assert!(elem.node < 0.0, "built-in Nibiru node must be negative");
 }

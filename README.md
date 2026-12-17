@@ -11,7 +11,7 @@ stars. Verified against the upstream C library by golden differential tests.
 
 | swisseph-rs | Upstream C Swiss Ephemeris |
 |---|---|
-| `main` (unreleased) | **SE3 3.02.00** (upstream `main` at 2b19744). Not adopted yet: the built-in stars and the extra built-in fictitious bodies, and the early error for impossible eclipse types |
+| `main` (unreleased) | **SE3 3.02.00** (upstream `main` at 2b19744). Not adopted yet: the built-in stars |
 | 0.4.1 | **SE3 3.01.00** (tag `v3.01.00`, 62dd0c9), with the differences listed below. Ported from 3.00.01 (25510ef); 3.01.00 needed no change here |
 | 0.4.0 | SE3 3.00 (upstream `main` at b092d62) |
 | 0.3.x | 2.10.04, the final v2 release |

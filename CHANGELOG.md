@@ -72,8 +72,16 @@
   `Error::NoConvergence`, as for other longitudes (swisseph-rs/272).
 - The Moon node search, the orbit distance search and the Kepler solver have pass limits (SE3
   3.02.00 §28.3 j). Results for valid input do not change (swisseph-rs/272).
-- The Swiss/JPL golden suites are generated against **SE3 3.02.00** (upstream `main` at 2b19744),
-  except the built-in fictitious bodies. Upstream replaced `seplm42.se3` and `seplm132.se3` after
+- **SE3 3.02.00 §28.3 a:** every body of the upstream `seorbel.txt` is built in, so fictitious
+  bodies 55 to 69 (Vulcan, White Moon, Proserpina, Waldemath, Planet_9, ...) work without the
+  file; before, only 40 to 54 did. A `seorbel.txt` in `ephe_path` still replaces the built-in
+  bodies. Without the file, five names change: Vulcanus (was Vulkanus), Leverrier (Neptune),
+  Adams (Neptune), Lowell (Pluto) and Pickering (Pluto). Positions of 40 to 54 are unchanged
+  (D71, swisseph-rs/270).
+- **Fixed:** a `seorbel.txt` that is not valid UTF-8 (for example a Latin-1 "Korè") was silently
+  ignored in favour of the built-in bodies. It is now read (swisseph-rs/270).
+- The Swiss/JPL golden suites are generated against **SE3 3.02.00** (upstream `main` at 2b19744).
+  Upstream replaced `seplm42.se3` and `seplm132.se3` after
   the release. With the old `seplm42.se3`, dates just before 1 Jan -3600 fail, so update your
   copy (swisseph-rs/272).
 

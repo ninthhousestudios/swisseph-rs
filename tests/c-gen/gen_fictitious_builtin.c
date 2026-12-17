@@ -1,16 +1,16 @@
 /* golden-oracle: se3 */
 /* golden-se3-paths: own (a dir without seorbel.txt; unsets SE_EPHE_PATH and restores it after) */
 /*
- * Golden data for the built-in fictitious-body table (swemplan.c plan_oscu_elem, the
- * SE_NEELY set), which C uses only when no seorbel.txt is found (swisseph-rs/253,
- * docs/c-ref-se3-delta.md D61). Every other fictitious suite reads ephe/seorbel.txt.
+ * Golden data for the built-in fictitious bodies (seorbel_dat.c swi_builtin_fict[], every
+ * record of seorbel.txt since SE3 3.02.00), which C uses only when no seorbel.txt is found
+ * (swisseph-rs/253, /270, docs/c-ref-se3-delta.md D61, D71). Every other fictitious suite reads ephe/seorbel.txt.
  *
  * The ephe dir holds only symlinks to ephe/se3/sepl_12.se3 and sepl_18.se3 (the same
  * files SE3 has built in, D54), so the planets are served for 1200-2400 and the
  * fictitious elements come from the built-in table. SE_EPHE_PATH is unset for the run:
  * it would override swe_set_ephe_path() and lead C to ../swisseph3/ephe/seorbel.txt.
  *
- * Bodies 40..54 (the 15 built-in rows) and 55 (Vulcan: seorbel.txt only, so ERR).
+ * Bodies 40..69 (the 30 built-in records) and 70 (past the last record, so ERR).
  * Each case: body, jd, flags, retflag, serr, output (6 values; zero on ERR).
  *
  * Run via tools/regen-golden.sh fictitious_builtin.
@@ -86,7 +86,7 @@ int main(void) {
     };
     int first = 1;
     printf("[\n");
-    for (int ipl = SE_FICT_OFFSET; ipl <= SE_FICT_OFFSET + 15; ipl++) {
+    for (int ipl = SE_FICT_OFFSET; ipl <= SE_FICT_OFFSET + 30; ipl++) {
         for (int ij = 0; ij < (int) (sizeof(jds) / sizeof(jds[0])); ij++) {
             for (int ifl = 0; ifl < (int) (sizeof(flagsets) / sizeof(flagsets[0])); ifl++) {
                 char serr[AS_MAXCH] = "";

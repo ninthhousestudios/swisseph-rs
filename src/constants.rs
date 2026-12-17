@@ -202,7 +202,8 @@ pub const FICT_OFFSET: i32 = 40;
 pub const FICT_OFFSET_1: i32 = 39;
 /// Maximum allowed fictitious body number.
 pub const FICT_MAX: i32 = 999;
-/// Number of orbital elements stored per fictitious body.
+/// Number of fictitious bodies in the built-in table of C before SE3 3.02.00 (Cupido to
+/// Pickering). The built-in catalog has more: see `FictitiousCatalog::row_count`.
 pub const NFICT_ELEM: i32 = 15;
 
 // ---------------------------------------------------------------------------
