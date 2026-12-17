@@ -477,6 +477,29 @@ mod tests {
         assert!(msgs.is_empty(), "prefix-order violations: {msgs:?}");
     }
 
+    /// swisseph-rs/274: every designation is also a name (`alfVir,alfVir,...`), so a bare
+    /// "alfVir" resolves like ",alfVir". Older copies of this catalogue lack that line.
+    #[test]
+    fn shipped_sefstars_designations_are_names() {
+        let content =
+            fs::read_to_string(repo_file("ephe/sefstars.txt")).expect("ephe/sefstars.txt");
+        let records: Vec<_> = content
+            .lines()
+            .filter(|l| is_data_line(l))
+            .map(name_and_bayer)
+            .collect();
+        let names: std::collections::HashSet<_> = records.iter().map(|r| r.0).collect();
+        let missing: std::collections::BTreeSet<_> = records
+            .iter()
+            .map(|r| r.1)
+            .filter(|b| !names.contains(b))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "designations without a name line: {missing:?}"
+        );
+    }
+
     /// Stock SE3 names our file cannot carry: the star itself is absent from it.
     const STOCK_EXCLUSIONS: &[&str] = &["barnard'sstar", "pipirima"];
 
