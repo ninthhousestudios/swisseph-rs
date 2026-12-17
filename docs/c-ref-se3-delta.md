@@ -585,6 +585,7 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 ## 11. JPL (swejpl.c)
 
 No semantic change. JPL-related deltas live in sweph.c/swephlib.c: D14 (JPLHOR_APPROX RA table bug), D15 (JPLHOR cache reset), D53 (no fallback).
+3.02.00 checks the header for damage; ported, see §12 (swisseph-rs/272).
 
 ---
 
@@ -621,6 +622,61 @@ in `gen_heliacal.c`. Every other se3 JSON is byte-identical, and the golden suit
 | 186f5fc | `swe_heliacal_ut` latitude limit 90 − obliquity − 0.6° | **D62**, ported (swisseph-rs/254) |
 | dcad0c3 | `SE_VERSION` 3.00.01, `bin/swetest`, Windows DLLs | none: version string only; the port does not mirror `swe_version` |
 | 25510ef | swephprg3 for 3.00.01: §29.3 release notes, §29.4 (j), (o), (p) | none: docs. §29.4 (o) is D22/D23, and (p) lists D1–D6, D9–D11, D13, D41, D61 and the eclipse entries |
+
+### 62dd0c9 → 2b19744 (pulled 2026-12-17; SE 3.01.01 and 3.02.00, swisseph-rs/272)
+The oracle is upstream `main` at 2b19744, not the tag `v3.02.00`. After the tag the library code
+changed only in the star data and in `SE3_NOBUILTIN` guards, but c9a4dbe replaced
+`seplm42.se3` and `seplm132.se3`. `ephe/se3/` must hold the new files: with the old `seplm42.se3`,
+`calc_ut(406157.4177662037, Sun)` is out of range.
+
+Full regen, after the D63–D69 suites had been regenerated with their ports. Three JSONs changed:
+- `file_boundary`, `fixstar_aya_boundary`: the rebuilt `seplm42.se3`. Only dates at -4200 and -3600
+  change, by at most 4.9e-7, and the 32 cases at -3600 that were out of range now have values
+  (17 and 15 rows). The port matches all of it.
+- `fictitious_builtin`: body 55 is now built in (§28.3 a). **Not adopted yet:** the committed JSON is
+  still the one from 62dd0c9, until swisseph-rs/270 lands and regenerates it.
+
+Release notes, swephprg3 §28.3 (3.02.00) and §28.4 (3.01.01):
+
+| note | subject | disposition |
+|---|---|---|
+| 28.3 a | source files split | none: no result change |
+| 28.3 a | all `seorbel.txt` bodies built in | **open**, swisseph-rs/270 |
+| 28.3 a | fixed stars built in | **open**, swisseph-rs/271 (opt-in feature) |
+| 28.3 b | heliacal risings and settings with `swe_rise_trans` | **D66**, ported (267) |
+| 28.3 c, 28.4 a | heliacal conjunction search | **D64**, ported (262) |
+| 28.3 d | sidereal whole-sign houses | **D67**, ported (263) |
+| 28.3 e | `swe_house_pos` A, E, O: last digit (≤ 4.4e-15 houses) | none: below the golden epsilon; `houses_files` passes |
+| 28.3 f | impossible eclipse and occultation types | **open**, swisseph-rs/268 |
+| 28.3 g | star file: memory leak, error text | not applicable: C memory handling and `serr` text |
+| 28.3 h | undefined reads, `swe_lun_eclipse_how` writing to `geopos` | not applicable: C memory safety; the port takes `geopos` by value |
+| 28.3 i | swetest eclipse lists | not applicable: CLI only |
+| 28.3 j | `AVKIND_PTO`, new moon search limit | **D69**, ported (265) |
+| 28.3 j | pass limits: crossings, orbit distances, Kepler equation | ported (272): `MAX_NODE_SCAN_DAYS`, `MAX_DIST_STEPS`, `KEPLER_MAX_ITER`. The longitude crossings already had limits. No result changes for valid input |
+| 28.3 j | unknown nutation model number, empty star file | not applicable: models are enums; no `qsort` on a null pointer |
+| 28.3 j | `datm`/`dobs` of the caller left unchanged | **open**, swisseph-rs/269 |
+| 28.3 k, 28.4 c, d | star and magnitude caches after `swe_close` | not applicable: no caches |
+| 28.3 k, 28.4 e | stale `serr` after a built-in file | not applicable: no `serr` |
+| 28.3 k | `swe_solcross` with `SEFLG_HELCTR` does not return | the port returned `NoConvergence`, except `Ok(NaN)` for longitude 0 (C 3.02.00 also returns NaN there); now always `NoConvergence` (272) |
+| 28.3 k, 28.4 b | apparent Moon at EMB segment boundaries | **D68**, ported (264) |
+| 28.3 l | `SEFLG_JPLHOR` without EOP files, star near a pole | not applicable: C crashes; checked, the port returns results and errors normally |
+| 28.3 l | NaN and huge dates | fixed (272): on the JPL backend a NaN date gave `Ok(NaN)` for Sun to Pluto, true node and osculating apogee; now `BeyondEphemerisLimits`. Other backends and bodies already returned errors |
+| 28.3 l | damaged data files | JPL header checks ported (272), see below. Text files and `.se3` already read safely |
+| 28.3 l | object names, negative ayanamsa mode, planet -1 | not applicable: string slices and enums |
+| 28.3 m | `swe_nod_aps` with `SEFLG_SPEED` | **D63**, ported (261) |
+| 28.3 n | documentation | none |
+| not in the notes | heliacal `ObjectLoc` angle 4 | **D65**, ported (266) |
+
+Commits with C changes outside c9add29 (3.02.00): 2e44006 (D64), 7922b61 (D68), f36abaa (D63), 5a49a57
+(caches and `serr`, 28.4 c–e), 816e133 (swetest), 00ba789 (`SE3_NOBUILTIN`), 2b19744 (star data:
+`sefstars_dat.c`, 1351 stars; for swisseph-rs/271). The rest are documentation, data files and binaries.
+
+Damaged files (swisseph-rs/272): random mutations, looking for panics and calls that take over 5 s.
+`sefstars.txt`, `seorbel.txt`, `swe_deltat.txt`, 4000 each: none. JPL (first 60 records of
+de200.eph), 4000: 15 panics from the coefficient pointers (`ipt`) in the header. `parse_header` now has the
+checks C has since 3.02.00 (pointers inside the record, ncf ≤ 18, na ≤ 1000, start before end,
+record size ≤ 3000), and also rejects a missing planet, Moon or Sun. Same mutations after that:
+none. A flipped bit in a coefficient is not detected, here or in C.
 
 ---
 

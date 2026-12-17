@@ -42,7 +42,8 @@ tests/
 
 ## Regenerating golden data
 
-Requires the two C checkouts `../swisseph` (2.10.04) and `../swisseph3` (SE3 3.01.00, tag `v3.01.00`):
+Requires the two C checkouts `../swisseph` (2.10.04) and `../swisseph3` (SE3 3.02.00: upstream
+`main` at 2b19744, which is later than the tag `v3.02.00`):
 
 ```sh
 tools/regen-golden.sh                    # all generators, each against its declared oracle
@@ -89,7 +90,7 @@ Upstream moved to SE3 (`../swisseph3`), which **removed Moshier** (`SEFLG_MOSEPH
 
 | Oracle | C source | Used for |
 |---|---|---|
-| `se3` | `../swisseph3` (3.01.00) | default for everything without Moshier |
+| `se3` | `../swisseph3` (3.02.00, 2b19744) | default for everything without Moshier |
 | `se2` | `../swisseph` (2.10.04 + fixes to 255717a) | Moshier, permanently; and Swiss/JPL suites whose SE3 semantics the port has not adopted yet |
 
 **Internal C functions take the state since 3.01.00** (swisseph-rs/258). Upstream moved its globals
@@ -153,8 +154,9 @@ in `ephe/` except for the following, measured in `tests/golden/se3.rs` (swisseph
   `semo_*.se1` starts ~9 days earlier. So the first-day file rule picks a different file for the
   Moon on the first day of a block (measured at 1800-01-01: 2.3e-12 AU). Every geocentric body
   inherits this through Earth = EMB − Moon. The osculating apogee amplifies it up to 1.5e-4°.
-- `seplm42.se3` ends 0.02 d before `seplm36.se3`'s tfstart + 1, so on that first day nothing
-  serves the Moon (C SE3: NOT_AVAILABLE).
+- `seplm42.se3` was replaced upstream after 3.02.00 (c9a4dbe) by a rebuilt file. Every body differs
+  from `seplm42.se1` (planets ≤ 3.9e-6°). The old file ended before `seplm36.se3`'s tfstart + 1, so
+  dates just before -3600 failed; copy the new one if your `ephe/se3/` is older (swisseph-rs/272).
 - `seplm132.se3` was regenerated: every body differs from `seplm132.se1`, `tfend`s too.
 - Chiron in `sepl_06.se3` and Pholus in `seplm30.se3` differ from the `seas` data.
 

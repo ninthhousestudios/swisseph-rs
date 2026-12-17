@@ -55,6 +55,19 @@
   search 30 days late for the evening first, so it could return the event of the next lunation
   (Mecca, start JD 2453461.5: 29 days late). C gives those 30 days to the morning last
   (swisseph-rs/275).
+- **Fixed:** a NaN date on the JPL backend returned `Ok` with NaN positions for the Sun to Pluto, the
+  true node and the osculating apogee. It is now `Error::BeyondEphemerisLimits`; C returns an error
+  too (swisseph-rs/272).
+- **Fixed (SE3 3.02.00 §28.3 l):** a JPL file with a damaged header could panic during a
+  calculation. `Ephemeris::new` now returns `Error::FileFormat` (swisseph-rs/272).
+- **Fixed:** `solcross` with `CalcFlags::HELCTR` and longitude 0 returned `Ok(NaN)`; it is now
+  `Error::NoConvergence`, as for other longitudes (swisseph-rs/272).
+- The Moon node search, the orbit distance search and the Kepler solver have pass limits (SE3
+  3.02.00 §28.3 j). Results for valid input do not change (swisseph-rs/272).
+- The Swiss/JPL golden suites are generated against **SE3 3.02.00** (upstream `main` at 2b19744),
+  except the built-in fictitious bodies. Upstream replaced `seplm42.se3` and `seplm132.se3` after
+  the release. With the old `seplm42.se3`, dates just before 1 Jan -3600 fail, so update your
+  copy (swisseph-rs/272).
 
 ## 0.4.1 — 2026-12-09
 

@@ -484,7 +484,7 @@ mod tests {
     /// on the shipped file.
     #[test]
     fn shipped_sefstars_covers_stock_names() {
-        let stock_path = repo_file("../swisseph3/ephe/sefstars.txt");
+        let stock_path = repo_file("../swisseph3/ephe/optional/sefstars.txt");
         let Ok(stock) = fs::read_to_string(&stock_path) else {
             eprintln!("skipping: {} not found", stock_path.display());
             return;

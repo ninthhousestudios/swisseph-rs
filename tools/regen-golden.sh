@@ -2,7 +2,7 @@
 # Rebuild every C golden generator against its C oracle and regenerate tests/golden-data/*.json.
 #
 # Two oracles (see docs/golden-testing.md § "C oracles"):
-#   se3  Swiss Ephemeris 3.01.00 ../swisseph3  default for everything without Moshier
+#   se3  Swiss Ephemeris 3.02.00 ../swisseph3  default for everything without Moshier
 #   se2  Swiss Ephemeris 2.10.04 ../swisseph   Moshier suites (SE3 removed Moshier) and suites
 #                                              whose SE3 semantics the port has not adopted yet
 # Every generator (tests/c-gen/gen_*.c, tools/golden_gen.c) declares its oracle in a comment:

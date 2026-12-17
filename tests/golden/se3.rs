@@ -4,7 +4,7 @@
 //! asteroids of its 600-year block in the `.se1` layout. Its data equals that
 //! block's `sepl` + `semo` + `seas` `.se1` data, so a Swiss-backend calc against
 //! an `.se3`-only directory must equal the `.se1`-only result bit for bit,
-//! errors included, with three measured exceptions (see [`Window`]):
+//! errors included, with four measured exceptions (see [`Window`]):
 //!
 //! 1. The Moon in the first day of each block. `semo_*.se1` starts ~9 days
 //!    before its block, but the `.se3` starts on the block boundary. The
@@ -13,11 +13,15 @@
 //!    Every geocentric body depends on the Moon through Earth = EMB - Moon.
 //! 2. `seplm132.se3` (-13200..-12600) was regenerated. Every body's data
 //!    differs from `seplm132.se1`, and so do its `tfend`s.
-//! 3. Chiron in `sepl_06.se3` and Pholus in `seplm30.se3` have different data and
+//! 3. `seplm42.se3` (-4200..-3600) was replaced upstream by a rebuilt file
+//!    (c9a4dbe, swisseph-rs/272); the `.se1` still has the old data. Bounded by
+//!    [`M42_POS_EPS`] and [`M42_SPEED_EPS`]. `file_boundary` and
+//!    `fixstar_aya_boundary` check the new data against the se3 C oracle.
+//! 4. Chiron in `sepl_06.se3` and Pholus in `seplm30.se3` have different data and
 //!    ranges from the `seas` files.
 //!
-//! In those windows the results must still agree within [`WINDOW_POS_EPS`] and
-//! [`WINDOW_SPEED_EPS`]. Requires the 51 `sepl*.se3` files in `ephe/se3/`.
+//! In the other windows the results must still agree within [`WINDOW_POS_EPS`]
+//! and [`WINDOW_SPEED_EPS`]. Requires the 51 `sepl*.se3` files in `ephe/se3/`.
 
 use std::path::{Path, PathBuf};
 use swisseph::sweph_file::{SwissEphFile, open_ephemeris_files};
@@ -32,6 +36,11 @@ const WINDOW_POS_EPS: f64 = 1e-3;
 /// Sanity bound on speed components inside a [`Window`]: osculating apogee
 /// SPEED3 measured 3.0e-3 deg/day.
 const WINDOW_SPEED_EPS: f64 = 1e-2;
+/// Position bound for the rebuilt `seplm42.se3` against the old `.se1` data:
+/// 1.8e-5 deg measured (osculating apogee), 3.9e-6 deg on the planets.
+const M42_POS_EPS: f64 = 5e-5;
+/// Speed bound for `seplm42`: osculating apogee SPEED3 measured 5.8e-5 deg/day.
+const M42_SPEED_EPS: f64 = 2e-4;
 /// Margin around a window edge: light-time (Pluto ~0.23 d) plus the speed stencil.
 const MARGIN: f64 = 0.3;
 
@@ -121,10 +130,8 @@ struct Window {
     block_starts: Vec<f64>,
     /// Date ranges whose data differs, per body (`None` = every body).
     data: Vec<(Option<Body>, f64, f64)>,
-    /// First-day gaps: the previous `.se3` ends before `tfstart + 1` of the
-    /// next, so the first-day rule finds no file (C SE3 too: NOT_AVAILABLE).
-    /// Here the `.se3` side may fail where the `.se1` side succeeds.
-    gaps: Vec<(f64, f64)>,
+    /// Date range of the rebuilt `seplm42.se3`.
+    m42: (f64, f64),
 }
 
 impl Window {
@@ -140,33 +147,34 @@ impl Window {
             let b = file_range(&se3, &format!("sepl{block}.se3"), id);
             data.push((Some(body), a.0.min(b.0), a.1.max(b.1)));
         }
-        let gaps = se3
-            .windows(2)
-            .filter_map(|w| {
-                let (end, start) = (w[0].header().time_range.1, w[1].header().time_range.0);
-                (end < start + 1.0).then_some((end, start + 1.0))
-            })
-            .collect();
+        let m42 = se1
+            .iter()
+            .find(|f| f.path().ends_with("seplm42.se1"))
+            .expect("seplm42.se1 loaded")
+            .header()
+            .time_range;
         Self {
             block_starts,
             data,
-            gaps,
+            m42,
         }
     }
 
-    fn contains(&self, body: Body, jd: f64) -> bool {
+    /// Position and speed bounds at `jd`, `None` where bitwise equality holds.
+    fn eps(&self, body: Body, jd: f64) -> Option<(f64, f64)> {
         let near = |lo: f64, hi: f64| jd >= lo - MARGIN && jd <= hi + MARGIN;
-        self.block_starts.iter().any(|&t0| near(t0, t0 + 1.0))
+        if self.block_starts.iter().any(|&t0| near(t0, t0 + 1.0))
             || self
                 .data
                 .iter()
                 .any(|&(b, lo, hi)| b.is_none_or(|b| b == body) && near(lo, hi))
-    }
-
-    fn in_gap(&self, jd: f64) -> bool {
-        self.gaps
-            .iter()
-            .any(|&(lo, hi)| jd >= lo - MARGIN && jd <= hi + MARGIN)
+        {
+            Some((WINDOW_POS_EPS, WINDOW_SPEED_EPS))
+        } else if near(self.m42.0, self.m42.1) {
+            Some((M42_POS_EPS, M42_SPEED_EPS))
+        } else {
+            None
+        }
     }
 }
 
@@ -195,35 +203,29 @@ fn show(r: Result<CalcResult, Error>) -> Result<([f64; 6], CalcFlags), Error> {
 
 /// Every (body, flags, date) must agree between `a` and `b`: bitwise outside
 /// `window`, within the window bounds inside it; errors by their text.
-/// Returns successful calcs per body, how many calcs fell in the window, and
-/// how many `b` calcs failed in a first-day gap.
+/// Returns successful calcs per body and how many calcs fell in the window.
 fn assert_same(
     a: &Ephemeris,
     b: &Ephemeris,
     jds: &[f64],
     bodies: &[Body],
     window: &Window,
-) -> (Vec<usize>, usize, usize) {
+) -> (Vec<usize>, usize) {
     let mut failures = Vec::new();
     let mut ok = vec![0; bodies.len()];
     let mut windowed = 0;
-    let mut gapped = 0;
     for (bi, &body) in bodies.iter().enumerate() {
         for flags in flag_sets() {
             for &jd in jds {
                 let label = format!("{body:?} jd={jd:.5} {flags:?}");
-                let in_window = window.contains(body, jd);
-                windowed += usize::from(in_window);
+                let eps = window.eps(body, jd);
+                windowed += usize::from(eps.is_some());
                 match (show(a.calc(jd, body, flags)), show(b.calc(jd, body, flags))) {
                     (Ok(x), Ok(y)) => {
                         ok[bi] += 1;
-                        let same = if in_window {
+                        let same = if let Some((pos_eps, speed_eps)) = eps {
                             x.0.iter().zip(&y.0).enumerate().all(|(i, (p, q))| {
-                                let eps = if i < 3 {
-                                    WINDOW_POS_EPS
-                                } else {
-                                    WINDOW_SPEED_EPS
-                                };
+                                let eps = if i < 3 { pos_eps } else { speed_eps };
                                 let d = (p - q).abs();
                                 d <= eps || (i == 0 && (360.0 - d).abs() <= eps)
                             })
@@ -237,7 +239,6 @@ fn assert_same(
                         }
                     }
                     (Err(x), Err(y)) if x.to_string() == y.to_string() => {}
-                    (Ok(_), Err(_)) if window.in_gap(jd) => gapped += 1,
                     (x, y) => failures.push(format!("{label}: {x:?} vs {y:?}")),
                 }
             }
@@ -249,7 +250,7 @@ fn assert_same(
         failures.len(),
         failures[..failures.len().min(30)].join("\n")
     );
-    (ok, windowed, gapped)
+    (ok, windowed)
 }
 
 #[test]
@@ -257,9 +258,7 @@ fn se3_only_equals_se1_only() {
     let se1 = eph(&crate::ephe_dir(), EphemerisSource::Swiss);
     let se3 = eph(&crate::ephe_se3_dir(), EphemerisSource::Swiss);
     let jds = dates();
-    let (ok, windowed, gapped) = assert_same(&se1, &se3, &jds, &BODIES, &Window::new());
-    // seplm42.se3 ends 0.02 d before seplm36's tfstart + 1: the sweep hits it.
-    assert!(gapped > 0, "no calc fell in a first-day gap");
+    let (ok, windowed) = assert_same(&se1, &se3, &jds, &BODIES, &Window::new());
     let total = BODIES.len() * flag_sets().len() * jds.len();
     assert!(
         windowed * 2 < total,
