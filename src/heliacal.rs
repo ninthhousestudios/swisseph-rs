@@ -145,13 +145,17 @@ pub fn tolower_string_star(name: &str) -> String {
 // ── Default heliacal parameters (swehel.c:1324–1361) ───────────────
 
 /// Fills in unset atmospheric (`datm`) and observer (`dobs`) parameters with
-/// their standard-atmosphere / naked-eye defaults.
+/// their standard-atmosphere / naked-eye defaults, and returns the completed copies. The
+/// pressure and temperature defaults depend on the altitude `dgeo[2]`.
 pub fn default_heliacal_parameters(
-    datm: &mut [f64; 4],
+    datm: &[f64; 4],
     dgeo: &[f64; 3],
-    dobs: &mut [f64; 6],
+    dobs: &[f64; 6],
     helflag: HeliacalFlags,
-) {
+) -> ([f64; 4], [f64; 6]) {
+    let mut datm = *datm;
+    let mut dobs = *dobs;
+
     if datm[0] <= 0.0 {
         // ISA pressure estimate
         datm[0] = 1013.25 * (1.0 - 0.0065 * dgeo[2] / 288.0).powf(5.255);
@@ -180,6 +184,8 @@ pub fn default_heliacal_parameters(
         dobs[2] = 1.0; // Binocular = 1
         dobs[3] = 1.0; // OpticMagn = 1: use eye
     }
+
+    (datm, dobs)
 }
 
 // ── Meteorological / coordinate helpers (swehel.c §3) ──────────────
@@ -1387,8 +1393,8 @@ pub fn vis_limit_mag(
     eph: &Ephemeris,
     tjd_ut: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
@@ -1400,7 +1406,7 @@ pub fn vis_limit_mag(
     }
 
     let sunra = sun_ra(tjd_ut);
-    default_heliacal_parameters(datm, dgeo, dobs, helflag);
+    let (datm, dobs) = &default_heliacal_parameters(datm, dgeo, dobs, helflag);
 
     let alt_o = object_loc(eph, tjd_ut, dgeo, datm, &name, 0, epheflag, helflag)?;
 
@@ -1564,8 +1570,8 @@ pub fn topo_arc_visionis(
 pub fn topo_arcus_visionis(
     tjd_ut: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     helflag: HeliacalFlags,
     mag: f64,
     azi_obj: f64,
@@ -1575,7 +1581,7 @@ pub fn topo_arcus_visionis(
     alt_moon: f64,
 ) -> Result<f64, Error> {
     let sunra = sun_ra(tjd_ut);
-    default_heliacal_parameters(datm, dgeo, dobs, helflag);
+    let (datm, dobs) = &default_heliacal_parameters(datm, dgeo, dobs, helflag);
     Ok(topo_arc_visionis(
         mag, dobs, alt_obj, azi_obj, alt_moon, azi_moon, tjd_ut, azi_sun, sunra, dgeo[1], dgeo[2],
         datm, helflag,
@@ -1737,8 +1743,8 @@ pub fn heliacal_angle_core(
 pub fn heliacal_angle(
     tjd_ut: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     helflag: HeliacalFlags,
     mag: f64,
     azi_obj: f64,
@@ -1755,7 +1761,7 @@ pub fn heliacal_angle(
             crate::constants::RISE_SET_GEOALT_MAX,
         )));
     }
-    default_heliacal_parameters(datm, dgeo, dobs, helflag);
+    let (datm, dobs) = &default_heliacal_parameters(datm, dgeo, dobs, helflag);
     Ok(heliacal_angle_core(
         mag, dobs, azi_obj, alt_moon, azi_moon, tjd_ut, azi_sun, dgeo, datm, helflag,
     ))
@@ -2012,8 +2018,8 @@ pub fn heliacal_pheno_ut(
     eph: &Ephemeris,
     tjd_ut: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     event: HeliacalEventType,
     epheflag: CalcFlags,
@@ -2045,7 +2051,7 @@ pub fn heliacal_pheno_ut(
     let name = tolower_string_star(object_name);
 
     // Step 5: default parameters
-    default_heliacal_parameters(datm, dgeo, dobs, helflag);
+    let (datm, dobs) = &default_heliacal_parameters(datm, dgeo, dobs, helflag);
 
     let iflag = epheflag & calc::EPHMASK;
 
@@ -2616,13 +2622,15 @@ pub fn get_heliacal_day(
     eph: &Ephemeris,
     tjd: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
     type_event: i32,
 ) -> Result<f64, Error> {
+    let (datm, dobs) = &default_heliacal_parameters(datm, dgeo, dobs, helflag);
+
     let (is_rise_or_set, direct_day, direct_time) = match type_event {
         1 => (RiseSetFlags::RISE, 1.0_f64, -1.0_f64),
         2 => (RiseSetFlags::SET, -1.0, 1.0),
@@ -2799,13 +2807,15 @@ pub fn get_acronychal_day(
     eph: &Ephemeris,
     tjd: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
     type_event: i32,
 ) -> Result<f64, Error> {
+    let (datm, dobs) = &default_heliacal_parameters(datm, dgeo, dobs, helflag);
+
     let helflag2 = helflag | HeliacalFlags::VISLIM_PHOTOPIC;
 
     let (is_rise_or_set, direct) = if type_event == 3 || type_event == 5 {
@@ -2925,8 +2935,8 @@ pub fn time_optimum_visibility(
     eph: &Ephemeris,
     tjd: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
@@ -3044,8 +3054,8 @@ pub fn time_limit_invisible(
     eph: &Ephemeris,
     tjd: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
@@ -3113,8 +3123,8 @@ pub fn get_heliacal_details(
     eph: &Ephemeris,
     tday: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
@@ -3197,8 +3207,8 @@ fn heliacal_ut_vis_lim(
     eph: &Ephemeris,
     tjd_start: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
@@ -3289,8 +3299,8 @@ fn moon_event_vis_lim(
     eph: &Ephemeris,
     tjd_start: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
     type_event: i32,
@@ -3391,8 +3401,8 @@ fn moon_event_jd_ut(
     eph: &Ephemeris,
     tjd_start: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
     type_event: i32,
@@ -3422,8 +3432,8 @@ fn moon_event_arc_vis(
     eph: &Ephemeris,
     tjd_start: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
     type_event: i32,
@@ -3578,8 +3588,8 @@ fn heliacal_ut_arc_vis(
     eph: &Ephemeris,
     tjd_start: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
@@ -3927,8 +3937,8 @@ fn heliacal_ut_dispatch(
     eph: &Ephemeris,
     tjd_start: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     epheflag: CalcFlags,
     helflag: HeliacalFlags,
@@ -3984,8 +3994,8 @@ pub fn heliacal_ut(
     eph: &Ephemeris,
     tjd_start_ut: f64,
     dgeo: &[f64; 3],
-    datm: &mut [f64; 4],
-    dobs: &mut [f64; 6],
+    datm: &[f64; 4],
+    dobs: &[f64; 6],
     object_name: &str,
     event: HeliacalEventType,
     epheflag: CalcFlags,
@@ -4025,7 +4035,7 @@ pub fn heliacal_ut(
     };
 
     let object_lower = tolower_string_star(object_name);
-    default_heliacal_parameters(datm, dgeo, dobs, helflag);
+    let (datm, dobs) = &default_heliacal_parameters(datm, dgeo, dobs, helflag);
 
     let planet = object_to_body(&object_lower);
     let mut type_event = event as i32;

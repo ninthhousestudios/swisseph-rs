@@ -108,14 +108,14 @@ pub unsafe extern "C" fn swisseph_heliacal_ut(
                 return code;
             }
         };
-        let mut datm_arr = match unsafe { read_datm(datm) } {
+        let datm_arr = match unsafe { read_datm(datm) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null datm pointer") };
                 return code;
             }
         };
-        let mut dobs_arr = match unsafe { read_dobs(dobs) } {
+        let dobs_arr = match unsafe { read_dobs(dobs) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null dobs pointer") };
@@ -144,14 +144,7 @@ pub unsafe extern "C" fn swisseph_heliacal_ut(
         let eph = unsafe { &(*handle).0 };
 
         match eph.heliacal_ut(
-            tjd_start,
-            &dgeo_arr,
-            &mut datm_arr,
-            &mut dobs_arr,
-            name,
-            event,
-            epheflag,
-            helflags,
+            tjd_start, &dgeo_arr, &datm_arr, &dobs_arr, name, event, epheflag, helflags,
         ) {
             Ok(result) => {
                 unsafe {
@@ -235,14 +228,14 @@ pub unsafe extern "C" fn swisseph_heliacal_pheno_ut(
                 return code;
             }
         };
-        let mut datm_arr = match unsafe { read_datm(datm) } {
+        let datm_arr = match unsafe { read_datm(datm) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null datm pointer") };
                 return code;
             }
         };
-        let mut dobs_arr = match unsafe { read_dobs(dobs) } {
+        let dobs_arr = match unsafe { read_dobs(dobs) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null dobs pointer") };
@@ -271,14 +264,7 @@ pub unsafe extern "C" fn swisseph_heliacal_pheno_ut(
         let eph = unsafe { &(*handle).0 };
 
         match eph.heliacal_pheno_ut(
-            tjd_ut,
-            &dgeo_arr,
-            &mut datm_arr,
-            &mut dobs_arr,
-            name,
-            event,
-            epheflag,
-            helflags,
+            tjd_ut, &dgeo_arr, &datm_arr, &dobs_arr, name, event, epheflag, helflags,
         ) {
             Ok(pheno) => {
                 let arr = pheno.as_array();
@@ -356,14 +342,14 @@ pub unsafe extern "C" fn swisseph_vis_limit_mag(
                 return code;
             }
         };
-        let mut datm_arr = match unsafe { read_datm(datm) } {
+        let datm_arr = match unsafe { read_datm(datm) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null datm pointer") };
                 return code;
             }
         };
-        let mut dobs_arr = match unsafe { read_dobs(dobs) } {
+        let dobs_arr = match unsafe { read_dobs(dobs) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null dobs pointer") };
@@ -383,13 +369,7 @@ pub unsafe extern "C" fn swisseph_vis_limit_mag(
         let eph = unsafe { &(*handle).0 };
 
         match eph.vis_limit_mag(
-            tjd_ut,
-            &dgeo_arr,
-            &mut datm_arr,
-            &mut dobs_arr,
-            name,
-            epheflag,
-            helflags,
+            tjd_ut, &dgeo_arr, &datm_arr, &dobs_arr, name, epheflag, helflags,
         ) {
             Ok(result) => {
                 unsafe {
@@ -475,14 +455,14 @@ pub unsafe extern "C" fn swisseph_heliacal_angle(
                 return code;
             }
         };
-        let mut datm_arr = match unsafe { read_datm(datm) } {
+        let datm_arr = match unsafe { read_datm(datm) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null datm pointer") };
                 return code;
             }
         };
-        let mut dobs_arr = match unsafe { read_dobs(dobs) } {
+        let dobs_arr = match unsafe { read_dobs(dobs) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null dobs pointer") };
@@ -494,15 +474,7 @@ pub unsafe extern "C" fn swisseph_heliacal_angle(
         let eph = unsafe { &(*handle).0 };
 
         match eph.heliacal_angle(
-            tjd_ut,
-            &dgeo_arr,
-            &mut datm_arr,
-            &mut dobs_arr,
-            helflags,
-            mag,
-            azi_obj,
-            azi_sun,
-            azi_moon,
+            tjd_ut, &dgeo_arr, &datm_arr, &dobs_arr, helflags, mag, azi_obj, azi_sun, azi_moon,
             alt_moon,
         ) {
             Ok(result) => {
@@ -583,14 +555,14 @@ pub unsafe extern "C" fn swisseph_topo_arcus_visionis(
                 return code;
             }
         };
-        let mut datm_arr = match unsafe { read_datm(datm) } {
+        let datm_arr = match unsafe { read_datm(datm) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null datm pointer") };
                 return code;
             }
         };
-        let mut dobs_arr = match unsafe { read_dobs(dobs) } {
+        let dobs_arr = match unsafe { read_dobs(dobs) } {
             Ok(a) => a,
             Err(code) => {
                 unsafe { write_err(err_buf, err_cap, "null dobs pointer") };
@@ -602,17 +574,8 @@ pub unsafe extern "C" fn swisseph_topo_arcus_visionis(
         let eph = unsafe { &(*handle).0 };
 
         match eph.topo_arcus_visionis(
-            tjd_ut,
-            &dgeo_arr,
-            &mut datm_arr,
-            &mut dobs_arr,
-            helflags,
-            mag,
-            azi_obj,
-            alt_obj,
-            azi_sun,
-            azi_moon,
-            alt_moon,
+            tjd_ut, &dgeo_arr, &datm_arr, &dobs_arr, helflags, mag, azi_obj, alt_obj, azi_sun,
+            azi_moon, alt_moon,
         ) {
             Ok(tav) => {
                 unsafe { *dret = tav };

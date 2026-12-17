@@ -44,15 +44,13 @@ fn vis_limit_mag_venus() {
     let eph = make_eph();
     let tjd_ut = 2453371.0; // Venus above horizon at this epoch
     let dgeo = [31.25, 30.1, 30.0];
-    let mut datm = [1013.25, 15.0, 40.0, 40.0];
-    let mut dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    let datm = [1013.25, 15.0, 40.0, 40.0];
+    let dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
     let epheflag = CalcFlags::MOSEPH;
     let helflag = HeliacalFlags::empty();
 
     let lib_result = eph
-        .vis_limit_mag(
-            tjd_ut, &dgeo, &mut datm, &mut dobs, "venus", epheflag, helflag,
-        )
+        .vis_limit_mag(tjd_ut, &dgeo, &datm, &dobs, "venus", epheflag, helflag)
         .unwrap();
 
     let handle = unsafe { default_handle() };
@@ -145,8 +143,8 @@ fn heliacal_angle_basic() {
     let eph = make_eph();
     let tjd_ut = 2452275.5;
     let dgeo = [31.25, 30.1, 30.0];
-    let mut datm = [1013.25, 15.0, 40.0, 40.0];
-    let mut dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    let datm = [1013.25, 15.0, 40.0, 40.0];
+    let dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
     let helflag = HeliacalFlags::empty();
     let mag = -3.9;
     let azi_obj = 100.0;
@@ -156,7 +154,7 @@ fn heliacal_angle_basic() {
 
     let lib_result = eph
         .heliacal_angle(
-            tjd_ut, &dgeo, &mut datm, &mut dobs, helflag, mag, azi_obj, azi_sun, azi_moon, alt_moon,
+            tjd_ut, &dgeo, &datm, &dobs, helflag, mag, azi_obj, azi_sun, azi_moon, alt_moon,
         )
         .unwrap();
 
@@ -209,8 +207,8 @@ fn topo_arcus_visionis_basic() {
     let eph = make_eph();
     let tjd_ut = 2452275.5;
     let dgeo = [31.25, 30.1, 30.0];
-    let mut datm = [1013.25, 15.0, 40.0, 40.0];
-    let mut dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    let datm = [1013.25, 15.0, 40.0, 40.0];
+    let dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
     let helflag = HeliacalFlags::empty();
     let mag = -3.9;
     let azi_obj = 100.0;
@@ -221,7 +219,7 @@ fn topo_arcus_visionis_basic() {
 
     let lib_result = eph
         .topo_arcus_visionis(
-            tjd_ut, &dgeo, &mut datm, &mut dobs, helflag, mag, azi_obj, alt_obj, azi_sun, azi_moon,
+            tjd_ut, &dgeo, &datm, &dobs, helflag, mag, azi_obj, alt_obj, azi_sun, azi_moon,
             alt_moon,
         )
         .unwrap();
@@ -264,15 +262,15 @@ fn heliacal_pheno_ut_venus() {
     let eph = make_eph();
     let tjd_ut = 2452275.5;
     let dgeo = [31.25, 30.1, 30.0];
-    let mut datm = [1013.25, 15.0, 40.0, 40.0];
-    let mut dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    let datm = [1013.25, 15.0, 40.0, 40.0];
+    let dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
     let epheflag = CalcFlags::empty();
     let helflag = HeliacalFlags::empty();
     let event = HeliacalEventType::MorningFirst;
 
     let lib_result = eph
         .heliacal_pheno_ut(
-            tjd_ut, &dgeo, &mut datm, &mut dobs, "venus", event, epheflag, helflag,
+            tjd_ut, &dgeo, &datm, &dobs, "venus", event, epheflag, helflag,
         )
         .unwrap();
 
@@ -320,15 +318,15 @@ fn heliacal_ut_venus_morning_first() {
     let eph = make_eph();
     let tjd_start = 2452275.5;
     let dgeo = [31.25, 30.1, 30.0];
-    let mut datm = [1013.25, 15.0, 40.0, 40.0];
-    let mut dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    let datm = [1013.25, 15.0, 40.0, 40.0];
+    let dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
     let epheflag = CalcFlags::empty();
     let helflag = HeliacalFlags::empty();
     let event = HeliacalEventType::MorningFirst;
 
     let lib_result = eph
         .heliacal_ut(
-            tjd_start, &dgeo, &mut datm, &mut dobs, "venus", event, epheflag, helflag,
+            tjd_start, &dgeo, &datm, &dobs, "venus", event, epheflag, helflag,
         )
         .unwrap();
 

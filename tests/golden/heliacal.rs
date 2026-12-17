@@ -131,8 +131,8 @@ fn golden_vis_limit_mag() {
         };
 
         let dgeo = [31.25, 30.1, 30.0];
-        let mut datm = [1013.25, 15.0, 40.0, 40.0];
-        let mut dobs = if helflag.contains(HeliacalFlags::OPTICAL_PARAMS) {
+        let datm = [1013.25, 15.0, 40.0, 40.0];
+        let dobs = if helflag.contains(HeliacalFlags::OPTICAL_PARAMS) {
             [36.0, 1.0, 1.0, 10.0, 50.0, 0.8]
         } else {
             [36.0, 1.0, 0.0, 0.0, 0.0, 0.0]
@@ -142,8 +142,8 @@ fn golden_vis_limit_mag() {
             .vis_limit_mag(
                 case.tjd_ut,
                 &dgeo,
-                &mut datm,
-                &mut dobs,
+                &datm,
+                &dobs,
                 &case.object,
                 epheflag,
                 helflag,
@@ -257,15 +257,15 @@ fn golden_topo_arcus_visionis() {
     for (i, case) in data.arcvis.iter().enumerate() {
         let helflag = HeliacalFlags::from_bits_truncate(case.helflag);
         let dgeo = [31.25, 30.1, 30.0];
-        let mut datm = [1013.25, 15.0, 40.0, 40.0];
-        let mut dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+        let datm = [1013.25, 15.0, 40.0, 40.0];
+        let dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
 
         let result = eph
             .topo_arcus_visionis(
                 case.tjd_ut,
                 &dgeo,
-                &mut datm,
-                &mut dobs,
+                &datm,
+                &dobs,
                 helflag,
                 case.mag,
                 case.azi_obj,
@@ -302,15 +302,15 @@ fn golden_heliacal_angle() {
     for (i, case) in data.helangle.iter().enumerate() {
         let helflag = HeliacalFlags::from_bits_truncate(case.helflag);
         let dgeo = [31.25, 30.1, 30.0];
-        let mut datm = [1013.25, 15.0, 40.0, 40.0];
-        let mut dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+        let datm = [1013.25, 15.0, 40.0, 40.0];
+        let dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
 
         let result = eph
             .heliacal_angle(
                 case.tjd_ut,
                 &dgeo,
-                &mut datm,
-                &mut dobs,
+                &datm,
+                &dobs,
                 helflag,
                 case.mag,
                 case.azi_obj,
@@ -372,15 +372,15 @@ fn golden_heliacal_pheno_ut() {
             )
         });
 
-        let mut datm = [1013.25, 15.0, 40.0, 40.0];
-        let mut dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+        let datm = [1013.25, 15.0, 40.0, 40.0];
+        let dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
 
         let result = eph
             .heliacal_pheno_ut(
                 case.tjd_ut,
                 &case.geo,
-                &mut datm,
-                &mut dobs,
+                &datm,
+                &dobs,
                 &case.object,
                 event,
                 epheflag,
@@ -439,14 +439,14 @@ fn golden_heliacal_ut() {
         });
 
         let dgeo = case.geo;
-        let mut datm = [1013.25, 15.0, 40.0, 40.0];
-        let mut dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+        let datm = [1013.25, 15.0, 40.0, 40.0];
+        let dobs = [36.0, 1.0, 0.0, 0.0, 0.0, 0.0];
 
         let result = eph.heliacal_ut(
             case.tjd_start,
             &dgeo,
-            &mut datm,
-            &mut dobs,
+            &datm,
+            &dobs,
             &case.object,
             event,
             epheflag,
@@ -496,4 +496,44 @@ fn golden_heliacal_ut() {
             );
         }
     }
+}
+
+/// The defaults depend on the observer's altitude, so a caller who reuses all-zero arrays for a
+/// second place must not get the first place's atmosphere (SE3 3.02.00 §28.3 j).
+#[test]
+fn heliacal_ut_reused_arrays_match_fresh() {
+    let eph = make_eph();
+    let datm = [0.0; 4];
+    let dobs = [0.0; 6];
+    let sea_level = [31.25, 30.1, 0.0];
+    let mountain = [-68.15, -16.5, 3600.0];
+    let search = |dgeo: &[f64; 3], datm: &[f64; 4], dobs: &[f64; 6]| {
+        let ev = eph
+            .heliacal_ut(
+                2451545.0,
+                dgeo,
+                datm,
+                dobs,
+                "venus",
+                HeliacalEventType::EveningFirst,
+                CalcFlags::MOSEPH,
+                HeliacalFlags::empty(),
+            )
+            .expect("Venus has an evening first");
+        [ev.start_visible, ev.optimum_visibility, ev.end_visible]
+    };
+
+    search(&sea_level, &datm, &dobs);
+    let reused = search(&mountain, &datm, &dobs);
+    assert_eq!(reused, search(&mountain, &[0.0; 4], &[0.0; 6]));
+    assert_eq!((datm, dobs), ([0.0; 4], [0.0; 6]));
+
+    // The case can tell the two apart: the sea-level atmosphere gives another result.
+    let (leaked_datm, leaked_dobs) = swisseph::heliacal::default_heliacal_parameters(
+        &datm,
+        &sea_level,
+        &dobs,
+        HeliacalFlags::empty(),
+    );
+    assert_ne!(reused, search(&mountain, &leaked_datm, &leaked_dobs));
 }

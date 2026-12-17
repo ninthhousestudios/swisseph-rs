@@ -80,6 +80,13 @@
   (D71, swisseph-rs/270).
 - **Fixed:** a `seorbel.txt` that is not valid UTF-8 (for example a Latin-1 "Korè") was silently
   ignored in favour of the built-in bodies. It is now read (swisseph-rs/270).
+- **Breaking (SE3 3.02.00 §28.3 j):** `heliacal_ut`, `heliacal_pheno_ut`, `vis_limit_mag`,
+  `heliacal_angle` and `topo_arcus_visionis` take `datm: &[f64; 4]` and `dobs: &[f64; 6]` instead
+  of `&mut`, and no longer write the default atmosphere and observer into the caller's arrays.
+  Before, a caller who reused all-zero arrays for a second place got the first place's pressure
+  and temperature there. To migrate, change `&mut datm, &mut dobs` to `&datm, &dobs`. The search
+  helpers in `heliacal` change the same way, and `heliacal::default_heliacal_parameters` returns
+  the completed arrays. The C ABI is unchanged (swisseph-rs/269).
 - The Swiss/JPL golden suites are generated against **SE3 3.02.00** (upstream `main` at 2b19744).
   Upstream replaced `seplm42.se3` and `seplm132.se3` after
   the release. With the old `seplm42.se3`, dates just before 1 Jan -3600 fail, so update your

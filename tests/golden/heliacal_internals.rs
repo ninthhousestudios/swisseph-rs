@@ -616,13 +616,13 @@ fn golden_search() {
                 let expected = c.thel.unwrap();
                 let obj = c.object.as_deref().unwrap();
 
-                let mut datm = [1013.25, 15.0, 40.0, 40.0];
-                let mut dobs = [0.0; 6];
+                let datm = [1013.25, 15.0, 40.0, 40.0];
+                let dobs = [0.0; 6];
                 let dgeo = [31.25, 30.1, 30.0];
                 let helflag = HeliacalFlags::from_bits_truncate(epheflag.bits());
 
                 let actual = heliacal::get_heliacal_day(
-                    &eph, tjd_seed, &dgeo, &mut datm, &mut dobs, obj, epheflag, helflag, te,
+                    &eph, tjd_seed, &dgeo, &datm, &dobs, obj, epheflag, helflag, te,
                 );
                 match actual {
                     Ok(thel) => {
@@ -643,13 +643,13 @@ fn golden_search() {
                 let expected = c.tret.unwrap();
                 let obj = c.object.as_deref().unwrap();
 
-                let mut datm = [1013.25, 15.0, 40.0, 40.0];
-                let mut dobs = [0.0; 6];
+                let datm = [1013.25, 15.0, 40.0, 40.0];
+                let dobs = [0.0; 6];
                 let dgeo = [31.25, 30.1, 30.0];
                 let helflag = HeliacalFlags::from_bits_truncate(epheflag.bits());
 
                 let actual = heliacal::time_optimum_visibility(
-                    &eph, tjd, &dgeo, &mut datm, &mut dobs, obj, epheflag, helflag,
+                    &eph, tjd, &dgeo, &datm, &dobs, obj, epheflag, helflag,
                 );
                 match actual {
                     Ok((tret, _uncertain)) => {
@@ -671,15 +671,14 @@ fn golden_search() {
                 let expected = c.tret.unwrap();
                 let obj = c.object.as_deref().unwrap();
 
-                let mut datm = [1013.25, 15.0, 40.0, 40.0];
-                let mut dobs = [0.0; 6];
+                let datm = [1013.25, 15.0, 40.0, 40.0];
+                let dobs = [0.0; 6];
                 let dgeo = [31.25, 30.1, 30.0];
                 let helflag = HeliacalFlags::from_bits_truncate(epheflag.bits());
 
                 let mut tret = tjd;
                 let result = heliacal::time_limit_invisible(
-                    &eph, tjd, &dgeo, &mut datm, &mut dobs, obj, epheflag, helflag, dir as f64,
-                    &mut tret,
+                    &eph, tjd, &dgeo, &datm, &dobs, obj, epheflag, helflag, dir as f64, &mut tret,
                 );
                 match result {
                     Ok(_) => {
@@ -703,13 +702,13 @@ fn golden_search() {
                 let exp1 = c.dret1.unwrap();
                 let exp2 = c.dret2.unwrap();
 
-                let mut datm = [1013.25, 15.0, 40.0, 40.0];
-                let mut dobs = [0.0; 6];
+                let datm = [1013.25, 15.0, 40.0, 40.0];
+                let dobs = [0.0; 6];
                 let dgeo = [31.25, 30.1, 30.0];
                 let helflag = HeliacalFlags::from_bits_truncate(epheflag.bits());
 
                 let actual = heliacal::get_heliacal_details(
-                    &eph, tjd, &dgeo, &mut datm, &mut dobs, obj, epheflag, helflag, te,
+                    &eph, tjd, &dgeo, &datm, &dobs, obj, epheflag, helflag, te,
                 );
                 match actual {
                     Ok(dret) => {

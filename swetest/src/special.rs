@@ -1200,7 +1200,7 @@ fn call_heliacal(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
         "Sun".to_owned()
     };
 
-    let mut datm = args.atmosphere;
+    let datm = args.atmosphere;
     let mut dobs = [0.0_f64; 6];
     dobs[..args.observer_params.len().min(6)]
         .copy_from_slice(&args.observer_params[..args.observer_params.len().min(6)]);
@@ -1245,8 +1245,8 @@ fn call_heliacal(args: &SweTestArgs, eph: &Ephemeris, start_ut: f64) {
         let result = match eph.heliacal_ut(
             t_ut,
             &geo,
-            &mut datm,
-            &mut dobs,
+            &datm,
+            &dobs,
             &object_name,
             event_type,
             epheflag,
