@@ -22,6 +22,8 @@ mod file_boundary;
 mod fixstar;
 mod fixstar_aya_boundary;
 mod fixstar_ayanamsa;
+#[cfg(feature = "embedded-stars")]
+mod fixstar_builtin;
 mod fixstar_dist_speed;
 mod fixstar_lookup;
 mod helctr_aberr;

@@ -2,7 +2,18 @@
 // Copyright (C) 2026 Ninth House Studios LLC
 
 //! C stdlib numeric prefix parsing (`atoi`, `atof`) for readers that must accept exactly what
-//! the C library accepts: the `swe_deltat.txt` loader and swetest's argument parser.
+//! the C library accepts: the `swe_deltat.txt` loader and swetest's argument parser. Also
+//! `read_text_lossy`, for the text data files C reads as plain bytes.
+
+use std::path::Path;
+
+/// Read a text data file whose encoding C does not care about. Bytes that are not UTF-8 (a
+/// Latin-1 name or comment) are replaced, so that such a file is not rejected as a whole.
+pub(crate) fn read_text_lossy(path: &Path) -> std::io::Result<String> {
+    let bytes = std::fs::read(path)?;
+    Ok(String::from_utf8(bytes)
+        .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
+}
 
 fn is_c_space(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r')

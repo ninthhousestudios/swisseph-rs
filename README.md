@@ -11,7 +11,7 @@ stars. Verified against the upstream C library by golden differential tests.
 
 | swisseph-rs | Upstream C Swiss Ephemeris |
 |---|---|
-| `main` (unreleased) | **SE3 3.02.00** (upstream `main` at 2b19744). Not adopted yet: the built-in stars |
+| `main` (unreleased) | **SE3 3.02.00** (upstream `main` at 2b19744). |
 | 0.4.1 | **SE3 3.01.00** (tag `v3.01.00`, 62dd0c9), with the differences listed below. Ported from 3.00.01 (25510ef); 3.01.00 needed no change here |
 | 0.4.0 | SE3 3.00 (upstream `main` at b092d62) |
 | 0.3.x | 2.10.04, the final v2 release |
@@ -27,8 +27,8 @@ change, its size, and the opt-out where there is one. Stay on 0.3 if you need 2.
   for `SEFLG_SWIEPH`. Here `EphemerisSource::Moshier` (the default) and `CalcFlags::MOSEPH` (4)
   still select Moshier, with every SE3 pipeline change applied on top of the 2.10.04 Moshier
   theory. No C oracle covers that combination (see "Numerical fidelity").
-- **The built-in 1200–2400 CE ephemeris is opt-in** (the `embedded-ephe` feature). C SE3 always
-  compiles it in.
+- **The built-in 1200–2400 CE ephemeris and fixed stars are opt-in** (the `embedded-ephe` and
+  `embedded-stars` features). C SE3 always compiles them in.
 - **`.se1` files are still read** next to `.se3`. A `.se3` file is preferred for the 600-year
   block it covers.
 - **No global state.** Configuration is per `Ephemeris`, so SE3's fixes to C's caches and
@@ -54,6 +54,7 @@ The Rust crate name is `swisseph`, so `use swisseph::...` works directly.
 | `swisseph-files` | yes | Enables the Swiss Ephemeris `.se1`/`.se3` file reader |
 | `jpl` | yes | Enables the JPL DE ephemeris reader |
 | `embedded-ephe` | no | Compiles in `sepl_12.se3` + `sepl_18.se3` (1200–2400 CE, ~4.6 MB, from the `swisseph-rs-se3-data` crate) as C SE3 does: a Swiss `Ephemeris` needs no `ephe_path` there; on-disk files win per 600-year block; outside the range, `BeyondEphemerisLimits` |
+| `embedded-stars` | no | Compiles in the fixed stars of the upstream `sefstars.txt` (1351 records, ~133 KB) as C SE3 does, so stars need no file; a `sefstars.txt` in `ephe_path` wins. Without it only the 8 ayanamsa reference stars are built in |
 | `serde` | no | Derives `Serialize`/`Deserialize` on all public types |
 | `star-tools` | no | Builds the `make-swe-stars` binary (catalog maintenance) |
 

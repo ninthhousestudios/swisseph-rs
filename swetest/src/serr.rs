@@ -325,9 +325,12 @@ fn seorbel_found(args: &SweTestArgs) -> bool {
     ephe_file_exists(args, "seorbel.txt")
 }
 
-/// C falls back to the old `fixstars.cat` name (sweph.c:7845-7847).
+/// C falls back to the old `fixstars.cat` name (sweph.c:7845-7847). With `embedded-stars` the
+/// star data is never missing.
 fn sefstars_found(args: &SweTestArgs) -> bool {
-    ephe_file_exists(args, "sefstars.txt") || ephe_file_exists(args, "fixstars.cat")
+    cfg!(feature = "embedded-stars")
+        || ephe_file_exists(args, "sefstars.txt")
+        || ephe_file_exists(args, "fixstars.cat")
 }
 
 fn ephe_file_exists(args: &SweTestArgs, name: &str) -> bool {

@@ -23,6 +23,8 @@ swisseph-files = ["dep:memmap2"]
 jpl = ["dep:memmap2"]
 # Compile in sepl_12.se3 + sepl_18.se3 (1200-2400 CE, ~4.6 MB) as C SE3 does; on-disk files win.
 embedded-ephe = ["swisseph-files", "dep:swisseph-rs-se3-data"]
+# Compile in the 1351 records of upstream sefstars.txt (~133 KB) as C SE3 does; a file on disk wins.
+embedded-stars = []
 serde = ["dep:serde", "bitflags/serde"]
 star-tools = ["dep:clap", "dep:ureq"]
 

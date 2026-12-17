@@ -397,12 +397,12 @@ pub fn load_fictitious_catalog(ephe_path: Option<&Path>) -> Result<FictitiousCat
         return Ok(FictitiousCatalog::builtin());
     };
     let path = dir.join(FICTFILE);
-    let contents = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
+    let contents = match crate::cparse::read_text_lossy(&path) {
+        Ok(s) => s,
         Err(_) => return Ok(FictitiousCatalog::builtin()),
     };
     Ok(FictitiousCatalog {
-        rows: parse_orbel_rows(&String::from_utf8_lossy(&contents))?,
+        rows: parse_orbel_rows(&contents)?,
         from_file: true,
     })
 }

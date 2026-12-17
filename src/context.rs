@@ -5,8 +5,6 @@
 //! public calculation entry points ([`calc`](Ephemeris::calc),
 //! [`houses`](Ephemeris::houses), eclipses, rise/set, heliacal, etc.).
 
-use std::fs;
-
 #[cfg(feature = "jpl")]
 use crate::calc::JplProvider;
 #[cfg(any(feature = "swisseph-files", feature = "jpl"))]
@@ -3518,8 +3516,9 @@ impl Ephemeris {
         Ok((name, result))
     }
 
-    /// Magnitude lookup for a star by name. Searches the catalog file only (built-in reference
-    /// stars are not available via this function). Returns `(canonical_name, magnitude)`.
+    /// Magnitude lookup for a star by name. Searches the catalog only: `sefstars.txt`, or the
+    /// `embedded-stars` list without that file. The 8 built-in ayanamsa reference stars are not
+    /// available via this function. Returns `(canonical_name, magnitude)`.
     #[doc(alias = "swe_fixstar2_mag")]
     pub fn fixstar2_mag(&self, star: &str) -> Result<(String, f64), Error> {
         let resolved = self.stars.search(star)?;
@@ -4534,7 +4533,7 @@ impl Ephemeris {
     fn seasnam_lookup(&self, mpc: i32) -> Option<String> {
         let dir = self.config.ephe_path.as_ref()?;
         let path = dir.join("seasnam.txt");
-        let contents = fs::read_to_string(&path).ok()?;
+        let contents = crate::cparse::read_text_lossy(&path).ok()?;
         for line in contents.lines() {
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {

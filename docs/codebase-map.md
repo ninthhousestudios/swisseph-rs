@@ -680,7 +680,9 @@ src/
 │                          Ephemeris::calc/calc_ut (app-uses-calc-not-backends:crossings), NOT backends.
 │                          Convergence threshold CROSS_PRECISION = 1 milliarcsecond (1/3600000°).
 │                          MoonCrossing re-exported in lib.rs. Ephemeris delegates in context.rs.
-└── stars.rs            — StarCatalog, Star, load_catalog, builtin_star (8 ayanamsa ref stars; SgrA* ICRS, FK5 under Se2Semantics::builtin_sgra_fk5), search, parse
+└── stars.rs            — StarCatalog, Star, load_catalog, builtin_star (8 ayanamsa ref stars; SgrA* ICRS, FK5 under Se2Semantics::builtin_sgra_fk5), search, parse;
+                           feature `embedded-stars`: src/sefstars.txt (upstream file) is the catalog when ephe_path
+                           has none (D72); a damaged/unreadable file is kept as load_error, the reason in search
 
 src/bin/make_swe_stars.rs — `make-swe-stars` (feature `star-tools`): SIMBAD entry generation, plus
     offline --merge-stock / --fix-order / --check-order over sefstars.txt (master copy:
@@ -1092,6 +1094,8 @@ tests/
 │                          12 bodies × 4 epochs × 6 flag combos; see tests/golden/fictitious.rs)
 │   ├── fictitious_builtin.json — SE3 swe_calc of bodies 40..70 with no seorbel.txt (the built-in
 │                          records, D61, D71); tests/golden/fictitious.rs::golden_fictitious_builtin
+│   ├── fixstar_builtin.json — SE3 swe_fixstar2[_mag] with no star file (D72): every number, name and
+│                          designation; tests/golden/fixstar_builtin.rs (feature `embedded-stars`)
 │   ├── math.json       — C-generated reference data for math
 │   ├── date.json       — C-generated reference data for date
 │   ├── eclipse.json    — C-generated reference data for swe_sol_eclipse_where (sol_where key),

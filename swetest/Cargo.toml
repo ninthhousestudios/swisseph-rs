@@ -9,6 +9,8 @@ license = "AGPL-3.0-or-later"
 # Built-in 1200-2400 ephemeris (sepl_12/18.se3), as C SE3 compiles in. Not default:
 # feature unification would leak it into the root golden tests run with --workspace.
 embedded-ephe = ["swisseph/embedded-ephe"]
+# Built-in fixed stars (upstream sefstars.txt), as C SE3 compiles in. Not default, as above.
+embedded-stars = ["swisseph/embedded-stars"]
 
 [dependencies]
 bitflags = "2"

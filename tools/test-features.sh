@@ -25,6 +25,9 @@ cargo test
 echo "=== full test suite (embedded-ephe) ==="
 cargo test --features embedded-ephe
 
+echo "=== full test suite (embedded-ephe, embedded-stars) ==="
+cargo test --features embedded-ephe,embedded-stars
+
 echo "=== clippy (all-features) ==="
 cargo clippy --all-features
 

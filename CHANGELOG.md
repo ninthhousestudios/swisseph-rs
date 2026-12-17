@@ -87,6 +87,15 @@
   and temperature there. To migrate, change `&mut datm, &mut dobs` to `&datm, &dobs`. The search
   helpers in `heliacal` change the same way, and `heliacal::default_heliacal_parameters` returns
   the completed arrays. The C ABI is unchanged (swisseph-rs/269).
+- **SE3 3.02.00 §28.3 a:** new opt-in `embedded-stars` feature: the 1351 records of the upstream
+  `sefstars.txt` are compiled in (~133 KB), so fixed stars work by name, designation and number
+  without the file. C always compiles them in. A `sefstars.txt` in `ephe_path` still replaces
+  them. Without the feature and the file, only the 8 ayanamsa reference stars resolve, as before
+  (D72, swisseph-rs/271).
+- **Fixed (SE3 3.02.00 §28.3 g):** with a damaged or unreadable `sefstars.txt`, every star failed
+  with "star not found". The error now names the file and the problem (D72, swisseph-rs/271).
+- **Fixed:** one byte that is not UTF-8 (for example a Latin-1 "è" in a comment) made the port
+  ignore the whole `sefstars.txt` or `seasnam.txt`. Both are now read (swisseph-rs/271).
 - The Swiss/JPL golden suites are generated against **SE3 3.02.00** (upstream `main` at 2b19744).
   Upstream replaced `seplm42.se3` and `seplm132.se3` after
   the release. With the old `seplm42.se3`, dates just before 1 Jan -3600 fail, so update your
