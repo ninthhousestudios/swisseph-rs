@@ -473,6 +473,18 @@ int main(void) {
         { -1, "Aldebaran", SE_ECL_NONCENTRAL, 2451545.0 },
         { SE_JUPITER, NULL, 0, 2452030.5 },
         { SE_JUPITER, NULL, SE_ECL_PARTIAL, 2452030.5 },
+        /* Impossible types (D70, SE3 3.02.00, swisseph-rs/268): ERR without a search. */
+        { -1, "Regulus", SE_ECL_PENUMBRAL, 2451545.0 },
+        { -1, "Regulus", SE_ECL_PENUMBRAL | SE_ECL_PARTIAL | SE_ECL_CENTRAL, 2451545.0 },
+        { -1, "Regulus", SE_ECL_PENUMBRAL | SE_ECL_ANNULAR, 2451545.0 },
+        { -1, "Regulus", SE_ECL_PARTIAL, 2451545.0 },
+        { -1, "Regulus", SE_ECL_PARTIAL | SE_ECL_NONCENTRAL, 2451545.0 },
+        { -1, "Regulus", SE_ECL_PARTIAL | SE_ECL_PENUMBRAL, 2451545.0 },
+        { SE_VENUS, NULL, SE_ECL_PENUMBRAL, 2451545.0 },
+        { SE_VENUS, NULL, SE_ECL_PARTIAL | SE_ECL_CENTRAL | SE_ECL_ANNULAR, 2451545.0 },
+        /* PENUMBRAL and, for a star, PARTIAL are dropped next to a possible type. */
+        { SE_VENUS, NULL, SE_ECL_PENUMBRAL | SE_ECL_TOTAL, 2451545.0 },
+        { -1, "Regulus", SE_ECL_PARTIAL | SE_ECL_TOTAL, 2451545.0 },
     };
     if (gen_files())
     for (size_t i = 0; i < sizeof(occ_ifltype_files) / sizeof(occ_ifltype_files[0]); i++) {
@@ -488,9 +500,11 @@ int main(void) {
 
         if (!first) printf(",\n");
         first = 0;
-        printf("    {\"tjd_start\": %.17g, \"ipl\": %d, \"starname\": %s, \"ifltype\": %d, "
+        const char *q = starname ? "\"" : "";
+        printf("    {\"tjd_start\": %.17g, \"ipl\": %d, \"starname\": %s%s%s, \"ifltype\": %d, "
                "\"retval\": %d, \"tret\": [",
-               tjd_start, ipl, starname ? "\"Aldebaran\"" : "null", ifltype, retval);
+               tjd_start, ipl, q, starname ? occ_ifltype_files[i].starname : "null", q, ifltype,
+               retval);
         for (int k = 0; k < 10; k++) printf("%s%.20e", k ? ", " : "", tret[k]);
         printf("]}");
     }
@@ -518,6 +532,11 @@ int main(void) {
         { 2415020.5, 0, 1 },   /* 1900 */
         { 2524593.5, 0, 0 },   /* 2200 */
         { 2817152.5, 0, 0 },   /* 3000 */
+        /* PENUMBRAL is dropped, alone it is ERR (D70, swisseph-rs/268) */
+        { 2451545.0, SE_ECL_PENUMBRAL | SE_ECL_TOTAL, 0 },
+        { 2451545.0, SE_ECL_PENUMBRAL, 0 },
+        { 2451545.0, SE_ECL_PENUMBRAL | SE_ECL_PARTIAL | SE_ECL_CENTRAL, 0 },
+        { 2451545.0, SE_ECL_PENUMBRAL | SE_ECL_ANNULAR_TOTAL | SE_ECL_NONCENTRAL, 0 },
     };
     #define N_SOL_GLOB_CASES (sizeof(sol_glob_cases) / sizeof(sol_glob_cases[0]))
     double sol_glob_max[N_SOL_GLOB_CASES];

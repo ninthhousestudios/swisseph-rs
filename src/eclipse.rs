@@ -451,6 +451,25 @@ fn noncentral_nasa_magnitude(eph: &Ephemeris, how: &mut EclipseHow, where_flags:
     }
 }
 
+/// Removes PENUMBRAL, a lunar eclipse type, from a global search's `ifltype` (D70). Alone it is
+/// an error: no solar eclipse or occultation matches it. Must run before the empty mask becomes
+/// "all types".
+fn strip_penumbral(ifltype: EclipseFlags, what: &str) -> Result<EclipseFlags, Error> {
+    if ifltype == EclipseFlags::PENUMBRAL {
+        return Err(Error::CError(format!("penumbral {what} do not exist")));
+    }
+    Ok(ifltype & !EclipseFlags::PENUMBRAL)
+}
+
+fn reject_central_partial(ifltype: EclipseFlags) -> Result<(), Error> {
+    if ifltype == (EclipseFlags::PARTIAL | EclipseFlags::CENTRAL) {
+        return Err(Error::CError(
+            "central partial eclipses do not exist".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// SE3 normalisation of a global search's `ifltype` (`swe_sol_eclipse_when_glob` swecl.c:1234-
 /// 1252, `swe_lun_occult_when_glob` 1647-1663, D37), after the empty mask became "all types".
 /// Without a type bit, CENTRAL/NONCENTRAL each add every type possible with them (an
@@ -910,11 +929,8 @@ pub(crate) fn sol_eclipse_when_glob(
     let _eff = eph.effective_config(ifl, eph.config());
     let config = &*_eff;
 
-    if ifltype == (EclipseFlags::PARTIAL | EclipseFlags::CENTRAL) {
-        return Err(Error::CError(
-            "central partial eclipses do not exist".to_string(),
-        ));
-    }
+    let ifltype = strip_penumbral(ifltype, "solar eclipses")?;
+    reject_central_partial(ifltype)?;
     if ifltype == (EclipseFlags::HYBRID | EclipseFlags::NONCENTRAL) {
         return Err(Error::CError(
             "non-central hybrid (annular-total) eclipses do not exist".to_string(),
@@ -2583,11 +2599,8 @@ pub(crate) fn lun_occult_when_glob(
     let _eff = eph.effective_config(ifl, eph.config());
     let config = &*_eff;
 
-    if ifltype == (EclipseFlags::PARTIAL | EclipseFlags::CENTRAL) {
-        return Err(Error::CError(
-            "central partial eclipses do not exist".to_string(),
-        ));
-    }
+    let mut ifltype = strip_penumbral(ifltype, "occultations")?;
+    reject_central_partial(ifltype)?;
 
     // `ipl == SE_SUN` (as opposed to a real occultation of a planet/asteroid/star) is the only
     // case where annular/annular-total ("hybrid") occultations are geometrically meaningful --
@@ -2595,7 +2608,6 @@ pub(crate) fn lun_occult_when_glob(
     // `if (ipl < 0) ipl = 0` clamp (a raw-int sentinel for "star lookup, ignore ipl" with no
     // equivalent needed once `starname: Option<&str>` already carries that distinction).
     let is_sun = ipl == Body::Sun && starname.unwrap_or("").is_empty();
-    let mut ifltype = ifltype;
     if !is_sun {
         // C tests this with `&`/`==` differently for the hard-error vs silent-strip cases
         // (swecl.c:1626-1634) -- ported literally, not unified.
@@ -2609,6 +2621,22 @@ pub(crate) fn lun_occult_when_glob(
         }
         if ifltype.intersects(EclipseFlags::ANNULAR | EclipseFlags::HYBRID) {
             ifltype &= !(EclipseFlags::ANNULAR | EclipseFlags::HYBRID);
+        }
+        // Again, now that the annular types are gone.
+        reject_central_partial(ifltype)?;
+        // A star is a point source: PARTIAL alone is an error, with other types it is ignored.
+        if let Some(name) = starname
+            && !name.is_empty()
+            && ifltype.contains(EclipseFlags::PARTIAL)
+        {
+            if ifltype & !(EclipseFlags::NONCENTRAL | EclipseFlags::CENTRAL)
+                == EclipseFlags::PARTIAL
+            {
+                return Err(Error::CError(format!(
+                    "partial occultations do not exist for fixed stars ({name})"
+                )));
+            }
+            ifltype &= !EclipseFlags::PARTIAL;
         }
     }
     if ifltype.is_empty() {

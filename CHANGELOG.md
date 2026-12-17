@@ -55,6 +55,11 @@
   search 30 days late for the evening first, so it could return the event of the next lunation
   (Mecca, start JD 2453461.5: 29 days late). C gives those 30 days to the morning last
   (swisseph-rs/275).
+- **Fixed (SE3 3.02.00 §28.3 f):** `sol_eclipse_when_glob` and `lun_occult_when_glob` now return an
+  error at once for types that do not exist, instead of searching to the end of the ephemeris
+  (20 to 56 s): `PENUMBRAL` alone, `PARTIAL | CENTRAL` also when combined with `PENUMBRAL`, and
+  `PARTIAL` for a fixed star, which is a point. Next to a possible type, `PENUMBRAL` and a star's
+  `PARTIAL` are ignored (D70, swisseph-rs/268).
 - **Fixed:** a NaN date on the JPL backend returned `Ok` with NaN positions for the Sun to Pluto, the
   true node and the osculating apogee. It is now `Error::BeyondEphemerisLimits`; C returns an error
   too (swisseph-rs/272).

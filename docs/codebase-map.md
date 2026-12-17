@@ -241,7 +241,8 @@ src/
 │                          quantities in where/how/when_loc/occult_when_loc), nasa_magnitude +
 │                          noncentral_nasa_magnitude (D33), eclipse_earth_radius (D35; constants::
 │                          DEARTH/REARTH are WGS84), shadow_axis_dist2 (D36, glob maxima),
-│                          normalize_glob_ifltype (D37), occult_when_loc centre-distance maximum
+│                          normalize_glob_ifltype (D37), strip_penumbral +
+│                          reject_central_partial (D70, not switched), occult_when_loc centre-distance maximum
 │                          (D38), lun_eclipse_when 1 + cos maximum (D40); sol_eclipse_where (public wrapper, pins ipl=Sun —
 │                          masks ifl to calc::EPHMASK before calling eclipse_where, matching C's
 │                          swe_sol_eclipse_where: this strips NONUT/TOPOCTR/etc. so eclipse_where's

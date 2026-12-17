@@ -580,6 +580,14 @@ they are not deltas. `NODE_CALC_INTV` is 1e-4 in both versions; only
 - **Port:** `heliacal::heliacal_ut_arc_vis`, `moon_event_arc_vis`, with no `Se2Semantics` switch. The port had caps of 10000 steps: PTO then used the time it had reached (a made-up date), VR gave an error that was not retried. Also fixed: with VR and PTO both set, a reversed VR walk reversed the PTO walk too, which C never did. Verified against 2b19744: the `*_pto`, `*_vr` and `*_vr_pto` cases of `heliacal_files.json`. The VR and new moon limits have no golden, since no input that reaches them is known; a unit test checks which limits are retried (swisseph-rs/265).
 - **Attribution:** swephprg3 §28.3 (j) (3.02.00).
 
+### D70 — global eclipse and occultation searches reject impossible types (upstream c9add29, 3.02.00)
+- **Where:** `swecl.c` `sol_eclipse_when_glob_body` ~1459, `swe_ctx_lun_occult_when_glob` ~1749–1795, before the normalisation of D37.
+- **Change:** `SE_ECL_PENUMBRAL` is removed first; alone it is ERR. The PARTIAL|CENTRAL check runs after that, and for occultations again after the annular types are removed. For a star given by name, PARTIAL without another type is ERR, and with other types it is dropped.
+- **Effect:** these masks were searched to the end of the ephemeris. For Regulus, PARTIAL returned an event thousands of years later. Masks with a possible type find the same events, except that a star never gives a partial occultation.
+- **API:** `swe_sol_eclipse_when_glob`, `swe_lun_occult_when_glob`.
+- **Port:** `eclipse::strip_penumbral`, `reject_central_partial` and the star block in `lun_occult_when_glob`, with no `Se2Semantics` switch (no Moshier golden needs the old behaviour). The errors are `Error::CError`. Verified against 2b19744: `sol_glob_ifltype` and `occ_when_glob_ifltype` in `eclipse_files.json`; the tests require `CError`, since a search to the end gives `BeyondEphemerisLimits` (swisseph-rs/268).
+- **Attribution:** swephprg3 §28.3 (f) (3.02.00).
+
 ---
 
 ## 11. JPL (swejpl.c)
@@ -647,7 +655,7 @@ Release notes, swephprg3 §28.3 (3.02.00) and §28.4 (3.01.01):
 | 28.3 c, 28.4 a | heliacal conjunction search | **D64**, ported (262) |
 | 28.3 d | sidereal whole-sign houses | **D67**, ported (263) |
 | 28.3 e | `swe_house_pos` A, E, O: last digit (≤ 4.4e-15 houses) | none: below the golden epsilon; `houses_files` passes |
-| 28.3 f | impossible eclipse and occultation types | **open**, swisseph-rs/268 |
+| 28.3 f | impossible eclipse and occultation types | **D70**, ported (268) |
 | 28.3 g | star file: memory leak, error text | not applicable: C memory handling and `serr` text |
 | 28.3 h | undefined reads, `swe_lun_eclipse_how` writing to `geopos` | not applicable: C memory safety; the port takes `geopos` by value |
 | 28.3 i | swetest eclipse lists | not applicable: CLI only |
@@ -753,3 +761,4 @@ none. A flipped bit in a coefficient is not detected, here or in C.
 | D67 | sidereal ECL_T0 / SSY_PLANE 'W' houses | §28.3 d (upstream c9add29) | `swe_houses_ex[2]` | cusps up to 30°; ported (263) |
 | D68 | Moon light-time at EMB segment boundaries | §28.4 b (upstream 7922b61) | `swe_calc` Moon apparent, Swiss files; `swe_mooncross` | up to 47 mas for 1.3 s after a boundary; ported (264) |
 | D69 | heliacal arcus visionis walk limits | §28.3 j (upstream c9add29) | `swe_heliacal_ut` with AVKIND flags | ERR for circumpolar stars with PTO; ported (265) |
+| D70 | impossible types in global searches | §28.3 f (upstream c9add29) | `swe_sol_eclipse_when_glob`, `swe_lun_occult_when_glob` | ERR at once instead of a search to the end; ported (268) |

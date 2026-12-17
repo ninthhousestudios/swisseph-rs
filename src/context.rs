@@ -1953,6 +1953,8 @@ impl Ephemeris {
 
     /// Global solar eclipse search: next/previous eclipse anywhere on Earth from `tjd_start`
     /// (UT1). `ifltype` filters eclipse types (empty = all). `backward` searches past.
+    /// `PENUMBRAL`, a lunar type, is ignored next to other types. Types that do not exist
+    /// (`PENUMBRAL` alone, `PARTIAL | CENTRAL`, `HYBRID | NONCENTRAL`) are an error.
     #[doc(alias = "swe_sol_eclipse_when_glob")]
     pub fn sol_eclipse_when_glob(
         &self,
@@ -2030,6 +2032,9 @@ impl Ephemeris {
 
     /// Global occultation search: next/previous occultation of `body`/`starname` by the Moon
     /// anywhere on Earth from `tjd_start` (UT1). `starname` (if non-empty) takes precedence.
+    /// `ifltype` filters types (empty = all). Types that do not exist are an error: `PENUMBRAL`,
+    /// `PARTIAL | CENTRAL`, annular types except for the Sun, `PARTIAL` for a fixed star. Next to
+    /// a possible type they are ignored.
     #[doc(alias = "swe_lun_occult_when_glob")]
     pub fn lun_occult_when_glob(
         &self,

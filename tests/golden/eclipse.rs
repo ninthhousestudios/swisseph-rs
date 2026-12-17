@@ -1022,6 +1022,19 @@ fn occ_when_glob_cases(data: &GoldenData, ephe: &Ephemeris, eflag: CalcFlags) {
     }
 }
 
+/// The type mask was rejected before the search: `CError`, not the `BeyondEphemerisLimits` of a
+/// search that ran to the end of the ephemeris (D70).
+fn assert_rejected<T: std::fmt::Debug>(
+    label: &str,
+    retval: i32,
+    result: &Result<T, swisseph::Error>,
+) {
+    assert!(
+        matches!(result, Err(swisseph::Error::CError(_))),
+        "{label}: expected a rejected type mask (C retval {retval}), got {result:?}"
+    );
+}
+
 /// `swe_lun_occult_when_glob` with a non-empty `ifltype` (swisseph-rs/92 follow-up): exercises the
 /// type-filter logic the `ifltype = 0` `occ_when_glob` battery never reaches. Covers the retry that
 /// skips non-matching types (`PARTIAL` searching past the nearer total occultations of Venus), the
@@ -1047,11 +1060,7 @@ fn occ_when_glob_ifltype_cases(data: &GoldenData, ephe: &Ephemeris, eflag: CalcF
         );
 
         if c.retval < 0 {
-            assert!(
-                result.is_err(),
-                "{label}: expected error (C retval {}), got {result:?}",
-                c.retval
-            );
+            assert_rejected(&label, c.retval, &result);
             continue;
         }
 
@@ -1242,9 +1251,13 @@ fn sol_glob_ifltype_files() {
         );
         let ifltype = EclipseFlags::from_bits(c.ifltype as u32)
             .unwrap_or_else(|| panic!("{label}: unknown ifltype bits"));
-        let result = ephe
-            .sol_eclipse_when_glob(c.tjd_start, CalcFlags::SWIEPH, ifltype, c.backward)
-            .unwrap_or_else(|e| panic!("{label}: unexpected error {e}"));
+        let result =
+            ephe.sol_eclipse_when_glob(c.tjd_start, CalcFlags::SWIEPH, ifltype, c.backward);
+        if c.retval < 0 {
+            assert_rejected(&label, c.retval, &result);
+            continue;
+        }
+        let result = result.unwrap_or_else(|e| panic!("{label}: unexpected error {e}"));
         assert_sol_glob(&label, c.retval, &c.tret, &result);
     }
 }
