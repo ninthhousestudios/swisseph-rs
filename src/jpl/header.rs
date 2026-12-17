@@ -138,19 +138,45 @@ fn compute_ksize(ipt: &[i32; 39]) -> Result<usize, Error> {
         ));
     }
     // khi==12 → nutations (2 components); all others → 3 components
-    let nd = if khi == 12 { 2i32 } else { 3i32 };
+    let nd = if khi == 12 { 2i64 } else { 3i64 };
     let k1 = khi * 3; // 1-based, so ipt[k1-3] = ipt[(khi-1)*3] = body's starting offset
-    let ksize_raw = (ipt[k1 - 3] + nd * ipt[k1 - 2] * ipt[k1 - 1] - 1) * 2;
-    let mut ksize = ksize_raw as usize;
+    // i64: ncf is at most MAX_NCF here, but na is an unchecked i32.
+    let [start, ncf, na] = [ipt[k1 - 3], ipt[k1 - 2], ipt[k1 - 1]].map(i64::from);
+    let mut ksize = (start + nd * ncf * na - 1) * 2;
     if ksize == 1546 {
         ksize = 1652; // DE102: padded to match DE200 record size
     }
-    if !(1000..=5000).contains(&ksize) {
+    if !(1000..=3000).contains(&ksize) {
         return Err(Error::FileFormat(format!(
-            "computed JPL ksize {ksize} out of range [1000, 5000]"
+            "computed JPL ksize {ksize} out of range [1000, 3000]"
         )));
     }
-    Ok(ksize)
+    Ok(ksize as usize)
+}
+
+/// Every body's coefficients must lie inside the record (swejpl.c `fsizer`, since 3.02.00).
+/// Nutations (11) and librations (12) may be absent: offset or ncf 0 (DE406 has a nutation
+/// offset with ncf 0). C skips the check for any body with a 0 there; `state` reads bodies
+/// 0..=10 without testing for it, so here they must be present.
+fn check_pointers(ipt: &[i32; 39], ksize: usize) -> Result<(), Error> {
+    for i in 0..13usize {
+        let [start, ncf, na] = [ipt[i * 3], ipt[i * 3 + 1], ipt[i * 3 + 2]].map(i64::from);
+        if i > 10 && ncf == 0 {
+            continue;
+        }
+        let absent = i > 10 && start == 0;
+        let ncm = if i == 11 { 2 } else { 3 };
+        if !(1..=super::interp::MAX_NCF as i64).contains(&ncf)
+            || !(1..=1000).contains(&na)
+            || !absent && (start < 1 || start - 1 + ncm * ncf * na > ksize as i64 / 2)
+        {
+            return Err(Error::FileFormat(format!(
+                "JPL ephemeris file is corrupt: invalid coefficient pointers for body {i} \
+                 (offset {start}, ncf {ncf}, na {na})"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Parse the JPL DE file header from the mmap'd bytes. (swejpl.c:189–328, 668–730)
@@ -201,6 +227,13 @@ pub(super) fn parse_header(data: &[u8]) -> Result<JplHeader, Error> {
         )));
     }
 
+    if ss[0] >= ss[1] {
+        return Err(Error::FileFormat(format!(
+            "JPL start date {} is not before its end date {}",
+            ss[0], ss[1]
+        )));
+    }
+
     // interp() uses fixed-size [f64; MAX_NCF] Chebyshev buffers; reject any file
     // whose coefficient count per component exceeds that. (DE441 max ncf = 14.)
     for i in 0..13usize {
@@ -214,6 +247,7 @@ pub(super) fn parse_header(data: &[u8]) -> Result<JplHeader, Error> {
     }
 
     let ksize = compute_ksize(&ipt)?;
+    check_pointers(&ipt, ksize)?;
     let irecsz = 4 * ksize;
     let ncoeffs = ksize / 2;
 
@@ -259,4 +293,84 @@ pub(super) fn validate_file_length(data: &[u8], header: &JplHeader) -> Result<()
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, parse_header};
+
+    /// DE441's layout: offset, ncf, na per body.
+    const IPT: [i32; 39] = [
+        3, 14, 4, 171, 10, 2, 231, 13, 2, 309, 11, 1, 342, 8, 1, 366, 7, 1, 387, 6, 1, 405, 6, 1,
+        423, 6, 1, 441, 13, 8, 753, 11, 2, 819, 10, 4, 899, 10, 4,
+    ];
+
+    fn header(ss: [f64; 3], ipt: &[i32; 39]) -> Vec<u8> {
+        let mut v = vec![0u8; 2652];
+        for x in ss {
+            v.extend(x.to_le_bytes());
+        }
+        v.extend(0i32.to_le_bytes());
+        v.extend(149_597_870.7f64.to_le_bytes());
+        v.extend(81.3f64.to_le_bytes());
+        for x in &ipt[..36] {
+            v.extend(x.to_le_bytes());
+        }
+        v.extend(441i32.to_le_bytes());
+        for x in &ipt[36..] {
+            v.extend(x.to_le_bytes());
+        }
+        v
+    }
+
+    const SS: [f64; 3] = [2_305_424.5, 2_513_392.5, 32.0];
+
+    #[test]
+    fn intact_header_parses() {
+        let h = parse_header(&header(SS, &IPT)).expect("valid header");
+        assert_eq!(h.ksize, 2036);
+        // DE406: a nutation offset with ncf 0, no librations.
+        let mut ipt = IPT;
+        ipt[33..].copy_from_slice(&[819, 0, 0, 0, 0, 0]);
+        parse_header(&header(SS, &ipt)).expect("absent nutations and librations");
+    }
+
+    #[test]
+    fn damaged_header_is_an_error() {
+        // (index into ipt, value): offsets, ncf and na out of the record or negative.
+        let damage = [
+            (0, 0),
+            (0, -5),
+            (0, i32::MIN),
+            (27, 1300),
+            (28, 19),
+            (28, 0),
+            (29, 0),
+            (29, -8),
+            (29, i32::MAX),
+            (30, -1),
+            (34, -1),
+            (35, i32::MAX),
+            (36, i32::MAX),
+            (38, i32::MAX),
+        ];
+        for (i, v) in damage {
+            let mut ipt = IPT;
+            ipt[i] = v;
+            assert!(
+                matches!(parse_header(&header(SS, &ipt)), Err(Error::FileFormat(_))),
+                "ipt[{i}] = {v}"
+            );
+        }
+        for ss in [
+            [SS[1], SS[0], 32.0],
+            [f64::NAN, SS[1], 32.0],
+            [SS[0], f64::NAN, 32.0],
+        ] {
+            assert!(
+                matches!(parse_header(&header(ss, &IPT)), Err(Error::FileFormat(_))),
+                "{ss:?}"
+            );
+        }
+    }
 }

@@ -208,3 +208,19 @@ fn mooncross_de441_semo_convergence() {
         "residual dist = {dist:.3e} deg"
     );
 }
+
+/// The heliocentric Sun stays at longitude 0 with speed 0, so it never crosses anything. C 3.02.00
+/// returns NaN for longitude 0, where the port returned `Ok(NaN)` (swisseph-rs/272).
+#[test]
+fn solcross_heliocentric_is_an_error() {
+    let eph = Ephemeris::new(crate::se3_config()).expect("ephemeris loads");
+    for x2cross in [0.0, 1e-9, 90.0, 359.9] {
+        for flags in [CalcFlags::SWIEPH, CalcFlags::MOSEPH] {
+            let r = eph.solcross(x2cross, 2_451_545.0, flags | CalcFlags::HELCTR);
+            assert!(
+                matches!(r, Err(swisseph::Error::NoConvergence)),
+                "{x2cross}: {r:?}"
+            );
+        }
+    }
+}

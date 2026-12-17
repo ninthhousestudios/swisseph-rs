@@ -543,6 +543,10 @@ fn get_dist_from_2_vectors(x1: &[f64; 3], x2: &[f64; 3]) -> f64 {
     (r0 * r0 + r1 * r1 + r2 * r2).sqrt()
 }
 
+/// Step limit of each walk in [`osc_iterate_max_dist`] and [`osc_iterate_min_dist`], as in C
+/// since SE3 3.02.00: a distance that stays equal would walk forever.
+const MAX_DIST_STEPS: usize = 10_000;
+
 /// Coordinate-descent hill-climb for the local MAX distance from the fixed body
 /// `xb`, over one ellipse's eccentric anomaly. Port of `osc_iterate_max_dist`
 /// (swecl.c:6026-6060).
@@ -562,7 +566,9 @@ fn osc_iterate_max_dist(pqr: &[f64; 12], xa: &mut [f64; 3], xb: &[f64; 3], high_
     let mut dstep = 1.0;
     while dstep >= dstep_min {
         for i in 0..2 {
-            while r >= rmax {
+            let mut n = 0;
+            while r >= rmax && n < MAX_DIST_STEPS {
+                n += 1;
                 eansv = ean;
                 if i == 0 {
                     ean += dstep;
@@ -598,7 +604,9 @@ fn osc_iterate_min_dist(pqr: &[f64; 12], xa: &mut [f64; 3], xb: &[f64; 3], high_
     let mut dstep = 1.0;
     while dstep >= dstep_min {
         for i in 0..2 {
-            while r <= rmin {
+            let mut n = 0;
+            while r <= rmin && n < MAX_DIST_STEPS {
+                n += 1;
                 eansv = ean;
                 if i == 0 {
                     ean += dstep;

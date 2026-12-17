@@ -16,6 +16,9 @@ const CROSS_PRECISION: f64 = 1.0 / 3_600_000.0;
 /// stuck in a cycle (see swisseph-rs/156) and we fall back to bisection.
 const MAX_NEWTON_ITERATIONS: u32 = 50;
 const MAX_BISECT_ITERATIONS: u32 = 100;
+/// Days scanned for the Moon's latitude sign change, as in C since SE3 3.02.00. The Moon crosses
+/// a node every 13 to 14 days; only a start exactly on latitude 0 finds none.
+const MAX_NODE_SCAN_DAYS: u32 = 100;
 
 /// Newton refinement of a longitude crossing, shared by the sol/moon/helio crossers.
 ///
@@ -40,6 +43,10 @@ where
         let (lon, speed) = eval(jd)?;
         let dist = diff_degrees(x2cross, lon);
         let jd_next = jd + dist / speed;
+        // Speed 0: the body never moves (the heliocentric Sun). C returns NaN or infinity here.
+        if !jd_next.is_finite() {
+            return Err(Error::NoConvergence);
+        }
         if dist.abs() < CROSS_PRECISION {
             return Ok(jd_next);
         }
@@ -240,13 +247,14 @@ pub fn mooncross_node(
     let r = eph.calc(jd_et, body, flags)?;
     let xlat = r.data[1];
     let mut jd = jd_et + 1.0;
-    loop {
+    for _ in 0..MAX_NODE_SCAN_DAYS {
         let x = eph.calc(jd, body, flags)?.data;
         if (x[1] >= 0.0 && xlat < 0.0) || (x[1] < 0.0 && xlat > 0.0) {
             return refine_node_cross(jd, x, |jd| Ok(eph.calc(jd, body, flags)?.data));
         }
         jd += 1.0;
     }
+    Err(Error::NoConvergence)
 }
 
 /// UT-based [`mooncross_node`]: next Julian Day (UT) at which the Moon crosses its orbital node.
@@ -260,13 +268,14 @@ pub fn mooncross_node_ut(
     let r = eph.calc_ut(jd_ut, body, flags)?;
     let xlat = r.data[1];
     let mut jd = jd_ut + 1.0;
-    loop {
+    for _ in 0..MAX_NODE_SCAN_DAYS {
         let x = eph.calc_ut(jd, body, flags)?.data;
         if (x[1] >= 0.0 && xlat < 0.0) || (x[1] < 0.0 && xlat > 0.0) {
             return refine_node_cross(jd, x, |jd| Ok(eph.calc_ut(jd, body, flags)?.data));
         }
         jd += 1.0;
     }
+    Err(Error::NoConvergence)
 }
 
 // ---------------------------------------------------------------------------

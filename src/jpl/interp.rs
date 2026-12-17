@@ -134,7 +134,9 @@ pub(super) fn state(
     let ss = h.ss;
     let ipt = h.ipt;
 
-    if et < ss[0] || et > ss[1] {
+    // Written so that a NaN date is rejected too. C lets NaN past its range test and errors on the
+    // record read that follows.
+    if !(ss[0]..=ss[1]).contains(&et) {
         return Err(Error::BeyondEphemerisLimits {
             jd_tt: et,
             start: ss[0],

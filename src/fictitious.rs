@@ -716,20 +716,27 @@ pub fn fictitious_name(catalog: &FictitiousCatalog, ipl: usize) -> String {
 // Kepler equation solver (swephlib.c:4065-4096)
 // ---------------------------------------------------------------------------
 
+/// Pass limit of [`kepler`], as in C since SE3 3.02.00. An orbit needs far fewer.
+const KEPLER_MAX_ITER: usize = 1000;
+
 /// Solve the Kepler equation E - e*sin(E) = M for the eccentric anomaly E.
 ///
 /// Port of swi_kepler: fixed-point iteration for e < 0.4, Newton's method
-/// for e >= 0.4. Convergence tolerance 1e-12 radians, no iteration cap.
+/// for e >= 0.4. Convergence tolerance 1e-12 radians, at most
+/// [`KEPLER_MAX_ITER`] passes.
 pub fn kepler(mut e: f64, m: f64, ecce: f64) -> f64 {
     let mut de = 1.0_f64;
+    let mut n = 0;
     if ecce < 0.4 {
-        while de > 1e-12 {
+        while de > 1e-12 && n < KEPLER_MAX_ITER {
+            n += 1;
             let e0 = e;
             e = m + ecce * e0.sin();
             de = (e - e0).abs();
         }
     } else {
-        while de > 1e-12 {
+        while de > 1e-12 && n < KEPLER_MAX_ITER {
+            n += 1;
             let e0 = e;
             let x = (m + ecce * e0.sin() - e0) / (1.0 - ecce * e0.cos());
             de = x.abs();
@@ -967,6 +974,17 @@ mod tests {
         assert!(resolve_elements(&catalog, 16, J2000).is_err());
         assert!(resolve_elements(&catalog, 17, J2000).is_err());
         assert!(resolve_elements(&catalog, 18, J2000).is_err());
+    }
+
+    /// An unbound orbit has no solution here: the pass limit ends the search.
+    #[test]
+    fn test_kepler_terminates_for_unbound_orbits() {
+        for ecce in [1.0, 1.0001, 1.5, 5.0, 50.0] {
+            for i in 0..64 {
+                let m = f64::from(i) * 0.1;
+                kepler(m, m, ecce);
+            }
+        }
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use swisseph::{CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource};
+use swisseph::{Body, CalcFlags, Ephemeris, EphemerisConfig, EphemerisSource, Error};
 
 #[derive(Deserialize)]
 struct CalcCase {
@@ -23,8 +23,7 @@ fn jpl_file_exists() -> bool {
     crate::ephe_dir().join("de441.eph").exists()
 }
 
-fn body_from_c_id(id: i32) -> swisseph::Body {
-    use swisseph::Body;
+fn body_from_c_id(id: i32) -> Body {
     match id {
         0 => Body::Sun,
         1 => Body::Moon,
@@ -109,5 +108,34 @@ fn golden_calc_jpl() {
             eprintln!("{f}");
         }
         panic!("{n} element failures");
+    }
+}
+
+/// A NaN or infinite date is an error for every body read from the JPL file,
+/// as in C 3.02.00 ("Read error in JPL eph. at nan", "jd inf outside JPL eph.
+/// range"). C's own error for NaN comes from the failed read.
+#[test]
+fn jpl_non_finite_date_is_an_error() {
+    if !jpl_file_exists() {
+        eprintln!("SKIP: ephe/de441.eph not found");
+        return;
+    }
+    let eph = Ephemeris::new(EphemerisConfig {
+        ephemeris_source: EphemerisSource::Jpl,
+        jpl_filename: Some("de441.eph".to_string()),
+        ..crate::se3_config()
+    })
+    .expect("ephemeris loads");
+    let flags = CalcFlags::JPLEPH | CalcFlags::SPEED;
+    // 14 is the geocentric Earth: zeros and OK in C too, no file access.
+    for id in (0..=15).filter(|&id| id != 14) {
+        for jd in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e300] {
+            let body = Body::try_from(id).expect("valid body id");
+            match eph.calc(jd, body, flags) {
+                Err(Error::BeyondEphemerisLimits { .. }) => {}
+                Err(e) => panic!("{body:?} jd={jd}: {e}"),
+                Ok(r) => panic!("{body:?} jd={jd}: Ok({:?})", r.data),
+            }
+        }
     }
 }
