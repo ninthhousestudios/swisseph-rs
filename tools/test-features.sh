@@ -22,6 +22,9 @@ cargo test --lib --no-default-features
 echo "=== full test suite (default features) ==="
 cargo test
 
+echo "=== full test suite (embedded-ephe) ==="
+cargo test --features embedded-ephe
+
 echo "=== clippy (all-features) ==="
 cargo clippy --all-features
 
