@@ -38,7 +38,13 @@ pub(super) fn unpack_segment(
 ) -> Result<SegmentData, Error> {
     let (iseg, tseg0) = segment_at(planet, jd);
 
-    let fpos = read_segment_offset(data, planet.lndx0 + iseg * 3, order)?;
+    // lndx0 is not checked at load (C neither; its fseek fails here): a damaged,
+    // negative value must not overflow the index position.
+    let index_pos = iseg
+        .checked_mul(3)
+        .and_then(|off| planet.lndx0.checked_add(off))
+        .ok_or_else(|| Error::FileFormat("segment index out of bounds".into()))?;
+    let fpos = read_segment_offset(data, index_pos, order)?;
     let ncoe = planet.ncoe;
     let rmax = planet.rmax;
     let mut coeffs = vec![0.0; ncoe * 3];
@@ -107,7 +113,7 @@ pub(super) fn unpack_segment(
 }
 
 fn read_segment_offset(data: &[u8], pos: usize, order: ByteOrder) -> Result<usize, Error> {
-    if pos + 3 > data.len() {
+    if pos.checked_add(3).is_none_or(|end| end > data.len()) {
         return Err(Error::FileFormat("segment index out of bounds".into()));
     }
     let mut buf = [0u8; 4];

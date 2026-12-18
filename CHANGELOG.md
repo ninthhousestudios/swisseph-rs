@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Fixed (SE3 3.02.00 §28.3 l):** a damaged `.se1`/`.se3` file could panic in a debug build
+  (overflow in the segment index) or give wrong positions without an error: a zero, tiny or
+  negative segment length, implausible dates, a coefficient count outside 1..41, or a body
+  number outside the planet, planetary-moon and asteroid ranges were accepted. Opening such a
+  file now returns `Error::FileFormat` naming C 3.02's damage letter (o, p, q). A negative
+  segment-index position returns `FileFormat` at calc time instead of overflowing.
+  (swisseph-rs/278)
 - **Fixed (SE3 3.02.00 §28.3 l):** `get_ayanamsa_ex`/`get_ayanamsa_ut` with
   `CalcFlags::DPSIDEPS_1980` (C `SEFLG_JPLHOR`) or `JPLHOR_APPROX` applied those flags to the
   precession of the ayanamsa, which C never does (it keeps only the ephemeris bits there): with

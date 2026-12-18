@@ -686,7 +686,7 @@ Release notes, swephprg3 §28.3 (3.02.00) and §28.4 (3.01.01):
 | 28.3 l | `SEFLG_JPLHOR` without EOP files | fixed (277). `swe_get_ayanamsa_ex` and `swe_gauquelin_sector` pass raw flags to `calc_nutation`, which in 3.02 (swephlib.c:2150) drops JPLHOR and adds JPLHOR_APPROX on JPLEPH; the port's `nutation()` now does the same (it treated JPLHOR as IAU1980 with no offset, up to 64 mas on JPL before 1962, ~7 mas on Swiss). Separately, older than 3.02: `swi_get_ayanamsa_ex` masks iflag to EPHMASK \| NONUT (swesid.c:295), but the port passed the Horizons bits to precession and the model correction, ±0.3" at 1900/2100 with JPLHOR. Golden `ayanamsa_horizons_se3` |
 | 28.3 l | `SEFLG_JPLHOR`, star near a pole | not applicable: C crashes; checked, the port returns results and errors normally |
 | 28.3 l | NaN and huge dates | fixed (272): on the JPL backend a NaN date gave `Ok(NaN)` for Sun to Pluto, true node and osculating apogee; now `BeyondEphemerisLimits`. Other backends and bodies already returned errors |
-| 28.3 l | damaged data files | JPL header checks ported (272), see below. Text files and `.se3` already read safely |
+| 28.3 l | damaged data files | JPL header checks ported (272), see below. Text files read safely. `.se1`/`.se3` planet records: checks o, p, q ported (278), see below; the header CRC is not |
 | 28.3 l | object names, negative ayanamsa mode, planet -1 | not applicable: string slices and enums |
 | 28.3 m | `swe_nod_aps` with `SEFLG_SPEED` | **D63**, ported (261) |
 | 28.3 n | documentation | none |
@@ -702,6 +702,20 @@ de200.eph), 4000: 15 panics from the coefficient pointers (`ipt`) in the header.
 checks C has since 3.02.00 (pointers inside the record, ncf ≤ 18, na ≤ 1000, start before end,
 record size ≤ 3000), and also rejects a missing planet, Moon or Sun. Same mutations after that:
 none. A flipped bit in a coefficient is not detected, here or in C.
+
+The 272 mutations of `sepl_18.se3` missed the per-planet records, which `parse_file` read
+unchecked (swisseph-rs/278). A zero or tiny `dseg`, or `tfstart = -1e300`, made the segment index
+saturate and `iseg * 3` overflow (a panic in debug, "coord header out of bounds" in release); a
+negative `dseg` gave a wrong `Ok` (Jupiter at 87.82° instead of 25.25°); `ncoe` 60 and body
+number 25 were accepted. `parse_file` now has the checks of C 3.02 `read_const_planet`
+(swefile.c:1189, 1219, 1242), for every file type, with C's letter in the message: o, a body
+number below 0 or in 18..9000 (rejects the whole file, as C does); p, `ncoe` outside 1..41; q,
+`tfstart > -1e9`, `tfend < 1e9`, `tfstart < tfend`, `dseg > 0`, `(tfend - tfstart) / dseg < 1e8`,
+written so that NaN fails. A negative `lndx0` is not checked at load, in C either (its `fseek`
+fails at calc time); `unpack_segment` now returns `FileFormat` for it instead of overflowing.
+Not ported: the header CRC (C checks `swi_crc32` over the bytes before the CRC field, at most
+512 bytes since 3.02, damage l/m/n). The port has never checked it; it covers the text lines,
+dates and body numbers, not the planet records or coefficients, which the checks above cover.
 
 ---
 

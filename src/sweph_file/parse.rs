@@ -241,6 +241,50 @@ fn detect_byte_order(data: &[u8], offset: usize) -> Result<ByteOrder, Error> {
     }
 }
 
+/// Number of `pldat[]` slots for SEI_ bodies (C `SEI_NPLANETS`).
+const SEI_NPLANETS: i32 = 18;
+/// Maximum Chebyshev order of a segment (C `MAXORD`); `ncoe` is at most one more.
+const MAXORD: usize = 40;
+
+/// C 3.02 `read_const_planet` damage check "o" (swefile.c:1189): a body number is an
+/// SEI_ planet (`0..18`), a planetary moon (`9000..10000`) or an asteroid (`>= 10000`).
+/// C reports the whole file as damaged.
+fn check_body_number(ipli: i32) -> Result<(), Error> {
+    if ipli < 0 || (SEI_NPLANETS..SE_PLMOON_OFFSET).contains(&ipli) {
+        return Err(Error::FileFormat(format!(
+            "file damaged (0o): body number {ipli}"
+        )));
+    }
+    Ok(())
+}
+
+/// C 3.02 damage check "p" (swefile.c:1219): `1 <= ncoe <= MAXORD + 1`.
+fn check_ncoe(ipli: i32, ncoe: usize) -> Result<(), Error> {
+    if !(1..=MAXORD + 1).contains(&ncoe) {
+        return Err(Error::FileFormat(format!(
+            "file damaged (0p): body {ipli} has {ncoe} coefficients per segment"
+        )));
+    }
+    Ok(())
+}
+
+/// C 3.02 damage check "q" (swefile.c:1242): plausible dates and segment length,
+/// written so that any NaN fails. A zero, negative or tiny `dseg` made the segment
+/// index saturate or go negative (swisseph-rs/278).
+fn check_dates_and_segment(ipli: i32, tfstart: f64, tfend: f64, dseg: f64) -> Result<(), Error> {
+    let plausible = tfstart > -1e9
+        && tfend < 1e9
+        && tfstart < tfend
+        && dseg > 0.0
+        && (tfend - tfstart) / dseg < 1e8;
+    if !plausible {
+        return Err(Error::FileFormat(format!(
+            "file damaged (0q): body {ipli} has tfstart {tfstart}, tfend {tfend}, dseg {dseg}"
+        )));
+    }
+    Ok(())
+}
+
 pub(super) fn parse_file(
     data: &[u8],
     file_type: FileType,
@@ -337,9 +381,11 @@ pub(super) fn parse_file(
     // --- Per-planet metadata ---
     let mut planets = Vec::with_capacity(nplan);
     for &ipli in &ipl {
+        check_body_number(ipli)?;
         let lndx0 = r.read_i32()? as usize;
         let iflg = r.read_u8()? as u32;
         let ncoe = r.read_u8()? as usize;
+        check_ncoe(ipli, ncoe)?;
 
         let rmax_raw = r.read_i32()?;
         let rmax = if (SE_PLMOON_OFFSET..SE_AST_OFFSET).contains(&ipli)
@@ -360,6 +406,7 @@ pub(super) fn parse_file(
         let dqrot = r.read_f64()?;
         let peri = r.read_f64()?;
         let dperi = r.read_f64()?;
+        check_dates_and_segment(ipli, orbit_tfstart, orbit_tfend, dseg)?;
 
         let nndx = ((orbit_tfend - orbit_tfstart + 0.1) / dseg) as usize;
 
@@ -412,6 +459,114 @@ pub(super) fn parse_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Offsets in a planet file: `(position of ipl[k], position of record k)`,
+    /// plus ncoe/iflg needed to step over the reference ellipse.
+    fn record_offsets(data: &[u8]) -> Vec<(usize, usize)> {
+        let mut pos = 0;
+        for _ in 0..3 {
+            pos = find_crlf(data, pos).expect("text line") + 2;
+        }
+        let order = detect_byte_order(data, pos).expect("byte order");
+        assert_eq!(order, ByteOrder::Little, "mutations write little-endian");
+        let mut r = Reader::new(data, pos + 4 + 4 + 4 + 16, order);
+        let nplan = r.read_i16().expect("nplan") as usize;
+        assert!(nplan <= 256, "test files use 2-byte body numbers");
+        let ipl_pos: Vec<usize> = (0..nplan).map(|k| r.pos + 2 * k).collect();
+        r.pos += 2 * nplan + 4 + 40;
+        let mut out = Vec::with_capacity(nplan);
+        for &ip in &ipl_pos {
+            let rec = r.pos;
+            r.skip(4).expect("lndx0");
+            let iflg = r.read_u8().expect("iflg") as u32;
+            let ncoe = r.read_u8().expect("ncoe") as usize;
+            r.skip(4 + 80).expect("rmax, doubles");
+            if iflg & SEI_FLG_ELLIPSE != 0 {
+                r.skip(16 * ncoe).expect("ellipse");
+            }
+            out.push((ip, rec));
+        }
+        out
+    }
+
+    /// The damage letter of a FileFormat error, e.g. `"0q"`.
+    fn damage(data: &[u8]) -> String {
+        match parse_file(data, FileType::Planet) {
+            Err(Error::FileFormat(m)) => m
+                .split_once("(0")
+                .and_then(|(_, rest)| rest.get(..1))
+                .map(|c| format!("0{c}"))
+                .unwrap_or(m),
+            Err(e) => format!("other error: {e:?}"),
+            Ok(_) => "Ok".into(),
+        }
+    }
+
+    fn sample_files() -> Vec<Vec<u8>> {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe");
+        ["se3/sepl_18.se3", "sepl_18.se1"]
+            .iter()
+            .filter_map(|n| std::fs::read(dir.join(n)).ok())
+            .collect()
+    }
+
+    /// C 3.02 read_const_planet checks o, p and q (swisseph-rs/278), on Jupiter's
+    /// record (the 6th) of each little-endian sample file.
+    #[test]
+    fn damaged_planet_records_are_rejected() {
+        let files = sample_files();
+        assert!(!files.is_empty(), "no sample planet file in ephe/");
+        for orig in &files {
+            assert!(parse_file(orig, FileType::Planet).is_ok());
+            let (ipl_pos, rec) = record_offsets(orig)[5];
+            let ncoe_pos = rec + 5;
+            let dbl = rec + 10; // tfstart, tfend, dseg
+            let tfstart = f64::from_le_bytes(orig[dbl..dbl + 8].try_into().expect("8"));
+
+            let dseg = dbl + 16;
+            let f = |v: f64| v.to_le_bytes().to_vec();
+            let body = |v: u16| v.to_le_bytes().to_vec();
+            // (case, position, bytes written there, expected damage letter)
+            let cases = [
+                ("dseg 0", dseg, f(0.0), "0q"),
+                ("dseg 1e-300", dseg, f(1e-300), "0q"),
+                ("dseg -5", dseg, f(-5.0), "0q"),
+                ("dseg NaN", dseg, f(f64::NAN), "0q"),
+                ("tfstart -1e300", dbl, f(-1e300), "0q"),
+                ("tfstart NaN", dbl, f(f64::NAN), "0q"),
+                ("tfend 1e9", dbl + 8, f(1e9), "0q"),
+                ("tfend < tfstart", dbl + 8, f(tfstart - 1.0), "0q"),
+                ("ncoe 0", ncoe_pos, vec![0], "0p"),
+                ("ncoe 42", ncoe_pos, vec![42], "0p"),
+                ("ncoe 200", ncoe_pos, vec![200], "0p"),
+                ("body 25", ipl_pos, body(25), "0o"),
+                ("body 8999", ipl_pos, body(8999), "0o"),
+            ];
+            for (name, pos, bytes, want) in &cases {
+                let mut d = orig.to_vec();
+                d[*pos..*pos + bytes.len()].copy_from_slice(bytes);
+                assert_eq!(damage(&d), *want, "{name}");
+            }
+        }
+    }
+
+    /// A negative lndx0 is not a load-time damage in C either; the segment read
+    /// must fail with an error instead of overflowing.
+    #[test]
+    fn negative_index_position_is_an_error() {
+        for orig in &sample_files() {
+            let (_, rec) = record_offsets(orig)[5];
+            let mut d = orig.to_vec();
+            d[rec..rec + 4].copy_from_slice(&(-1i32).to_le_bytes());
+            let (header, planets) = parse_file(&d, FileType::Planet).expect("loads");
+            let p = &planets[5];
+            let jd = 0.5 * (p.tfstart + p.tfend);
+            assert!(matches!(
+                super::super::segment::unpack_segment(&d, p, jd, header.byte_order),
+                Err(Error::FileFormat(_))
+            ));
+        }
+    }
 
     #[test]
     fn test_atof_prefix() {
