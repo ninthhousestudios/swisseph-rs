@@ -670,7 +670,7 @@ Release notes, swephprg3 §28.3 (3.02.00) and §28.4 (3.01.01):
 | 28.3 b | heliacal risings and settings with `swe_rise_trans` | **D66**, ported (267) |
 | 28.3 c, 28.4 a | heliacal conjunction search | **D64**, ported (262) |
 | 28.3 d | sidereal whole-sign houses | **D67**, ported (263) |
-| 28.3 e | `swe_house_pos` A, E, O: last digit (≤ 4.4e-15 houses) | none: below the golden epsilon; `houses_files` passes |
+| 28.3 e | `swe_house_pos` A, E, O: last digit (≤ 4.4e-15 houses) | ported (279): `houses::house_pos_mc` is `swe_degnorm(swi_armc_to_mc())` as in C 3.02 `hpos_A`/`hpos_O`; the 3.01 copy normalized before the `+180` too, one ULP off for ARMC in (90, 180) in D, O, S. No `Se2Semantics` switch (no 2.10.04 golden has `house_pos`). Bit for bit: `houses::house_pos_mc` |
 | 28.3 f | impossible eclipse and occultation types | **D70**, ported (268) |
 | 28.3 g | star file: memory leak, error text | leak not applicable; a damaged file is named as the reason: **D72**, ported (271) |
 | 28.3 h | undefined reads, `swe_lun_eclipse_how` writing to `geopos` | not applicable: C memory safety; the port takes `geopos` by value |

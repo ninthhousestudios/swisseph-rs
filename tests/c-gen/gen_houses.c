@@ -792,6 +792,45 @@ int main(void) {
     }
     printf("\n  ],\n");
 
+    /* --- house_pos_mc: swe_house_pos for the systems whose result uses the MC (D, O, S) with
+     * ARMC in (90, 180), where C 3.02's swe_degnorm(swi_armc_to_mc()) and the pre-3.01 static
+     * armc_to_mc() differ in the last digit (SE3 3.02.00 S28.3 e, swisseph-rs/279). All ARMCs
+     * but 123.4 hit a differing MC; xpin are off the cusps. Compared bit for bit. */
+    printf("  \"house_pos_mc\": [\n");
+    first = 1;
+    if (gen_files())
+    {
+        static char mc_systems[] = { 'D', 'O', 'S' };
+        double mc_armcs[] = { 91.0, 100.3, 123.4, 137.9, 150.0, 172.5 };
+        double mc_geolats[] = { 51.5, -33.9 };
+        double mc_xpins[][2] = { { 17.3, 0.0 }, { 133.7, 2.5 }, { 251.1, -1.0 } };
+        double eps = 23.4392911;
+        int is4, ia4, ig4, ix4;
+
+        for (is4 = 0; is4 < 3; is4++) {
+            for (ia4 = 0; ia4 < 6; ia4++) {
+                for (ig4 = 0; ig4 < 2; ig4++) {
+                    for (ix4 = 0; ix4 < 3; ix4++) {
+                        double xpin[6];
+                        double hpos;
+                        xpin[0] = mc_xpins[ix4][0];
+                        xpin[1] = mc_xpins[ix4][1];
+                        serr[0] = '\0';
+                        hpos = swe_house_pos(mc_armcs[ia4], mc_geolats[ig4], eps,
+                                             mc_systems[is4], xpin, serr);
+                        if (!first) printf(",\n");
+                        first = 0;
+                        printf("    {\"hsys\": \"%c\", \"armc\": %.20e, \"geolat\": %.20e, "
+                               "\"eps\": %.20e, \"xpin\": [%.20e, %.20e], \"hpos\": %.20e}",
+                               mc_systems[is4], mc_armcs[ia4], mc_geolats[ig4], eps,
+                               xpin[0], xpin[1], hpos);
+                    }
+                }
+            }
+        }
+    }
+    printf("\n  ],\n");
+
     /* --- gauquelin_riseset: swe_gauquelin_sector, imeth in {0,1,2,3,4,5} via the full dispatcher.
      * Planet cases: 6 ut_triples x 3 bodies x 4 imeth(2-5) = 72 cases.
      * Star cases: 2 ut_triples x Aldebaran x 3 imeth(0,1,2) = 6 cases. */

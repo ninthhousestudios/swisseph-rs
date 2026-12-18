@@ -2555,31 +2555,17 @@ pub fn sidereal_houses_ssypl(
 // swe_house_pos — planet house position (swehouse.c:2216-2876)
 // ---------------------------------------------------------------------------
 
-/// Static `armc_to_mc` used by [`house_pos`]'s A/E/D/V/W and O/B/S branches
-/// (swehouse.c:2149-2166): normalizes the raw `atand` result *before* the conditional `+180`,
-/// then again after. A distinct bit pattern from `crate::math::armc_to_mc` (`swi_armc_to_mc`,
-/// which normalizes only once, unconditionally, at the end) and from `mc_like` (`CalcH`'s inline
-/// MC, which normalizes once unconditionally without the pre-normalize step) — see
-/// c-ref-houses.md §12.1.
-fn armc_to_mc_house_pos(armc: f64, eps: f64) -> f64 {
-    let cose = cosd(eps);
-    if (armc - 90.0).abs() > VERY_SMALL && (armc - 270.0).abs() > VERY_SMALL {
-        let tant = tand(armc);
-        let mut mc = normalize_degrees(atand(tant / cose));
-        if armc > 90.0 && armc <= 270.0 {
-            mc = normalize_degrees(mc + 180.0);
-        }
-        mc
-    } else if (armc - 90.0).abs() <= VERY_SMALL {
-        90.0
-    } else {
-        270.0
-    }
+/// The MC of [`house_pos`]'s A/E/D/V/W and O/B/S branches: C 3.02 `hpos_A`/`hpos_O`
+/// (swehouse.c:3201, 3225) compute `swe_degnorm(swi_armc_to_mc(armc, eps))`, which is
+/// [`mc_like`]. Until 3.01 C used its own static copy that also normalized before the `+180`,
+/// giving another last digit for ARMC in (90, 180) (SE3 3.02.00 §28.3 e, swisseph-rs/279).
+fn house_pos_mc(armc: f64, eps: f64) -> f64 {
+    mc_like(armc, cosd(eps))
 }
 
 /// Morinus's inline `tand(a)/cose` transform on the planet's own ecliptic longitude
-/// (swehouse.c:2378-2390) — normalizes only inside the `+180` branch, unlike
-/// [`armc_to_mc_house_pos`]'s pre-normalize step. Same shape as `swi_armc_to_mc`, just inlined
+/// (swehouse.c:2378-2390) — normalizes only inside the `+180` branch, with no final
+/// `swe_degnorm` (unlike [`mc_like`]). Same shape as `swi_armc_to_mc`, just inlined
 /// under a different case label with a different input.
 fn mc_transform_raw(a: f64, cose: f64) -> f64 {
     if (a - 90.0).abs() > VERY_SMALL && (a - 270.0).abs() > VERY_SMALL {
@@ -2896,7 +2882,7 @@ pub fn house_pos(
         | HouseSystem::Vehlow
         | HouseSystem::WholeSign => {
             let mut asc = asc1(normalize_degrees(armc + 90.0), geolat, sine, cose);
-            let mc = armc_to_mc_house_pos(armc, eps);
+            let mc = house_pos_mc(armc, eps);
             asc = fix_asc_polar(asc, armc, eps, geolat);
             let mut xp0 = normalize_degrees(xpin[0] - asc);
             if hsys == HouseSystem::Vehlow {
@@ -2941,7 +2927,7 @@ pub fn house_pos(
                 }
                 hpos
             } else {
-                let mc = armc_to_mc_house_pos(armc, eps);
+                let mc = house_pos_mc(armc, eps);
                 let mut xp0 = normalize_degrees(xpin[0] - asc);
                 xp0 = normalize_degrees(xp0 + MILLIARCSEC);
                 let mut hpos;

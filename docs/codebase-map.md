@@ -218,8 +218,8 @@ src/
 │                          position 1.0..13.0, all 25 HouseSystem variants; house_pos's Alcabitius
 │                          branch is self-contained; Koch returns Err on circumpolar dfac-out-of-range;
 │                          Sunshine requires Some(sundec) in range or Err) — helpers:
-│                          armc_to_mc_house_pos (degnorm-before-and-after-+180 variant, distinct
-│                          from crate::math::armc_to_mc and mc_like — c-ref-houses.md §12.1),
+│                          house_pos_mc (= mc_like, C 3.02 swe_degnorm(swi_armc_to_mc());
+│                          SE3 §28.3 e, swisseph-rs/279),
 │                          mc_transform_raw (Morinus's un-normalized tand/cose transform),
 │                          bracket_interpolate_12 (shared J/default fallback), koch_house_pos,
 │                          topocentric_house_pos, sunshine_apc_house_pos (shared I/i/Y formula)

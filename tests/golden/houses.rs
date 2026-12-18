@@ -133,6 +133,17 @@ struct HousePosCase {
     err: bool,
 }
 
+/// swisseph-rs/279: `swe_house_pos` D/O/S with ARMC in (90, 180), compared bit for bit.
+#[derive(Deserialize)]
+struct HousePosMcCase {
+    hsys: String,
+    armc: f64,
+    geolat: f64,
+    eps: f64,
+    xpin: [f64; 2],
+    hpos: f64,
+}
+
 #[derive(Deserialize)]
 struct GauquelinSectorCase {
     tjd_ut: f64,
@@ -170,6 +181,7 @@ struct GoldenData {
     sidereal_trad: Vec<SiderealTradCase>,
     sidereal_geom: Vec<SiderealGeomCase>,
     house_pos: Vec<HousePosCase>,
+    house_pos_mc: Vec<HousePosMcCase>,
     gauquelin_riseset: Vec<GauquelinRisesetCase>,
     gauquelin_sector: Vec<GauquelinSectorCase>,
     speed_edges: Vec<SpeedEdgeCase>,
@@ -214,7 +226,7 @@ fn load() -> GoldenData {
     crate::load_split_sections!("houses", GoldenData;
         angles_special, equal_family, quad_arith, great_circle, iterative, gauquelin36,
         closed_form_misc, sunshine, ut_wrapper, sidereal_trad, sidereal_geom, house_pos,
-        gauquelin_riseset, gauquelin_sector, speed_edges, speed_edges_ut)
+        house_pos_mc, gauquelin_riseset, gauquelin_sector, speed_edges, speed_edges_ut)
 }
 
 /// Config for the files-half sections that build an `Ephemeris`.
@@ -722,6 +734,29 @@ fn house_pos() {
             let hpos = result.unwrap_or_else(|e| panic!("{label}: house_pos failed: {e}"));
             super::assert_f64_eps(&format!("{label} hpos"), c.hpos, hpos, 1e-7);
         }
+    }
+}
+
+/// C 3.02 takes the MC of `hpos_A`/`hpos_O` as `swe_degnorm(swi_armc_to_mc())`; the pre-3.01
+/// copy normalized before the `+180` too, a last-digit difference for ARMC in (90, 180)
+/// (SE3 3.02.00 §28.3 e). Pure math, so bit for bit.
+#[test]
+fn house_pos_mc() {
+    let data = load();
+    assert_eq!(
+        data.house_pos_mc.len(),
+        108,
+        "expected 108 golden cases (3 systems x 6 armc x 2 geolat x 3 xpin)"
+    );
+    for (i, c) in data.house_pos_mc.iter().enumerate() {
+        let hsys = parse_hsys(&c.hsys);
+        let label = format!(
+            "case {i} ({} armc={} geolat={} xpin=[{},{}])",
+            c.hsys, c.armc, c.geolat, c.xpin[0], c.xpin[1]
+        );
+        let hpos = swisseph::houses::house_pos(c.armc, c.geolat, c.eps, hsys, c.xpin, None)
+            .unwrap_or_else(|e| panic!("{label}: house_pos failed: {e}"));
+        super::assert_f64_exact(&format!("{label} hpos"), c.hpos, hpos);
     }
 }
 
