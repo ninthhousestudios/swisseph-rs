@@ -19,6 +19,7 @@ use crate::context::Ephemeris;
 use crate::error::Error;
 use crate::flags::{CalcFlags, RiseSetFlags};
 use crate::types::Body;
+use std::cell::Cell;
 
 /// Result of a rise/set/transit search: a single Julian Day, UT. Port of C's `tret[0]`
 /// (`swe_rise_trans_true_hor` only ever fills a single time slot for this family of events).
@@ -137,12 +138,17 @@ pub(crate) fn rise_trans_true_hor(
         horhgt = -depression;
     }
 
-    // Fixed-star position computed ONCE and reused for the whole search (swecl.c:4457-4463,
-    // §5.2 step 3) -- proper motion is negligible over the ~28h sampling window.
-    let star_pos: Option<[f64; 3]> = match starname.filter(|s| !s.is_empty()) {
+    // Fixed-star position computed ONCE and reused for the whole search (swecl.c:4660-4663,
+    // §5.2 step 3) -- proper motion is negligible over the ~28h sampling window. A `Cell`
+    // because C's `xc` is not constant: `rise_app_height` overwrites it with the
+    // `swe_azalt_rev` round trip of each refracted mesh sample (swecl.c:4581), and the next
+    // sample reads the overwritten value. The drift is a few ULPs, but near a pole the flat
+    // altitude curve turns it into ~1e-9 day (swisseph-rs/283). Local to the call, so the
+    // port stays stateless.
+    let star_pos: Option<Cell<[f64; 3]>> = match starname.filter(|s| !s.is_empty()) {
         Some(name) => {
             let x = fixstar_at_observer(eph, name, tjd_ut, iflag, &topo_config)?;
-            Some([x[0], x[1], x[2]])
+            Some(Cell::new([x[0], x[1], x[2]]))
         }
         None => None,
     };
@@ -151,8 +157,8 @@ pub(crate) fn rise_trans_true_hor(
 
     // Position at `t` (UT): reused fixed-star position, or a fresh topocentric `calc_ut`.
     let resolve_xc = |t: f64| -> Result<[f64; 3], Error> {
-        let mut xc = match star_pos {
-            Some(p) => p,
+        let mut xc = match &star_pos {
+            Some(p) => p.get(),
             None => {
                 let r = eph.calc_ut_with_config(t, body, iflag, &topo_config)?;
                 [r.data[0], r.data[1], r.data[2]]
@@ -179,7 +185,7 @@ pub(crate) fn rise_trans_true_hor(
     let sample = |t: f64| -> Result<(f64, f64), Error> {
         let xc = resolve_xc(t)?;
         let rdi = rdi_of(xc);
-        Ok(mesh_h_and_detect(
+        let (h, detect, xc2) = mesh_h_and_detect(
             eph,
             t,
             [xc[0], xc[1]],
@@ -190,7 +196,14 @@ pub(crate) fn rise_trans_true_hor(
             atpress,
             attemp,
             horhgt,
-        ))
+        );
+        // C's round trip writes equatorial coordinates into `xc` even with
+        // GEOCTR_NO_ECL_LAT, whose `xc` is ecliptic, and then reads them as ecliptic. That
+        // is a frame error, not rounding, so it is not ported (swisseph-rs/286).
+        if !geoctr_no_ecl_lat && let (Some(p), Some(xc2)) = (&star_pos, xc2) {
+            p.set([xc2[0], xc2[1], xc[2]]);
+        }
+        Ok((h, detect))
     };
 
     // Culmination-refinement sample at `t`: always true-limb-altitude minus `horhgt`,
@@ -544,10 +557,12 @@ fn azimuth_true_limb_alt(
     [xh[0], xh[1] + rdi_signed]
 }
 
-/// Mesh altitude sample: returns `(h, detect_alt)`. `h` is the horhgt/refraction-adjusted
+/// Mesh altitude sample: returns `(h, detect_alt, xc_rev)`. `h` is the horhgt/refraction-adjusted
 /// value compared against zero for rise/set; `detect_alt` is the value used for culmination
 /// detection (the un-refracted limb altitude, except when `NO_REFRACTION` is set, in which case
-/// it equals `h` -- both are the same mutated `xh[ii][1]` in C). Port of §5.2 steps 7-10.
+/// it equals `h` -- both are the same mutated `xh[ii][1]` in C). The third value is the
+/// `swe_azalt_rev` position C writes back into `xc` (None with `NO_REFRACTION`, where C returns
+/// before the round trip). Port of §5.2 steps 7-10.
 #[allow(clippy::too_many_arguments)]
 fn mesh_h_and_detect(
     eph: &Ephemeris,
@@ -560,12 +575,12 @@ fn mesh_h_and_detect(
     atpress: f64,
     attemp: f64,
     horhgt: f64,
-) -> (f64, f64) {
+) -> (f64, f64, Option<[f64; 2]>) {
     let [az, true_alt] =
         azimuth_true_limb_alt(eph, t, xc, rdi_signed, tohor_flag, geopos, atpress, attemp);
     if rsmi.contains(RiseSetFlags::NO_REFRACTION) {
         let v = true_alt - horhgt;
-        (v, v)
+        (v, v, None)
     } else {
         let xc2 = eph.azalt_rev(t, HorDir::HorToEqu, geopos, [az, true_alt]);
         let xh2 = eph.azalt(
@@ -577,7 +592,7 @@ fn mesh_h_and_detect(
             LAPSE_RATE,
             xc2,
         );
-        (xh2[2] - horhgt, true_alt)
+        (xh2[2] - horhgt, true_alt, Some(xc2))
     }
 }
 

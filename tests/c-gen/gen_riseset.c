@@ -282,6 +282,17 @@ int main(void) {
             { 90.0, "Spica", 2451609.55, 0 },
             { 89.9, "Sun", 2451620.8, 0 },
             { 89.9, "Sun", 2451811.2, 1 },
+            /* lat 89.9999: the star's altitude swings by 1e-4 deg a day, so a 3e-10 deg error in
+             * the topocentric star (deflection from xobs, swisseph-rs/283) moved these by up to
+             * 4e-6 day; each also depends on C's xc round trip in rise_app_height */
+            { 89.9999, "Mintaka", 2342145.4, 0 },
+            { 89.9999, "Mintaka", 2342145.4, 1 },
+            { 89.9999, "Mintaka", 2342145.5, 0 },
+            { 89.9999, "Mintaka", 2342145.5, 1 },
+            { 89.9999, "Mintaka", 2342145.6, 1 },
+            { 89.9999, "Mintaka", 2341120.2, 0 },  /* without the xc round trip: 9e-10 day off */
+            { 89.9999, "Zaniah", 2444603.5, 0 },
+            { 89.9999, "Zaniah", 2444603.5, 1 },
         };
         for (size_t i = 0; i < sizeof(pc) / sizeof(pc[0]); i++) {
             double geopos[3] = { 10.0, pc[i].lat, 0.0 };

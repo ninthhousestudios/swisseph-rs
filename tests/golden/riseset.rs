@@ -391,7 +391,7 @@ fn pole() {
         );
         match (c.retval, actual) {
             (-2, Err(Error::CircumpolarBody)) => {}
-            (0, Ok(r)) => super::assert_f64_eps(&format!("{label}.time"), c.tret0, r.time, 1e-6),
+            (0, Ok(r)) => super::assert_f64_exact(&format!("{label}.time"), c.tret0, r.time),
             (_, other) => panic!("{label}: expected retval {}, got {other:?}", c.retval),
         }
     }

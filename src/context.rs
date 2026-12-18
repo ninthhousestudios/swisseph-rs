@@ -3599,6 +3599,7 @@ impl Ephemeris {
             models,
         )?;
         let mut xobs_dt = pp_dt.earth_helio;
+        let xearth = xobs;
         let offset = crate::calc::topo_offset(jd, flags, config, models);
         let offset_dt = crate::calc::topo_offset(jd - FIXSTAR_DT, flags, config, models);
         for i in 0..6 {
@@ -3613,6 +3614,7 @@ impl Ephemeris {
             flags,
             xobs,
             xobs_dt,
+            xearth,
             sun_bary,
             config,
             EphemerisSource::Moshier,
@@ -3656,6 +3658,7 @@ impl Ephemeris {
         let pp_dt = sweph_positions(planet_file_dt, &moon_geo_dt, SEI_EMB, jd_dt, true)?;
         let mut xobs_dt = pp_dt.earth_bary;
 
+        let xearth = xobs;
         let offset = crate::calc::topo_offset(jd, flags, config, models);
         let offset_dt = crate::calc::topo_offset(jd_dt, flags, config, models);
         for i in 0..6 {
@@ -3669,6 +3672,7 @@ impl Ephemeris {
             flags,
             xobs,
             xobs_dt,
+            xearth,
             sun_bary,
             config,
             EphemerisSource::Swiss,
@@ -3698,6 +3702,7 @@ impl Ephemeris {
         let sun_bary = jpl_pleph(file, jd, J_SUN, J_SBARY, true)?;
         let mut xobs_dt = jpl_pleph(file, jd - FIXSTAR_DT, J_EARTH, J_SBARY, true)?;
         let models = &config.astro_models;
+        let xearth = xobs;
         let offset = crate::calc::topo_offset(jd, flags, config, models);
         let offset_dt = crate::calc::topo_offset(jd - FIXSTAR_DT, flags, config, models);
         for i in 0..6 {
@@ -3711,6 +3716,7 @@ impl Ephemeris {
             flags,
             xobs,
             xobs_dt,
+            xearth,
             sun_bary,
             config,
             EphemerisSource::Jpl,
@@ -3722,9 +3728,15 @@ impl Ephemeris {
     ///
     /// `xobs`/`xobs_dt`: Earth position for parallax (step 7) and aberration velocity (step 9).
     ///   Moshier: heliocentric Earth. SWIEPH/JPL: barycentric Earth (matching C's xearth).
+    ///   With `TOPOCTR` both include the observer's offset (C `xobs`).
+    /// `xearth`: the Earth at `jd` without the observer offset (C `xearth`, saved to `pedp->x`).
+    ///   Step 8 (deflection) uses it even with `TOPOCTR`: C's fixstar passes only the SPEED bit
+    ///   to `swi_deflect_light`, whose `topd.xobs` addition is gated on TOPOCTR (swefixstar.c:574,
+    ///   sweapp.c:929). Using `xobs` there moved topocentric stars by up to ~3e-10 deg
+    ///   (swisseph-rs/283).
     /// `sun_bary`: Sun's barycentric position at `jd` (all 6 components including velocity).
     ///   Moshier passes zero (Sun at origin). SWIEPH/JPL pass the actual barycentric Sun.
-    ///   Used to compute earth_helio = xobs - sun_bary for step 8 (deflection), replicating
+    ///   Used to compute earth_helio = xearth - sun_bary for step 8 (deflection), replicating
     ///   C's swi_deflect_light which internally computes e = earth_bary - sun_bary.
     #[allow(clippy::too_many_arguments)]
     fn calc_fixstar_inner(
@@ -3734,6 +3746,7 @@ impl Ephemeris {
         flags: CalcFlags,
         xobs: [f64; 6],
         xobs_dt: [f64; 6],
+        xearth: [f64; 6],
         sun_bary: [f64; 6],
         config: &EphemerisConfig,
         source: EphemerisSource,
@@ -3860,11 +3873,11 @@ impl Ephemeris {
         if !iflag.contains(CalcFlags::TRUEPOS) && !iflag.contains(CalcFlags::NOGDEFL) {
             let mut earth_helio_defl = [0.0f64; 6];
             for i in 0..6 {
-                earth_helio_defl[i] = xobs[i] - sun_bary[i];
+                earth_helio_defl[i] = xearth[i] - sun_bary[i];
             }
             let mut planet_ref = [0.0f64; 6];
             for i in 0..3 {
-                // x = star - xobs (geocentric); x + earth_helio = star - sun_bary = heliocentric star
+                // x = star - xobs; x + earth_helio = star - offset - sun_bary (C q = xx + xearth - xsun)
                 planet_ref[i] = x[i] + earth_helio_defl[i];
                 planet_ref[i + 3] = x[i + 3];
             }
