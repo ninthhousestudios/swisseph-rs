@@ -29,7 +29,7 @@ fn golden_fixstar_name_lookup() {
             .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display())),
     )
     .unwrap_or_else(|e| panic!("Failed to parse {}: {e}", path.display()));
-    assert!(data.cases.len() >= 80, "unexpected case count");
+    assert!(data.cases.len() >= 76, "unexpected case count");
 
     let eph = swisseph::Ephemeris::new(EphemerisConfig {
         ephemeris_source: EphemerisSource::Swiss,

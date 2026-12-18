@@ -15,18 +15,20 @@
 #include <string.h>
 #include "swephexp.h"
 
-/* Names (lowercased, spaces removed) occurring more than once in sefstars.txt. */
+/* Names (lowercased, spaces removed) occurring more than once in sefstars.txt.
+ * The test records (aa11, gcrs00, sunpole, test, ze200, zl200) were dropped when
+ * the catalogue commented them out (swisseph3 44da1c6, swisseph-rs/284). */
 static const char *dup_names[] = {
-    "62sgr", "aa11", "aco3558", "algieba", "alphapiscisaustrini", "apex",
+    "62sgr", "aco3558", "algieba", "alphapiscisaustrini", "apex",
     "chicancri", "dabih", "dcen", "dvel", "eeri", "evel", "feri", "fuyue", "ga",
-    "gammapiscium", "gcliu", "gcrs00", "gequ", "geri", "gp1958", "gpol",
+    "gammapiscium", "gcliu", "gequ", "geri", "gp1958", "gpol",
     "gpplan", "gsco", "gscorpii", "hip87261", "hipparcoscataloguepeg",
     "hipparcoscataloguepsc", "idrag", "iotaaquarii", "jabhatalakrab",
     "kappageminorum", "kappaleonis", "kuma", "mabsuthat", "menkar", "ngc4194",
     "ngc869", "nuvirginis", "omicrontauri", "phiaquarii", "psrb1257+12", "pvel",
-    "qcar", "qvel", "seri", "sgra*", "sn1987a", "sunpole", "tabit",
-    "tauscorpii", "tcrb", "test", "trappist01", "trappist1", "tvel",
-    "virgocluster", "yeri", "ze200", "zl200",
+    "qcar", "qvel", "seri", "sgra*", "sn1987a", "tabit",
+    "tauscorpii", "tcrb", "trappist01", "trappist1", "tvel",
+    "virgocluster", "yeri",
     /* mixed-case / spaced spellings of duplicated names */
     "Nu Virginis", "nuVirginis", "G Scorpii", "tCrB", "TCrB",
 };
