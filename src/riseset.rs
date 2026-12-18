@@ -199,7 +199,10 @@ pub(crate) fn rise_trans_true_hor(
         );
         // C's round trip writes equatorial coordinates into `xc` even with
         // GEOCTR_NO_ECL_LAT, whose `xc` is ecliptic, and then reads them as ecliptic. That
-        // is a frame error, not rounding, so it is not ported (swisseph-rs/286).
+        // is a frame error, not rounding, and moves C's star rise times by up to ~0.2 day, so
+        // it is deliberately not ported. `tests/golden/riseset.rs::geoctr_no_ecl_lat_star`
+        // checks this path against a brute-force altitude root, not against C
+        // (docs/swisseph-c-potential-bugs.md #16, swisseph-rs/286).
         if !geoctr_no_ecl_lat && let (Some(p), Some(xc2)) = (&star_pos, xc2) {
             p.set([xc2[0], xc2[1], xc[2]]);
         }

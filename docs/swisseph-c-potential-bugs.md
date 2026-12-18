@@ -1,7 +1,7 @@
 # Potential bugs in upstream Swiss Ephemeris (C)
 
-Observations from porting. None of these have practical impact at the library's
-intended precision, but they're documented for completeness.
+Observations from porting. Apart from #16 (rise times off by hours), none of these have
+practical impact at the library's intended precision; they're documented for completeness.
 
 ## 1. embofs_mosh uses cached obliquity for backward-difference time point
 
@@ -481,3 +481,31 @@ subtracted the rate, which no golden suite covered; `nodes_se3` does.
 
 **Our Rust code:** deliberate divergence. `eclipse::lun_occult_when_glob` rejects the mask
 before searching. (swisseph-rs/276)
+
+
+## 16. swe_rise_trans with a fixed star and SE_BIT_GEOCTR_NO_ECL_LAT reads equatorial coordinates as ecliptic
+
+**Location:** `swecl.c` `rise_app_height()` (SE3 3.02.00, line ~4581), called from
+`swe_rise_trans_true_hor()`.
+
+**What:** After each refracted altitude sample, `rise_app_height` overwrites `xc` with
+`swe_azalt_rev(tjd, SE_HOR2EQU, ..)`, i.e. equatorial RA/dec. For a planet `xc` is
+recomputed before the next sample, so this does nothing. A fixed star's `xc` is computed once
+and reused, so the next sample reads the overwritten value. Without
+`SE_BIT_GEOCTR_NO_ECL_LAT` `xc` is equatorial anyway, and the round trip only adds a few ULPs.
+With the flag, `xc` is ecliptic (`SE_ECL2HOR`, latitude zeroed). From the second sample on, C
+treats RA as ecliptic longitude, zeroes the declination as if it were latitude, and searches
+for the rise of a point that drifts from sample to sample.
+
+**Impact:** Star rise/set times are off by up to ~0.2 day. Repro: `swe_rise_trans(2460000.5 +
+k*37.3, star in {Aldebaran, Spica, Regulus, Mintaka}, SEFLG_SWIEPH, SE_CALC_RISE |
+SE_BIT_GEOCTR_NO_ECL_LAT | SE_BIT_FORCE_SLOW_METHOD, geopos {10, 47, 0})`.
+
+**Our Rust code:** deliberate divergence. `riseset::rise_trans_true_hor` keeps the round trip
+for stars only without the flag (where it is a real ULP-level effect, swisseph-rs/283). With the
+flag it keeps the ecliptic position. `tests/golden/riseset.rs::geoctr_no_ecl_lat_star` checks
+40 cases against a brute-force root of the apparent altitude of the zero-latitude ecliptic
+point, not against C: they agree to < 1e-6 day. With C's write-back emulated the same test is
+off by 0.075 day on the first case. A port that emulates the write-back still does not match C
+here, so C has at least one more history-dependent difference on this path. It was not chased,
+because the reference test shows the port finds the true crossing. (swisseph-rs/286)

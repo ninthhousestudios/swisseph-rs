@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Deliberate divergence from C:** for fixed-star rise/set with
+  `RiseSetFlags::GEOCTR_NO_ECL_LAT`, C reads its own equatorial intermediate coordinates as
+  ecliptic after the first sample, so its times are off by up to ~0.2 day. The port finds the
+  true crossing, checked against an independent altitude root search rather than against C. No
+  behaviour change. (swisseph-rs/286)
+
 - **Fixed:** topocentric fixed stars (`CalcFlags::TOPOCTR`) were up to 3e-10 deg off C: light
   deflection used the observer's position, but C uses the Earth's centre there (it applies the
   observer only to parallax and aberration). Near a pole the altitude curve is almost flat, so

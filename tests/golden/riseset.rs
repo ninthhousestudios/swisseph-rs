@@ -396,3 +396,80 @@ fn pole() {
         }
     }
 }
+
+/// Fixed-star rise with `GEOCTR_NO_ECL_LAT` (swisseph-rs/286): checked against an independent
+/// brute-force root of the refracted altitude, NOT against C. C's `rise_app_height` writes the
+/// equatorial `swe_azalt_rev` round trip of each refracted sample back into the star's `xc`
+/// (swecl.c:4581), which with this flag holds ECLIPTIC coordinates, so every later sample
+/// reads RA/dec as lon (lat zeroed) and C's rise times are off by up to ~0.2 day. The port
+/// keeps the ecliptic position, so its result is the true crossing: the first time after
+/// `tjd_ut` at which the apparent altitude of the zero-latitude ecliptic point rises through
+/// the horizon.
+#[test]
+fn geoctr_no_ecl_lat_star() {
+    use swisseph::AzAltDir;
+    let ephe = Ephemeris::new(EphemerisConfig {
+        ephemeris_source: EphemerisSource::Swiss,
+        ..crate::files_config("riseset")
+    })
+    .unwrap();
+    let geopos = [10.0, 47.0, 0.0];
+    let (atpress, attemp) = (1013.25, 15.0);
+    let mut checked = 0;
+    for star in ["Aldebaran", "Spica", "Regulus", "Mintaka"] {
+        for k in 0..10 {
+            let tjd_ut = 2460000.5 + f64::from(k) * 37.3;
+            let label = format!("{star}@{tjd_ut}");
+            let r = ephe
+                .rise_trans(
+                    tjd_ut,
+                    Body::Sun,
+                    Some(star),
+                    CalcFlags::SWIEPH,
+                    RiseSetFlags::RISE | RiseSetFlags::GEOCTR_NO_ECL_LAT | RiseSetFlags::FORCE_SLOW,
+                    geopos,
+                    atpress,
+                    attemp,
+                )
+                .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+
+            // Reference: the star's geocentric ecliptic longitude at the ET of `tjd_ut` (as
+            // the search fixes it once), latitude zeroed by the flag.
+            let lon = ephe
+                .fixstar2_ut(star, tjd_ut, CalcFlags::SWIEPH)
+                .unwrap()
+                .1
+                .data[0];
+            let h = |t: f64| {
+                ephe.azalt(
+                    t,
+                    AzAltDir::EclToHor,
+                    geopos,
+                    atpress,
+                    attemp,
+                    0.0065,
+                    [lon, 0.0],
+                )[2]
+            };
+            let step = 1.0 / 1440.0;
+            let (mut a, mut b) = (tjd_ut, tjd_ut + step);
+            while !(h(a) < 0.0 && h(b) >= 0.0) {
+                a = b;
+                b += step;
+                assert!(b < tjd_ut + 1.5, "{label}: reference found no rise");
+            }
+            for _ in 0..60 {
+                let m = 0.5 * (a + b);
+                if h(m) < 0.0 { a = m } else { b = m }
+            }
+            let dt = (r.time - a).abs();
+            assert!(
+                dt < 1e-6,
+                "{label}: port {} vs reference {a}: {dt:e} day",
+                r.time
+            );
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 40);
+}
