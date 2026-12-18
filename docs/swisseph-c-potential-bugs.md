@@ -506,6 +506,15 @@ for stars only without the flag (where it is a real ULP-level effect, swisseph-r
 flag it keeps the ecliptic position. `tests/golden/riseset.rs::geoctr_no_ecl_lat_star` checks
 40 cases against a brute-force root of the apparent altitude of the zero-latitude ecliptic
 point, not against C: they agree to < 1e-6 day. With C's write-back emulated the same test is
-off by 0.075 day on the first case. A port that emulates the write-back still does not match C
-here, so C has at least one more history-dependent difference on this path. It was not chased,
-because the reference test shows the port finds the true crossing. (swisseph-rs/286)
+off by 0.075 day on the first case.
+
+**Verified fix:** in `rise_app_height` the round trip writes to a local `double xequ[3]`
+instead of `xc`. C patched this way agrees with the brute-force root to 7.9e-8 day (the
+bisection step) and with the port bit for bit on all 40 cases (unpatched C: up to 0.26 day
+off). Planets with or without the flag, and stars without it at lat 47, are bit-identical
+before and after the patch. Of the committed `riseset_files.json` cases, only the lat-89.9999
+Mintaka rise moves (by 9.3e-10 day): that is the rounding drift the port emulates for stars
+without the flag (swisseph-rs/283). If upstream takes the fix, regenerate that suite and drop
+the emulation. An earlier version of this entry said C had a further history-dependent
+difference on this path. That was wrong: the mismatch came from an inexact emulation of the
+write-back in the port, not from C. (swisseph-rs/286)
