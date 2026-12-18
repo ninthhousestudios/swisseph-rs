@@ -221,6 +221,97 @@ fn golden_fixstar_helctr_call_order() {
     run_fixstar_cases(&make_eph_jpl(), &jpl);
 }
 
+#[derive(Deserialize)]
+struct FixstarTopoCase {
+    #[serde(flatten)]
+    case: FixstarCase,
+    geopos: [f64; 3],
+}
+
+/// Topocentric fixed stars (swisseph-rs/283). C passes only SEFLG_SPEED to
+/// `swi_deflect_light`, so the light deflection uses the geocentric Earth even under
+/// TOPOCTR; the port used the observer and moved stars by up to 3e-10 deg. Positions and
+/// speeds are bit-exact against C. Golden data: `tests/c-gen/gen_fixstar_topo.c` (se3 oracle,
+/// every case after `swe_close` + `swe_set_topo`).
+#[test]
+fn golden_fixstar_topo() {
+    use swisseph::TopoPosition;
+
+    let cases: Vec<FixstarTopoCase> = crate::load_json("fixstar_topo.json");
+    assert_eq!(
+        cases.len(),
+        2 * 5 * 4 * 3 * 2,
+        "backends x stars x epochs x geopos x frames"
+    );
+
+    let mut failures: Vec<String> = Vec::new();
+    for (i, tc) in cases.iter().enumerate() {
+        let c = &tc.case;
+        let (ephemeris_source, jpl_filename) = if c.flag_name.starts_with("jpl") {
+            (EphemerisSource::Jpl, Some("de441.eph".to_string()))
+        } else {
+            (EphemerisSource::Swiss, None)
+        };
+        let eph = swisseph::Ephemeris::new(EphemerisConfig {
+            ephemeris_source,
+            jpl_filename,
+            topographic: Some(TopoPosition {
+                longitude: tc.geopos[0],
+                latitude: tc.geopos[1],
+                altitude: tc.geopos[2],
+            }),
+            ..crate::se3_config()
+        })
+        .expect("invariant: se3 config with a valid observer builds");
+
+        let label = format!(
+            "case {i} star={} tjd={:.1} {} geopos={:?}",
+            c.star, c.tjd, c.flag_name, tc.geopos
+        );
+        let (name, calc) =
+            match eph.fixstar2(&c.star, c.tjd, CalcFlags::from_bits_truncate(c.iflag)) {
+                Ok(r) => r,
+                Err(e) => {
+                    failures.push(format!("{label}: error {e}"));
+                    continue;
+                }
+            };
+        if name != c.star_out {
+            failures.push(format!(
+                "{label}: star_out got '{name}', expected '{}'",
+                c.star_out
+            ));
+        }
+        if calc.flags_used.bits() != c.retflag {
+            failures.push(format!(
+                "{label}: retflag got {}, expected {}",
+                calc.flags_used.bits(),
+                c.retflag
+            ));
+        }
+        for k in 0..6 {
+            if c.xx[k].to_bits() != calc.data[k].to_bits() {
+                failures.push(format!(
+                    "{label} [{k}]: expected {:.17e}, got {:.17e}, diff {:.3e}",
+                    c.xx[k],
+                    calc.data[k],
+                    (c.xx[k] - calc.data[k]).abs()
+                ));
+            }
+        }
+    }
+
+    if !failures.is_empty() {
+        for f in failures.iter().take(40) {
+            eprintln!("{f}");
+        }
+        panic!(
+            "{} topocentric fixstar failures (first 40 shown)",
+            failures.len()
+        );
+    }
+}
+
 /// Regression for swisseph-rs/165: `fixstar2*` must report the engine's effective
 /// retflag in `flags_used` (resolved ephemeris bit ORed in, NONUT forced for sidereal),
 /// exactly as the `calc`/`calc_ut` path does -- not the raw input iflag. Inputs here

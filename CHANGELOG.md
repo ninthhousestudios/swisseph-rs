@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Fixed:** topocentric fixed stars (`CalcFlags::TOPOCTR`) were up to 3e-10 deg off C: light
+  deflection used the observer's position, but C uses the Earth's centre there (it applies the
+  observer only to parallax and aberration). Near a pole the altitude curve is almost flat, so
+  this error, together with a coordinate round trip C does for stars and the port skipped, moved
+  star rise/set times from `rise_trans_true_hor` by up to 1e-4 day (about 10 s) at lat 89.9999.
+  Topocentric stars and those rise/set times now match C bit for bit. (swisseph-rs/283)
+
 - **Fixed (SE3 3.02.00 §28.3 l):** `.se1`/`.se3` files are now checked against their header
   CRC, as C does. Before, a header body number changed to another valid one was accepted and
   that body was computed from the wrong record (wrong positions, no error). Opening such a file,
