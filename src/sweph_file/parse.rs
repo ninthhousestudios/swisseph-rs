@@ -285,6 +285,39 @@ fn check_dates_and_segment(ipli: i32, tfstart: f64, tfend: f64, dseg: f64) -> Re
     Ok(())
 }
 
+/// Longest header C checks: `2 * AS_MAXCH` (swefile.c 3.02; until 3.01.01 one
+/// byte more was allowed, sec-11).
+const HEADER_CRC_MAX_LEN: usize = 512;
+
+/// C `crc32_table` (swephlib.c): entry `i` is `i << 24` shifted 8 times, with the
+/// polynomial 0x04c11db7 added whenever the top bit was set.
+const CRC32_TABLE: [u32; 256] = {
+    let mut table = [0u32; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = (i as u32) << 24;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 0x8000_0000 != 0 {
+                (c << 1) ^ 0x04c1_1db7
+            } else {
+                c << 1
+            };
+            k += 1;
+        }
+        table[i] = c;
+        i += 1;
+    }
+    table
+};
+
+/// C `swi_crc32`: MSB-first CRC-32, preload 0xffffffff, complemented result.
+fn crc32(buf: &[u8]) -> u32 {
+    !buf.iter().fold(0xffff_ffff_u32, |crc, &b| {
+        (crc << 8) ^ CRC32_TABLE[((crc >> 24) ^ b as u32) as usize]
+    })
+}
+
 pub(super) fn parse_file(
     data: &[u8],
     file_type: FileType,
@@ -372,8 +405,22 @@ pub(super) fn parse_file(
         None => (None, None),
     };
 
-    // CRC32 field (skip — not validating)
-    r.skip(4)?;
+    // Header CRC (C read_const, swefile.c 3.02 ~1377-1400): CRC-32 of every byte
+    // before the CRC field. C reads the stored value first, then checks the length
+    // (l), then the checksum (n); its short-read case m cannot occur on a buffer.
+    let fpos = r.pos;
+    let stored_crc = r.read_i32()? as u32;
+    if fpos > HEADER_CRC_MAX_LEN {
+        return Err(Error::FileFormat(format!(
+            "file damaged (0l): header of {fpos} bytes before the CRC, max {HEADER_CRC_MAX_LEN}"
+        )));
+    }
+    let crc = crc32(&data[..fpos]);
+    if crc != stored_crc {
+        return Err(Error::FileFormat(format!(
+            "file damaged (0n): header CRC {crc:#010x}, stored {stored_crc:#010x}"
+        )));
+    }
 
     // Physical constants: 5 doubles (read and discard)
     r.skip(40)?;
@@ -489,9 +536,26 @@ mod tests {
         out
     }
 
+    /// Position of the header CRC field in a planet file with 2-byte body numbers.
+    fn crc_pos(data: &[u8]) -> usize {
+        let (last_ipl, _) = *record_offsets(data).last().expect("one body");
+        last_ipl + 2
+    }
+
+    /// Re-seal the header CRC after a mutation, so later checks are reached.
+    fn reseal(data: &mut [u8]) {
+        let pos = crc_pos(data);
+        let crc = crc32(&data[..pos]);
+        data[pos..pos + 4].copy_from_slice(&crc.to_le_bytes());
+    }
+
     /// The damage letter of a FileFormat error, e.g. `"0q"`.
     fn damage(data: &[u8]) -> String {
-        match parse_file(data, FileType::Planet) {
+        damage_as(data, FileType::Planet)
+    }
+
+    fn damage_as(data: &[u8], file_type: FileType) -> String {
+        match parse_file(data, file_type) {
             Err(Error::FileFormat(m)) => m
                 .split_once("(0")
                 .and_then(|(_, rest)| rest.get(..1))
@@ -545,8 +609,152 @@ mod tests {
             for (name, pos, bytes, want) in &cases {
                 let mut d = orig.to_vec();
                 d[*pos..*pos + bytes.len()].copy_from_slice(bytes);
+                // Body numbers sit in the CRC-covered header: C reports n first.
+                if *pos < crc_pos(orig) {
+                    assert_eq!(damage(&d), "0n", "{name} without CRC fix");
+                    reseal(&mut d);
+                }
                 assert_eq!(damage(&d), *want, "{name}");
             }
+        }
+    }
+
+    /// The table and check value of C `swi_crc32` (MSB-first, preload and final
+    /// complement: the CRC-32/BZIP2 parameters).
+    #[test]
+    fn crc32_matches_c() {
+        assert_eq!(CRC32_TABLE[1], 0x04c1_1db7);
+        assert_eq!(CRC32_TABLE[2], 0x0982_3b6e);
+        assert_eq!(CRC32_TABLE[128], 0x690c_e0ee);
+        assert_eq!(CRC32_TABLE[255], 0xb1f7_40b4);
+        assert_eq!(crc32(b"123456789"), 0xfc89_1918);
+        assert_eq!(crc32(b""), 0);
+    }
+
+    /// Every file in ephe/ and the embedded-ephe data crate passes the CRC
+    /// (proves the variant is right).
+    #[test]
+    fn all_ephe_files_pass_crc() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let mut n = 0;
+        let mut stack = vec![root.join("ephe"), root.join("swisseph-rs-se3-data/data")];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).expect("read ephe dir") {
+                let path = e.expect("dir entry").path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+                if ext != "se1" && ext != "se3" {
+                    continue;
+                }
+                let ft = super::super::detect_file_type(&path).expect("file type");
+                let data = std::fs::read(&path).expect("read file");
+                if let Err(e) = parse_file(&data, ft) {
+                    panic!("{}: {e:?}", path.display());
+                }
+                n += 1;
+            }
+        }
+        assert!(n > 241, "only {n} ephemeris files found");
+    }
+
+    /// One flipped byte anywhere before the CRC field gives n, at several offsets:
+    /// a text line, the file dates, a body number (also a valid-but-wrong one).
+    #[test]
+    fn header_byte_change_is_crc_damage() {
+        for orig in &sample_files() {
+            let first_crlf = find_crlf(orig, 0).expect("crlf");
+            let (ipl0, _) = record_offsets(orig)[0];
+            let (ipl5, _) = record_offsets(orig)[5];
+            let crc = crc_pos(orig);
+            // 3 text lines + endian test + file length + denum, then tfstart.
+            let mut bin = 0;
+            for _ in 0..3 {
+                bin = find_crlf(orig, bin).expect("text line") + 2;
+            }
+            let tfstart = bin + 12;
+            for (name, pos) in [
+                ("text line 2", first_crlf + 10),
+                ("tfstart", tfstart + 3),
+                ("tfend", tfstart + 15),
+                ("ipl[0]", ipl0),
+                ("last header byte", crc - 1),
+                ("stored CRC", crc),
+            ] {
+                let mut d = orig.to_vec();
+                d[pos] ^= 0x01;
+                assert_eq!(damage(&d), "0n", "{name}");
+            }
+            // The 6th record relabelled as the next body number: still a valid
+            // body, served wrongly without the CRC check.
+            let mut d = orig.to_vec();
+            let body = u16::from_le_bytes([orig[ipl5], orig[ipl5 + 1]]);
+            d[ipl5..ipl5 + 2].copy_from_slice(&(body + 1).to_le_bytes());
+            let mut resealed = d.clone();
+            reseal(&mut resealed);
+            assert_eq!(
+                damage(&resealed),
+                "Ok",
+                "body {body} -> {} passes o",
+                body + 1
+            );
+            assert_eq!(damage(&d), "0n", "body {body} -> {}", body + 1);
+        }
+    }
+
+    /// The asteroid name field is CRC-covered too.
+    #[test]
+    fn asteroid_name_byte_change_is_crc_damage() {
+        let path =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ephe/ast0/se00433s.se1");
+        let Ok(orig) = std::fs::read(&path) else {
+            panic!("missing {}", path.display());
+        };
+        assert_eq!(damage_as(&orig, FileType::Asteroid), "Ok");
+        // 4 text lines, endian, length, denum, tfstart, tfend, nplan, one ipl,
+        // then the 30-byte name field.
+        let mut pos = 0;
+        for _ in 0..4 {
+            pos = find_crlf(&orig, pos).expect("text line") + 2;
+        }
+        let nplan = i16::from_le_bytes([orig[pos + 28], orig[pos + 29]]);
+        let nbytes = if nplan > 256 { 4 } else { 2 };
+        let name = pos + 30 + nbytes;
+        for off in [0, 15, 29] {
+            let mut d = orig.clone();
+            d[name + off] ^= 0x20;
+            assert_eq!(damage_as(&d, FileType::Asteroid), "0n", "name byte {off}");
+        }
+    }
+
+    /// A header of more than 512 bytes before the CRC gives l, checked before n.
+    #[test]
+    fn long_header_is_length_damage() {
+        for orig in &sample_files() {
+            let first_crlf = find_crlf(orig, 0).expect("crlf");
+            let line2_end = find_crlf(orig, first_crlf + 2).expect("crlf");
+            let grow = 513 - crc_pos(orig);
+            let mut d = orig[..line2_end].to_vec();
+            d.extend(std::iter::repeat_n(b' ', grow));
+            d.extend_from_slice(&orig[line2_end..]);
+            let mut bin = 0;
+            for _ in 0..3 {
+                bin = find_crlf(&d, bin).expect("text line") + 2;
+            }
+            let len = i32::try_from(d.len()).expect("fits");
+            d[bin + 4..bin + 8].copy_from_slice(&len.to_le_bytes());
+            assert_eq!(crc_pos(&d), 513);
+            assert_eq!(damage(&d), "0l");
+            // Exactly 512 bytes is allowed (and then fails only on the CRC).
+            let mut d512 = d.clone();
+            d512.remove(line2_end);
+            let len = i32::try_from(d512.len()).expect("fits");
+            d512[bin - 1 + 4..bin - 1 + 8].copy_from_slice(&len.to_le_bytes());
+            assert_eq!(damage(&d512), "0n");
+            reseal(&mut d512);
+            assert_eq!(damage(&d512), "Ok");
         }
     }
 

@@ -687,7 +687,7 @@ Release notes, swephprg3 §28.3 (3.02.00) and §28.4 (3.01.01):
 | 28.3 l | `SEFLG_JPLHOR` | not applicable: C crashes; checked, the port returns results and errors normally |
 | 28.3 l | star near a pole in `swe_rise_trans_true_hor` | fixed (281). C no longer crashes: it keeps at most 4 culminations (`if (nculm < 3)`, swecl.c:4725), where 3.01 wrote past `tculm[4]`. The port kept every extremum and now keeps 4. The difference that showed in results was elsewhere. At lat ±90 the altitude is flat, `find_maximum` divides by zero and the culminations are NaN or inf. C's insertion test `tculm[i] < tc[j]` is false for those, so C never inserts them. The port inserted them (`partition_point`), and a NaN height passed the sign test as a crossing, so it returned `Ok(inf)` where C returns -2 (55 of 122880 probe calls). Golden `riseset::pole`. Open, not chased: at lat 89.9999, star rises differ by up to 1e-4 day with 3 or fewer culminations |
 | 28.3 l | NaN and huge dates | fixed (272): on the JPL backend a NaN date gave `Ok(NaN)` for Sun to Pluto, true node and osculating apogee; now `BeyondEphemerisLimits`. Other backends and bodies already returned errors |
-| 28.3 l | damaged data files | JPL header checks ported (272), see below. Text files read safely. `.se1`/`.se3` planet records: checks o, p, q ported (278), see below; the header CRC is not |
+| 28.3 l | damaged data files | JPL header checks ported (272), see below. Text files read safely. `.se1`/`.se3` planet records: checks o, p, q ported (278), header CRC l/n ported (282), see below |
 | 28.3 l | object names, negative ayanamsa mode, planet -1 | not applicable: string slices and enums |
 | 28.3 m | `swe_nod_aps` with `SEFLG_SPEED` | **D63**, ported (261) |
 | 28.3 n | documentation | none |
@@ -715,9 +715,16 @@ number below 0 or in 18..9000 (rejects the whole file, as C does); p, `ncoe` out
 `tfstart > -1e9`, `tfend < 1e9`, `tfstart < tfend`, `dseg > 0`, `(tfend - tfstart) / dseg < 1e8`,
 written so that NaN fails. A negative `lndx0` is not checked at load, in C either (its `fseek`
 fails at calc time); `unpack_segment` now returns `FileFormat` for it instead of overflowing.
-Not ported: the header CRC (C checks `swi_crc32` over the bytes before the CRC field, at most
-512 bytes since 3.02, damage l/m/n). The port has never checked it; it covers the text lines,
-dates and body numbers, not the planet records or coefficients, which the checks above cover.
+The header CRC is checked too (swisseph-rs/282), as C `read_const` does (swefile.c ~1377-1400):
+`swi_crc32` (swephlib.c:4083; MSB-first, polynomial 0x04c11db7, preload 0xffffffff, complemented
+result, i.e. CRC-32/BZIP2) over every byte before the CRC field, compared with the stored value
+in the file's byte order. Order as in C: the stored value is read first, then l (more than
+512 = `2 * AS_MAXCH` bytes before the CRC; until 3.01.01 C allowed one more, sec-11), then n
+(mismatch). m (short read) cannot occur on an in-memory buffer. The CRC covers the text lines,
+the file dates, nplan, the body numbers and the asteroid name field, so a body number changed
+to another valid one (which passes o and was served under the wrong body) is now rejected. It
+does not cover the planet records or coefficients. All 241 files in `ephe/` and the
+`embedded-ephe` data pass. A hand-edited header is refused, as in C.
 
 ---
 

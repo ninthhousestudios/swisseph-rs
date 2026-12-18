@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Fixed (SE3 3.02.00 §28.3 l):** `.se1`/`.se3` files are now checked against their header
+  CRC, as C does. Before, a header body number changed to another valid one was accepted and
+  that body was computed from the wrong record (wrong positions, no error). Opening such a file,
+  or one with any other byte changed before the CRC field, returns `Error::FileFormat` with C's
+  damage letter n; a header of more than 512 bytes gives l. All shipped files pass. A
+  hand-edited header is now refused, as in C. (swisseph-rs/282)
 - **Fixed (SE3 3.02.00 §28.3 l):** a damaged `.se1`/`.se3` file could panic in a debug build
   (overflow in the segment index) or give wrong positions without an error: a zero, tiny or
   negative segment length, implausible dates, a coefficient count outside 1..41, or a body
