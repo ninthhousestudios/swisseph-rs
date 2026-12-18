@@ -70,6 +70,8 @@ struct GoldenData {
     asteroid: Vec<AsteroidCase>,
     #[serde(default)]
     swiss: Vec<FullCase>,
+    #[serde(default)]
+    pole: Vec<FullCase>,
 }
 
 /// Split generator (swisseph-rs/240), split by section: `asteroid` is Swiss
@@ -356,4 +358,41 @@ fn swiss() {
             .any(|f| f.contains("Polaris") && f.contains("TRANSIT")),
         "D43 not exercised: {se2_failures:#?}"
     );
+}
+
+/// `swe_rise_trans_true_hor` at or near a pole on SWIEPH (swisseph-rs/281). At lat +-90 the
+/// altitude is flat and the culmination times are NaN or inf; C 3.02 never inserts those into
+/// the mesh and keeps at most 4 culminations. The port inserted them and returned `Ok(inf)`.
+#[test]
+fn pole() {
+    let data = load_files();
+    assert!(!data.pole.is_empty());
+    let cfg = EphemerisConfig {
+        ephemeris_source: EphemerisSource::Swiss,
+        ..crate::files_config("riseset")
+    };
+    let ephe = Ephemeris::new(cfg).unwrap();
+    for (i, c) in data.pole.iter().enumerate() {
+        let star = (c.body != "Sun").then_some(c.body.as_str());
+        let label = format!(
+            "pole[{i}][lat={},{},tjd_ut={},{}]",
+            c.geopos[1], c.body, c.tjd_ut, c.rsmi
+        );
+        let actual = ephe.rise_trans_true_hor(
+            c.tjd_ut,
+            Body::Sun,
+            star,
+            CalcFlags::SWIEPH,
+            rsmi_of(&c.rsmi) | RiseSetFlags::FORCE_SLOW,
+            c.geopos,
+            1013.25,
+            15.0,
+            0.0,
+        );
+        match (c.retval, actual) {
+            (-2, Err(Error::CircumpolarBody)) => {}
+            (0, Ok(r)) => super::assert_f64_eps(&format!("{label}.time"), c.tret0, r.time, 1e-6),
+            (_, other) => panic!("{label}: expected retval {}, got {other:?}", c.retval),
+        }
+    }
 }

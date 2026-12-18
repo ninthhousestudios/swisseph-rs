@@ -259,6 +259,51 @@ int main(void) {
             }
         }
     }
+    printf("\n  ],\n");
+
+    /* "pole" -- swe_rise_trans_true_hor on SWIEPH at or near a pole (swisseph-rs/281). At lat +-90
+     * a star's altitude is flat: find_maximum divides by zero and the culmination times are NaN or
+     * inf, which C 3.02 never inserts into the mesh (`tculm[i] < tc[j]` is false); it also keeps at
+     * most 4 culminations (swecl.c:4725). The lat 89.9 Sun cases near the equinoxes do find a
+     * crossing. */
+    printf("  \"pole\": [\n");
+    first = 1;
+    if (gen_files())
+    {
+        static const struct { double lat; const char *body; double tjd_ut; int set; } pc[] = {
+            { 90.0, "Aldebaran", 2460549.05, 1 },  /* 5+ extrema: the cap decides */
+            { 90.0, "Aldebaran", 2460592.55, 1 },
+            { 90.0, "Regulus", 2460374.85, 1 },
+            { 90.0, "Spica", 2451609.55, 1 },      /* NaN culminations */
+            { 90.0, "Spica", 2460407.6, 1 },
+            { -90.0, "Spica", 2451788.95, 1 },
+            { -90.0, "Regulus", 2460403.85, 1 },
+            { 90.0, "Aldebaran", 2451633.05, 1 },
+            { 90.0, "Spica", 2451609.55, 0 },
+            { 89.9, "Sun", 2451620.8, 0 },
+            { 89.9, "Sun", 2451811.2, 1 },
+        };
+        for (size_t i = 0; i < sizeof(pc) / sizeof(pc[0]); i++) {
+            double geopos[3] = { 10.0, pc[i].lat, 0.0 };
+            char star[64] = { 0 };
+            int32 ipl = SE_SUN;
+            double tret[10] = { 0 };
+            char serr[256] = { 0 };
+            int32 rsmi = (pc[i].set ? SE_CALC_SET : SE_CALC_RISE) | SE_BIT_FORCE_SLOW_METHOD;
+            if (strcmp(pc[i].body, "Sun") != 0)
+                gen_star_buf(star, sizeof(star), pc[i].body);
+            int32 retval = swe_rise_trans_true_hor(
+                pc[i].tjd_ut, ipl, star[0] ? star : NULL, SEFLG_SWIEPH, rsmi, geopos,
+                1013.25, 15.0, 0.0, tret, serr);
+            if (!first) printf(",\n");
+            first = 0;
+            printf("    {\"geopos\": [%.17g, %.17g, %.17g], \"geopos_name\": \"pole\", "
+                   "\"body\": \"%s\", \"tjd_ut\": %.17g, \"rsmi\": \"%s\", "
+                   "\"retval\": %d, \"tret0\": %.20e}",
+                   geopos[0], geopos[1], geopos[2], pc[i].body, pc[i].tjd_ut,
+                   pc[i].set ? "SET" : "RISE", (int)retval, tret[0]);
+        }
+    }
     printf("\n  ]\n");
 
     printf("}\n");

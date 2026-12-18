@@ -33,6 +33,9 @@ pub struct RiseSetResult {
 /// apart, spanning `[tjd_ut - 2h, tjd_ut + 26h]`. See docs/c-ref-riseset.md §5.2.
 const JMAX: usize = 14;
 const TWOHRS: f64 = 1.0 / 12.0;
+/// Size of C's `tculm[4]` in `rise_trans_true_hor` (swecl.c:4605): extrema past the 4th are
+/// dropped, as C 3.02 does (swisseph-rs/281).
+const MAX_CULMINATIONS: usize = 4;
 
 /// `iflag` selector bits kept from the caller's `epheflag` in the rise/set branch
 /// (docs/c-ref-riseset.md §5.1, swecl.c:4425): the ephemeris-source bits are vestigial in this
@@ -212,7 +215,7 @@ pub(crate) fn rise_trans_true_hor(
     let mut tc: Vec<f64> = Vec::with_capacity(JMAX + 5);
     let mut hv: Vec<f64> = Vec::with_capacity(JMAX + 5);
     let mut detect: Vec<f64> = Vec::with_capacity(JMAX + 1);
-    let mut tculm: Vec<f64> = Vec::new();
+    let mut tculm: Vec<f64> = Vec::with_capacity(MAX_CULMINATIONS);
 
     // `t` is ACCUMULATED (`t += twohrs`, swecl.c:4464), not `tjd_ut - twohrs + ii * twohrs`:
     // the two differ by ULPs of the JD, which move the bisection brackets and so every
@@ -249,17 +252,29 @@ pub(crate) fn rise_trans_true_hor(
                     tcu += dtint + dt;
                     dt /= 3.0;
                 }
-                tculm.push(tcu);
+                // C 3.02 keeps at most 4 (`if (nculm < 3) { nculm++; tculm[nculm] = tcu; }`,
+                // swecl.c:4725, nculm starts at -1). Near a pole a star's altitude can have 5-7
+                // extrema; the later ones are refined (errors still propagate) but dropped.
+                // Up to 3.01 C wrote past tculm[4] (swisseph-rs/281).
+                if tculm.len() < MAX_CULMINATIONS {
+                    tculm.push(tcu);
+                }
             }
         }
     }
 
     // --- §5.3: insert culminations into the mesh --------------------------------------------
+    // C (swecl.c:4735-4755) inserts before the first `tc[j]`, j >= 1, with `tculm[i] < tc[j]`,
+    // and skips a culmination that is not below any of them. On a pole the altitude is flat,
+    // `find_maximum` divides by zero and `tcu` is NaN or inf: C never inserts those, so they must
+    // not reach the mesh, where a NaN height passes the sign test below as a crossing
+    // (swisseph-rs/281).
     for &tcu in &tculm {
-        let (h, _) = sample(tcu)?;
-        let slot = tc.partition_point(|&x| x <= tcu);
-        tc.insert(slot, tcu);
-        hv.insert(slot, h);
+        if let Some(slot) = (1..tc.len()).find(|&j| tcu < tc[j]) {
+            let (h, _) = sample(tcu)?;
+            tc.insert(slot, tcu);
+            hv.insert(slot, h);
+        }
     }
 
     // --- §5.4: zero-crossing search, sign change + 20-iteration bisection -------------------

@@ -374,15 +374,19 @@ from the meridian crossing.
       and dividing by 3 each round, the loop body runs 6 times before `dt` drops below `1e-4`
       day (final `dt ≈ 3.8e-5` day ≈ 3.3 s) — a fixed iteration count since `dt`'s sequence is
       deterministic (not data-dependent).
-    - `nculm++; tculm[nculm] = tcu` (at most a handful of culminations found across the 15-point
-      pass; `tculm[4]`/`nculm` start at `-1`).
+    - `if (nculm < 3) { nculm++; tculm[nculm] = tcu; }` (`nculm` starts at `-1`): at most 4
+      culminations are kept; a 5th or later one is refined but dropped (SE3 3.02; 3.01 wrote
+      past `tculm[4]`). Near a pole there can be 5-7 extrema (swisseph-rs/281).
 
 ### 5.3 Inserting culminations into the mesh (swecl.c:4556–4610)
 For each found culmination `tculm[i]`, find its slot among `tc[1..jmax]` (`tculm[i] < tc[j]`),
 shift `tc[j..jmax]`/`h[j..jmax]` up by one, insert `tc[j] = tculm[i]`, recompute a fresh
 `xc`/disc-radius/`swe_azalt` (same limb + horhgt + refraction logic as steps 4–9 above) to get
 `h[j]`, and `jmax++`. This grows the mesh from 15 points to `15 + (number of culminations found)`
-points, each culmination now bracketed by real altitude samples on both sides.
+points, each culmination now bracketed by real altitude samples on both sides. A culmination
+that is not `< tc[j]` for any `j >= 1` is **not inserted**. This includes the NaN/inf times
+`find_maximum` returns for a flat altitude curve (a star at lat ±90). Inserting them puts NaN
+heights into the mesh, and a NaN passes the §5.4 sign test as a crossing (swisseph-rs/281).
 
 ### 5.4 Zero-crossing search — sign change + 20-iteration bisection (swecl.c:4611–4685)
 1. Scan `ii = 1..jmax`: skip if `h[ii-1]·h[ii] >= 0` (no sign change — no crossing in this

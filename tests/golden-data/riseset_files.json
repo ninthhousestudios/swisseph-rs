@@ -137,5 +137,18 @@
     {"geopos": [14.4, 64, 20], "geopos_name": "lat64", "body": "Sirius", "tjd_ut": 2460700.5, "rsmi": "SET", "retval": 0, "tret0": 2.46070054482674598694e+06},
     {"geopos": [14.4, 64, 20], "geopos_name": "lat64", "body": "Sirius", "tjd_ut": 2460700.5, "rsmi": "MTRANSIT", "retval": 0, "tret0": 2.46070139370149280876e+06},
     {"geopos": [14.4, 64, 20], "geopos_name": "lat64", "body": "Sirius", "tjd_ut": 2460700.5, "rsmi": "ITRANSIT", "retval": 0, "tret0": 2.46070089506651181728e+06}
+  ],
+  "pole": [
+    {"geopos": [10, 90, 0], "geopos_name": "pole", "body": "Aldebaran", "tjd_ut": 2460549.0499999998, "rsmi": "SET", "retval": -2, "tret0": 0.00000000000000000000e+00},
+    {"geopos": [10, 90, 0], "geopos_name": "pole", "body": "Aldebaran", "tjd_ut": 2460592.5499999998, "rsmi": "SET", "retval": -2, "tret0": 0.00000000000000000000e+00},
+    {"geopos": [10, 90, 0], "geopos_name": "pole", "body": "Regulus", "tjd_ut": 2460374.8500000001, "rsmi": "SET", "retval": -2, "tret0": 0.00000000000000000000e+00},
+    {"geopos": [10, 90, 0], "geopos_name": "pole", "body": "Spica", "tjd_ut": 2451609.5499999998, "rsmi": "SET", "retval": -2, "tret0": 0.00000000000000000000e+00},
+    {"geopos": [10, 90, 0], "geopos_name": "pole", "body": "Spica", "tjd_ut": 2460407.6000000001, "rsmi": "SET", "retval": -2, "tret0": 0.00000000000000000000e+00},
+    {"geopos": [10, -90, 0], "geopos_name": "pole", "body": "Spica", "tjd_ut": 2451788.9500000002, "rsmi": "SET", "retval": -2, "tret0": 0.00000000000000000000e+00},
+    {"geopos": [10, -90, 0], "geopos_name": "pole", "body": "Regulus", "tjd_ut": 2460403.8500000001, "rsmi": "SET", "retval": -2, "tret0": 0.00000000000000000000e+00},
+    {"geopos": [10, 90, 0], "geopos_name": "pole", "body": "Aldebaran", "tjd_ut": 2451633.0499999998, "rsmi": "SET", "retval": -2, "tret0": 0.00000000000000000000e+00},
+    {"geopos": [10, 90, 0], "geopos_name": "pole", "body": "Spica", "tjd_ut": 2451609.5499999998, "rsmi": "RISE", "retval": -2, "tret0": 0.00000000000000000000e+00},
+    {"geopos": [10, 89.900000000000006, 0], "geopos_name": "pole", "body": "Sun", "tjd_ut": 2451620.7999999998, "rsmi": "RISE", "retval": 0, "tret0": 2.45162172775798011571e+06},
+    {"geopos": [10, 89.900000000000006, 0], "geopos_name": "pole", "body": "Sun", "tjd_ut": 2451811.2000000002, "rsmi": "SET", "retval": 0, "tret0": 2.45181226468590321019e+06}
   ]
 }
