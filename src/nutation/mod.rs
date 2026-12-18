@@ -8,6 +8,7 @@
 /// Generated nutation term tables (Delaunay/planetary argument coefficients).
 pub mod data;
 
+use crate::EphemerisConfig;
 use crate::constants::*;
 use crate::flags::CalcFlags;
 use crate::math::{normalize_degrees, normalize_radians};
@@ -24,18 +25,22 @@ const MAX_MULT: [usize; 5] = [3, 2, 4, 4, 2];
 /// Computes nutation in longitude and obliquity (`Nutation`, radians) at Julian
 /// day `jd`, dispatching to the IAU 1980, IAU 2000A/B, or Woolard model
 /// selected in `models`, with JPL Horizons compatibility adjustments per `flags`.
+///
+/// `DPSIDEPS_1980` (C `SEFLG_JPLHOR`) needs the daily dpsi/deps of an EOP file, which the
+/// port never loads, so it is handled as C 3.02 `calc_nutation` does without those tables:
+/// the bit is dropped, and `JPLHOR_APPROX` added when `JPLEPH` is set. Callers that hold
+/// the config and pass unplausibilized flags should apply [`raw_flags_without_eop`] first,
+/// so a JPL source chosen by the config (no ephemeris bit in `flags`) counts as `JPLEPH`.
 pub fn nutation(jd: f64, flags: CalcFlags, models: &AstroModels) -> Nutation {
-    let is_jplhor = flags.contains(CalcFlags::DPSIDEPS_1980)
-        || (flags.contains(CalcFlags::JPLHOR_APPROX)
-            && models.jplhora_mode == JplHoraMode::V3
-            && jd <= DPSI_DEPS_IAU1980_TJD0_HORIZONS);
+    let flags = without_eop(flags, flags.contains(CalcFlags::JPLEPH));
+    let is_jplhor = flags.contains(CalcFlags::JPLHOR_APPROX)
+        && models.jplhora_mode == JplHoraMode::V3
+        && jd <= DPSI_DEPS_IAU1980_TJD0_HORIZONS;
 
     if is_jplhor {
         let mut nut = calc_nutation_iau1980(jd, NutationModel::IAU1980);
-        if !flags.contains(CalcFlags::DPSIDEPS_1980) {
-            nut.dpsi += DPSI_IAU1980_TJD0 / 3600.0 * DEGTORAD;
-            nut.deps += DEPS_IAU1980_TJD0 / 3600.0 * DEGTORAD;
-        }
+        nut.dpsi += DPSI_IAU1980_TJD0 / 3600.0 * DEGTORAD;
+        nut.deps += DEPS_IAU1980_TJD0 / 3600.0 * DEGTORAD;
         return nut;
     }
 
@@ -55,6 +60,28 @@ pub fn nutation(jd: f64, flags: CalcFlags, models: &AstroModels) -> Nutation {
     }
 
     nut
+}
+
+/// C 3.02 `calc_nutation` (swephlib.c:2150-2158) with no EOP tables loaded: `SEFLG_JPLHOR`
+/// is cleared, and `SEFLG_JPLHOR_APPROX` set when the JPL ephemeris was requested.
+fn without_eop(mut flags: CalcFlags, jpl_requested: bool) -> CalcFlags {
+    if flags.contains(CalcFlags::DPSIDEPS_1980) {
+        flags.remove(CalcFlags::DPSIDEPS_1980);
+        if jpl_requested {
+            flags.insert(CalcFlags::JPLHOR_APPROX);
+        }
+    }
+    flags
+}
+
+/// [`nutation`]'s no-EOP rule for callers that pass the caller's raw flags (C
+/// `swe_get_ayanamsa_ex`, `swe_gauquelin_sector`): JPL counts as requested when `flags` has
+/// `JPLEPH`, or has no ephemeris bit and `config` selects JPL (swisseph-rs/277).
+pub(crate) fn raw_flags_without_eop(flags: CalcFlags, config: &EphemerisConfig) -> CalcFlags {
+    let jpl_requested = flags.contains(CalcFlags::JPLEPH)
+        || (crate::calc::requested_source(flags).is_none()
+            && config.ephemeris_source == EphemerisSource::Jpl);
+    without_eop(flags, jpl_requested)
 }
 
 // ---------------------------------------------------------------------------

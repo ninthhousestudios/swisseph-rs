@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Fixed (SE3 3.02.00 §28.3 l):** `get_ayanamsa_ex`/`get_ayanamsa_ut` with
+  `CalcFlags::DPSIDEPS_1980` (C `SEFLG_JPLHOR`) or `JPLHOR_APPROX` applied those flags to the
+  precession of the ayanamsa, which C never does (it keeps only the ephemeris bits there): with
+  `DPSIDEPS_1980` the value was off by up to 0.3" around 1900 and 2100. The flags now affect only
+  the nutation term. That nutation, and the one in `gauquelin_sector` methods 0 and 1, now follow
+  C 3.02 when no EOP data is loaded (the port never loads it): `DPSIDEPS_1980` is dropped, and
+  becomes `JPLHOR_APPROX` on the JPL ephemeris. Before, it selected IAU 1980 nutation without the
+  Horizons offset, up to 64 mas off on JPL before 1962 and about 7 mas on Swiss. Sidereal
+  positions were not affected. (swisseph-rs/277)
 - **Fixed:** `Error::BeyondEphemerisLimits` from the Swiss file backend reported the range
   `[0, 0]` when no file served the date (for example a date outside 1200-2400 with only the
   `embedded-ephe` data). `start`/`end` now span the loaded files that carry the body, and the

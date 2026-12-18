@@ -407,6 +407,11 @@ pub fn get_ayanamsa_ex(
         return Err(Error::SiderealModeRequiresFixedStars(mode));
     }
 
+    // C `swi_get_ayanamsa_ex` (swesid.c:295, 2.10.04 sweph.c:3254): `iflag &= SEFLG_EPHMASK;
+    // iflag |= SEFLG_NONUT;`, so precession and the model correction never see the Horizons
+    // bits (JPLHOR, JPLHOR_APPROX). Those reach only the outer nutation (swisseph-rs/277).
+    let flags = (flags & crate::calc::EPHMASK) | CalcFlags::NONUT;
+
     let t0 = resolve_t0(config, flags);
     let ayan_t0 = config.sidereal_ayan_t0;
 
@@ -516,7 +521,8 @@ pub fn get_ayanamsa_ex_nut(
 ) -> Result<f64, Error> {
     let mut daya = get_ayanamsa_ex(config, jd_tt, flags, models)?;
     if !flags.contains(CalcFlags::NONUT) {
-        daya += crate::nutation::nutation(jd_tt, flags, models).dpsi * RADTODEG;
+        let nut_flags = crate::nutation::raw_flags_without_eop(flags, config);
+        daya += crate::nutation::nutation(jd_tt, nut_flags, models).dpsi * RADTODEG;
     }
     Ok(daya)
 }

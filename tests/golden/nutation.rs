@@ -105,18 +105,20 @@ fn jplhor_approx_v2_offset() {
     super::assert_f64_exact("JPLHOR_APPROX_V2 deps", expected_deps, nut_v2.deps);
 }
 
+/// C 3.02 `calc_nutation` without EOP tables (swisseph-rs/277): JPLHOR is dropped, and becomes
+/// JPLHOR_APPROX when JPLEPH is set.
 #[test]
-fn jplhor_uses_iau1980() {
-    let jd = 2451545.0;
-    let nut_jplhor = nutation::nutation(jd, CalcFlags::DPSIDEPS_1980, &AstroModels::default());
-    let nut_iau1980 = nutation::nutation(
-        jd,
-        CalcFlags::empty(),
-        &AstroModels {
-            nutation: NutationModel::IAU1980,
-            ..AstroModels::default()
-        },
-    );
-    super::assert_f64_exact("JPLHOR == IAU1980 dpsi", nut_iau1980.dpsi, nut_jplhor.dpsi);
-    super::assert_f64_exact("JPLHOR == IAU1980 deps", nut_iau1980.deps, nut_jplhor.deps);
+fn jplhor_without_eop() {
+    let models = AstroModels::default();
+    for jd in [2415020.5, 2451545.0] {
+        let plain = nutation::nutation(jd, CalcFlags::SWIEPH, &models);
+        let hor = nutation::nutation(jd, CalcFlags::SWIEPH | CalcFlags::DPSIDEPS_1980, &models);
+        super::assert_f64_exact("SWIEPH|JPLHOR dpsi", plain.dpsi, hor.dpsi);
+        super::assert_f64_exact("SWIEPH|JPLHOR deps", plain.deps, hor.deps);
+
+        let approx = nutation::nutation(jd, CalcFlags::JPLEPH | CalcFlags::JPLHOR_APPROX, &models);
+        let hor = nutation::nutation(jd, CalcFlags::JPLEPH | CalcFlags::DPSIDEPS_1980, &models);
+        super::assert_f64_exact("JPLEPH|JPLHOR dpsi", approx.dpsi, hor.dpsi);
+        super::assert_f64_exact("JPLEPH|JPLHOR deps", approx.deps, hor.deps);
+    }
 }

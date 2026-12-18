@@ -936,6 +936,9 @@ tests/
 │                          EXCEPT Moshier node/apogee speed relaxed to 5e-6 for the documented C
 │                          global-cache finite-difference artifact — see CLAUDE.md
 │                          <stateless_tolerance> §3)
+│   ├── ayanamsa_horizons_se3.rs — se3 golden tests (gen_ayanamsa_horizons_se3.c, swisseph-rs/277):
+│                          get_ayanamsa_ex/_ut and gauquelin_sector imeth 0 with JPLHOR/JPLHOR_APPROX
+│                          (core masked to EPHMASK; nutation's JPLHOR-without-EOP rule)
 │   ├── nodes_se3.rs     — se3 golden tests (gen_nodes_se3.c, swisseph-rs/233): MeanNode/MeanApogee
 │                          calc (D24 tables, -7450..15000, band edges; Swiss+JPL; all frames +
 │                          sidereal), nod_aps (Moon mean D24, planets mean/osc, J2000/SIDEREAL D26/D28),

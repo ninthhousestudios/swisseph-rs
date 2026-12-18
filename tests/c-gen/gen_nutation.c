@@ -77,10 +77,10 @@ int main(void) {
         }
     }
 
-    /* JPLHOR and JPLHOR_APPROX paths skipped — they crash without EOP data files.
-     * The JPLHOR path is IAU1980 + EOP corrections (stub in Rust).
-     * The JPLHOR_APPROX paths are model output + constant offsets,
-     * verified by Rust-only unit tests. */
+    /* JPLHOR and JPLHOR_APPROX paths skipped here. Without EOP files 3.02 maps JPLHOR to
+     * JPLHOR_APPROX (JPLEPH) or nothing; the port never loads EOP files. Covered through
+     * swe_get_ayanamsa_ex in gen_ayanamsa_horizons_se3.c (swisseph-rs/277); the
+     * JPLHOR_APPROX offsets also by Rust-only unit tests. */
 
     printf("\n  ]\n");
     printf("}\n");

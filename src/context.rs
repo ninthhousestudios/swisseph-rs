@@ -671,7 +671,8 @@ impl Ephemeris {
             // tjd - 0.001, which would fail just after the ephemeris start (swisseph-rs/231).
             let daya = self.fixstar_ayanamsa_single(jd_tt, None, flags, config)?;
             if !flags.contains(CalcFlags::NONUT) {
-                let dpsi = crate::nutation::nutation(jd_tt, flags, &config.astro_models).dpsi;
+                let nut_flags = crate::nutation::raw_flags_without_eop(flags, config);
+                let dpsi = crate::nutation::nutation(jd_tt, nut_flags, &config.astro_models).dpsi;
                 return Ok(daya + dpsi * crate::constants::RADTODEG);
             }
             return Ok(daya);
@@ -2094,7 +2095,8 @@ impl Ephemeris {
         let models = &eff.astro_models;
         let t_et = t_ut + crate::deltat::calc_deltat(t_ut, &eff);
         let eps = crate::obliquity::obliquity(t_et, flags, models).eps * RADTODEG;
-        let nut = crate::nutation::nutation(t_et, flags, models);
+        let nut_flags = crate::nutation::raw_flags_without_eop(flags, &self.config);
+        let nut = crate::nutation::nutation(t_et, nut_flags, models);
         let dpsi_deg = nut.dpsi * RADTODEG;
         let deps_deg = nut.deps * RADTODEG;
         let eps_true = eps + deps_deg;

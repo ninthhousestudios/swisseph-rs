@@ -17,9 +17,12 @@ Porting reference for nutation algorithms. Read this instead of the C source.
 ## Model Dispatch (calc_nutation)
 
 ```
+// 3.02 (swephlib.c:2150): JPLHOR without EOP tables -> clear JPLHOR, add JPLHOR_APPROX
+// if JPLEPH. The port never loads EOP tables, so it always applies this (swisseph-rs/277)
+// and the branch below is unreachable in the port.
 if is_jplhor (DPSIDEPS_1980 flag):
     calc_nutation_iau1980(J, nut_model=IAU1980)
-    // add EOP corrections — STUB (needs file I/O)
+    // add EOP corrections (bessel over swed->dpsi/deps) — not ported
 
 elif is_jplhor_approx (JPLHOR_APPROX flag + JPLHORA_V3 + J ≤ 2437684.5):
     calc_nutation_iau1980(J, nut_model=IAU1980)
