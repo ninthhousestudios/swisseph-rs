@@ -181,6 +181,8 @@ struct GoldenData {
     extinction: Vec<ExtinctionCase>,
     airmass: Vec<AirmassCase>,
     app_alt: Vec<AppAltCase>,
+    /// `[app_alt, TempE, PresE, TopoAltfromAppAlt]`
+    topo_alt_sweep: Vec<[f64; 4]>,
     optic: Vec<OpticCase>,
     brightness: Vec<BrightnessCase>,
     objectloc: Vec<ObjectLocCase>,
@@ -339,6 +341,24 @@ fn golden_app_alt() {
             c.topo_alt_from_app_alt,
             actual_topo,
             1e-12,
+        );
+    }
+}
+
+/// C 3.02 `TopoAltfromAppAlt` (swehel.c:456) is `AppAlt - swi_calc_astronomical_refr(..)`,
+/// which ends in `/ 60.0`; the pre-3.02 copy ended in `* Min2Deg` and differs by 1 ulp on
+/// ~6% of inputs. Bit for bit over a dense altitude sweep (swisseph-rs/280).
+#[test]
+fn golden_topo_alt_sweep() {
+    let data = load();
+    assert!(data.topo_alt_sweep.len() > 5000, "sweep unexpectedly small");
+    for (i, &[alt, temp_e, pres_e, expected]) in data.topo_alt_sweep.iter().enumerate() {
+        let actual = heliacal::topo_alt_from_app_alt(alt, temp_e, pres_e);
+        assert_eq!(
+            actual.to_bits(),
+            expected.to_bits(),
+            "topo_alt_sweep[{i}][alt={alt},TempE={temp_e},PresE={pres_e}]: \
+             expected {expected:e}, got {actual:e}"
         );
     }
 }

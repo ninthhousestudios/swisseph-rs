@@ -691,6 +691,7 @@ Release notes, swephprg3 §28.3 (3.02.00) and §28.4 (3.01.01):
 | 28.3 m | `swe_nod_aps` with `SEFLG_SPEED` | **D63**, ported (261) |
 | 28.3 n | documentation | none |
 | not in the notes | heliacal `ObjectLoc` angle 4 | **D65**, ported (266) |
+| not in the notes | heliacal `TopoAltfromAppAlt` (swehel.c:456) calls `swi_calc_astronomical_refr`, ending in `/ 60.0`; the old inline copy ended in `* Min2Deg` | ported (280): `heliacal::topo_alt_from_app_alt` uses `azalt::calc_astronomical_refr`, removing the duplicated Sinclair formula. 1 ulp on ~6% of inputs, reaching `AppAltfromTopoAlt`, `vis_limit_mag`, `heliacal_pheno_ut` and the searches. No `Se2Semantics` switch: the 2.10.04 heliacal goldens pass unchanged. Bit for bit: `heliacal_internals::golden_topo_alt_sweep` (5646 cases) |
 
 Commits with C changes outside c9add29 (3.02.00): 2e44006 (D64), 7922b61 (D68), f36abaa (D63), 5a49a57
 (caches and `serr`, 28.4 c–e), 816e133 (swetest), 00ba789 (`SE3_NOBUILTIN`), 2b19744 (star data:

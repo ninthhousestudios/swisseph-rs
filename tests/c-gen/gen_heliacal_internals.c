@@ -170,6 +170,34 @@ static void print_app_alt(void) {
     printf("]");
 }
 
+/* ── TopoAltfromAppAlt sweep (swisseph-rs/280) ──────────────────────
+ * Dense apparent-altitude sweep, both refraction branches. C 3.02 TopoAltfromAppAlt
+ * ends in swi_calc_astronomical_refr's `/ 60.0` (the old copy used `* Min2Deg`, 1 ulp
+ * off for ~6% of inputs), so the Rust side is asserted bit for bit. */
+
+static void print_topo_alt_sweep(void) {
+    double temp_vals[] = {-10, 15, 35};
+    double pres_vals[] = {1013.25, 850};
+    int n_temp = sizeof(temp_vals)/sizeof(temp_vals[0]);
+    int n_pres = sizeof(pres_vals)/sizeof(pres_vals[0]);
+
+    printf("\"topo_alt_sweep\":[");
+    first_item = 1;
+
+    for (int ia = 0; ia <= 940; ia++) {
+        double alt = -3.5 + ia * 0.1;
+        for (int it = 0; it < n_temp; it++) {
+            for (int ip = 0; ip < n_pres; ip++) {
+                double topo = TopoAltfromAppAlt(alt, temp_vals[it], pres_vals[ip]);
+                comma();
+                printf("[%.17g,%.17g,%.17g,%.17g]\n",
+                       alt, temp_vals[it], pres_vals[ip], topo);
+            }
+        }
+    }
+    printf("]");
+}
+
 /* ── Optics battery ──────────────────────────────────────────────── */
 
 static void print_optic(void) {
@@ -564,6 +592,8 @@ int main(void) {
     print_airmass();
     printf(",");
     print_app_alt();
+    printf(",");
+    print_topo_alt_sweep();
     printf(",");
     print_optic();
     printf(",");

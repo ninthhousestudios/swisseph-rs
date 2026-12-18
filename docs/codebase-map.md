@@ -884,7 +884,9 @@ tests/
 │                          kR + kOZ + kW + ka at 1e-12); airmass battery 14 cases (AppAltO×Press,
 │                          asserts Airmass + Xext{rayleigh,water,aerosol} + Xlay_ozone); app_alt
 │                          battery 36 cases (alt×TempE×PresE, asserts AppAltfromTopoAlt +
-│                          TopoAltfromAppAlt at 1e-12); optic battery 20 cases (B×4 dobs configs
+│                          TopoAltfromAppAlt at 1e-12); topo_alt_sweep 5646 cases (AppAlt
+│                          -3.5..90 step 0.1 × TempE × PresE, TopoAltfromAppAlt bit for bit,
+│                          swisseph-rs/280); optic battery 20 cases (B×4 dobs configs
 │                          {default,age60,binocular,optical_params}, asserts CVA + PupilDia +
 │                          OpticFactor{intensity,background} at 1e-12); search battery 149 cases
 │                          (swisseph-rs/110, sub-task 7/8): find_conjunct_sun 144 cases (Moon..Pluto ×

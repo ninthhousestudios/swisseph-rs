@@ -164,7 +164,7 @@ pub fn refrac_extended(
 
 /// Sinclair's astronomical refraction formula (swecl.c:3124-3148). `inalt` is an *apparent*
 /// altitude.
-fn calc_astronomical_refr(inalt: f64, atpress: f64, attemp: f64) -> f64 {
+pub(crate) fn calc_astronomical_refr(inalt: f64, atpress: f64, attemp: f64) -> f64 {
     // 17.904104638432: chosen so the two branches are C0-continuous, not a rounded "15".
     let r = if inalt > 17.904104638432 {
         0.97 / (inalt * DEGTORAD).tan()

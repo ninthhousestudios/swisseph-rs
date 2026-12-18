@@ -11,7 +11,7 @@
 
 #![allow(clippy::too_many_arguments)]
 
-use crate::azalt::AzAltDir;
+use crate::azalt::{AzAltDir, calc_astronomical_refr};
 use crate::calc;
 use crate::config::TopoPosition;
 use crate::constants::{AST_OFFSET, DEGTORAD};
@@ -82,7 +82,6 @@ const C2K: f64 = 273.15; // [K]
 const LAPSE_SA: f64 = 0.0065; // [K/m] standard atmosphere
 
 const LOWEST_APP_ALT: f64 = -3.5; // [deg]
-const MIN2DEG: f64 = 1.0 / 60.0;
 
 const RA: f64 = crate::constants::EARTH_RADIUS; // [m] WGS84 equatorial radius (SE3 D46)
 
@@ -213,14 +212,8 @@ pub fn kelvin(temp: f64) -> f64 {
 /// altitude, given the effective temperature and pressure at the eye.
 pub fn topo_alt_from_app_alt(app_alt: f64, temp_e: f64, pres_e: f64) -> f64 {
     if app_alt >= LOWEST_APP_ALT {
-        let r = if app_alt > 17.904104638432 {
-            0.97 / (app_alt * DEGTORAD).tan()
-        } else {
-            (34.46 + 4.23 * app_alt + 0.004 * app_alt * app_alt)
-                / (1.0 + 0.505 * app_alt + 0.0845 * app_alt * app_alt)
-        };
-        let r = (pres_e - 80.0) / 930.0 / (1.0 + 0.00008 * (r + 39.0) * (temp_e - 10.0)) * r;
-        app_alt - r * MIN2DEG
+        // C 3.02 swehel.c:456 calls swi_calc_astronomical_refr (ends in `/ 60.0`).
+        app_alt - calc_astronomical_refr(app_alt, pres_e, temp_e)
     } else {
         app_alt
     }
