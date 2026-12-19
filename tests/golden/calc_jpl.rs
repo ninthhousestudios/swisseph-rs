@@ -80,14 +80,14 @@ fn golden_calc_jpl() {
 
         for k in 0..6 {
             let diff = (c.output[k] - result.data[k]).abs();
-            // Speed components: stateless deflection geometry differs from C's
-            // cached sun position by <1e-7 deg/day. SPEED3 has no file
-            // boundaries in JPL (single continuous file), so 1e-7 is tight.
+            // Speed components 1e-10: the deflection's light-time Sun retard matches
+            // C (swisseph-rs/289). SPEED3 has no file
+            // boundaries in JPL (single continuous file), so 1e-8 positions are tight.
             // Branches kept distinct to document each tolerance's rationale even
             // where the values currently coincide.
             #[allow(clippy::if_same_then_else)]
             let eps = if k >= 3 {
-                1e-7
+                1e-10
             } else if is_speed3 {
                 1e-8
             } else {

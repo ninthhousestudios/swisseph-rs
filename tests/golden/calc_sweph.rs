@@ -69,13 +69,13 @@ fn golden_calc_sweph() {
 
         for k in 0..6 {
             let diff = (c.output[k] - result.data[k]).abs();
-            // Speed components (k>=3): the stateless deflection geometry uses sun@t
-            // instead of C's globally-cached sun@(t-dt). The difference is <0.06 mas
-            // in speed — well below any practical significance. See swisseph-rs/41.
+            // Speeds 1e-10: the deflection retards the Sun by the light-time as C's
+            // swi_deflect_light does, which closed the old ~2e-8 deg/day residual
+            // (swisseph-rs/289). Worst remaining: Moon TRUEPOS, ~1e-11.
             // SPEED3 at the sepl_18 file boundary (2378496.5) needs no relaxation:
             // since C 2.10.04 every evaluation of one swe_calc picks its file by the
             // calc date (swisseph-rs/168), which the stateless port reproduces.
-            let eps = if k >= 3 { 1e-7 } else { 1e-10 };
+            let eps = 1e-10;
             if diff > eps {
                 failures.push(format!(
                     "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",

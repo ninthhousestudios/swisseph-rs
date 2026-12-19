@@ -104,6 +104,13 @@ degrees/day (0.06 mas) — roughly 500,000x below any practical astrological sig
 
 Golden test tolerance: 1e-7 degrees for speed components, 1e-10 for positions.
 
+**Not a stateless artifact for planets, asteroids and fictitious bodies on Swiss/JPL.** The ~2e-8
+deg/day residual there was a port bug: C's `swi_deflect_light` retards the Sun by the light-time
+(`xsun = sunbary - dt * sunbary'`) for Swiss/JPL, and `apparent_planet`/`apparent_fictitious`
+skipped it. With `deflect_light_sun_retarded` they match C SE3 bit for bit; `calc_sweph`,
+`calc_jpl`, `file_boundary`, `asteroid` and `fictitious` hold speeds to 1e-10 (swisseph-rs/289,
+same fix as pctr in swisseph-rs/201). A new deflection speed residual on those paths is a bug.
+
 ### 2. SE1 file boundaries — no longer a boundary (resolved by C 2.10.04)
 C 2.10.04 chooses the file for every evaluation of one `swe_calc` by the calc date plus a
 first-day rule, and is history-independent. `find_file_for_jd(files, body, jd, jd_calc)` ports

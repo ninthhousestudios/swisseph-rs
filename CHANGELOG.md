@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Apparent speeds of planets, asteroids and fictitious bodies on the Swiss and JPL backends now
+  match C exactly. Light deflection used the Sun at `t`, but C's `swi_deflect_light` uses the Sun at
+  `t - dt`, the light-time. Longitude, latitude and distance speeds were off by up to ~2e-8
+  deg/day; positions were not affected. Moshier is unchanged (swisseph-rs/289).
+
 ## 0.5.0 — 2026-12-19
 
 Companion crates: `swisseph-ffi` 0.5.0, `swetest` 0.4.0. `swisseph-rs-se3-data` stays at 0.1.0

@@ -78,7 +78,7 @@ fn check_cases<'a>(
             let eps = if is_jpl {
                 if k >= 3 { 1e-5 } else { 2e-6 }
             } else if k >= 3 {
-                1e-7
+                1e-10
             } else {
                 1e-9
             };

@@ -2355,14 +2355,14 @@ fn apparent_planet<P: PositionProvider>(
         xx[5] = 0.0;
     }
 
-    // Deflection
+    // Deflection. C's swi_deflect_light retards the barycentric Sun by the
+    // light-time for Swiss/JPL: q = xx + earth_bary - (sun_bary - dt * sun_speed).
+    // Without the retard the speeds were off by up to ~2e-8 deg/day
+    // (swisseph-rs/289). Moshier-Earth providers carry sun_bary = 0, where C
+    // skips the retard.
     if !flags.contains(CalcFlags::TRUEPOS) && !flags.contains(CalcFlags::NOGDEFL) {
-        let mut planet_helio_retarded = [0.0; 6];
-        for i in 0..3 {
-            planet_helio_retarded[i] = xx[i] + xobs_helio[i];
-            planet_helio_retarded[i + 3] = pos.planet_bary[i + 3];
-        }
-        deflect_light(&mut xx, &xobs_helio, &planet_helio_retarded, need_speed);
+        let sun_speed = [pos.sun_bary[3], pos.sun_bary[4], pos.sun_bary[5]];
+        deflect_light_sun_retarded(&mut xx, &xobs_helio, &sun_speed, dt, need_speed);
     }
 
     // Aberration
@@ -3679,12 +3679,10 @@ fn apparent_fictitious<P: PositionProvider>(
         for i in 0..6 {
             xobs_helio[i] = pos.earth_bary[i] - pos.sun_bary[i] + offset[i];
         }
-        let mut planet_helio = [0.0; 6];
-        for i in 0..3 {
-            planet_helio[i] = xx[i] + xobs_helio[i];
-            planet_helio[i + 3] = pdp_x[i + 3];
-        }
-        deflect_light(&mut xx, &xobs_helio, &planet_helio, need_speed);
+        // Swiss/JPL Sun retarded by the light-time, as in apparent_planet
+        // (swisseph-rs/289); zero for the Moshier Earth provider.
+        let sun_speed = [pos.sun_bary[3], pos.sun_bary[4], pos.sun_bary[5]];
+        deflect_light_sun_retarded(&mut xx, &xobs_helio, &sun_speed, dt, need_speed);
     }
 
     // Aberration (sweph.c:3521-3531) — xobs is original epoch, xobs2 is t-dt

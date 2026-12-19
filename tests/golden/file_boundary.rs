@@ -70,9 +70,8 @@ fn golden_file_boundary() {
         }
         for k in 0..6 {
             let diff = (c.output[k] - result.data[k]).abs();
-            // Positions 1e-10 as in calc_sweph; speeds 1e-7 for the documented
-            // deflection-speed geometry (CLAUDE.md <stateless_tolerance> §1).
-            let eps = if k < 3 { 1e-10 } else { 1e-7 };
+            // Positions and speeds 1e-10 as in calc_sweph (swisseph-rs/289).
+            let eps = 1e-10;
             if diff > eps {
                 failures.push(format!(
                     "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",
