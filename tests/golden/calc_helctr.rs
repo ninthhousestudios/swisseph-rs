@@ -46,7 +46,7 @@ fn body_from_c_id(id: i32) -> Body {
 /// 1760 cases; JPL rows skipped if de441.eph is absent.
 ///
 /// Heliocentric Sun is the origin (Sun relative to itself) → all-zero output. Positions eps 1e-9;
-/// speed eps 1e-7.
+/// speed eps 1e-10 (worst measured 3.0e-11, swisseph-rs/290).
 #[test]
 fn golden_calc_helctr() {
     let moshier = Ephemeris::new(crate::se2_config()).unwrap();
@@ -107,7 +107,7 @@ fn golden_calc_helctr() {
 
         for k in 0..6 {
             let diff = (c.output[k] - result.data[k]).abs();
-            let eps = if k >= 3 { 1e-7 } else { 1e-9 };
+            let eps = if k >= 3 { 1e-10 } else { 1e-9 };
             if diff > eps {
                 failures.push(format!(
                     "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e} > eps {eps:.1e}",

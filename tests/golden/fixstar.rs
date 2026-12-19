@@ -114,14 +114,15 @@ fn run_fixstar_cases(eph: &swisseph::Ephemeris, cases: &[FixstarCase]) {
                 let rel = expected.abs() * 1e-6;
                 (rel.max(1e-6), "AU_rel")
             } else if k == 5 {
-                // Distance speed: C says "speed is incorrect !!!" and stateless
-                // deflection adds additional error. Not meaningful to < ~0.1.
-                (0.1, "AU/day_dist")
+                // Distance speed (C: "speed is incorrect !!!"), but the port
+                // reproduces C's value: measured 0 (swisseph-rs/290).
+                (expected.abs() * 1e-12, "AU/day_dist")
             } else if k >= 3 {
+                // Measured 0 (swisseph-rs/290).
                 if is_radians {
-                    (1e-8, "rad/day")
+                    (2e-12, "rad/day")
                 } else {
-                    (1e-6, "deg/day")
+                    (1e-10, "deg/day")
                 }
             } else if is_radians {
                 (1e-10, "rad")

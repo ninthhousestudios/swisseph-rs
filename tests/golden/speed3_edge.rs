@@ -105,11 +105,15 @@ fn golden_speed3_edge() {
         let dt = swisseph::calc::speed3_interval(body, crate::se2_config().se2_semantics);
         let pos_eps = if moseph { MOSEPH_POS_EPS } else { 1e-10 };
         // A SPEED3 speed is (x2 - x0) / 2dt, so the position error budget of
-        // the two outer samples bounds it. SPEED speeds as file_boundary.
+        // the two outer samples bounds it. SPEED speeds as file_boundary (1e-10),
+        // except a Moshier redo: C's analytic speed carries the same mixed state
+        // as MOSEPH_POS_EPS (measured 2.5e-8, swisseph-rs/290).
         let speed_eps = if speed3 {
             2.0 * MOSEPH_POS_EPS / (2.0 * dt)
+        } else if moseph {
+            3e-8
         } else {
-            1e-7
+            1e-10
         };
         for k in 0..6 {
             let diff = (c.output[k] - r.data[k]).abs();

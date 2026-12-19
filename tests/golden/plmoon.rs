@@ -82,7 +82,7 @@ fn tolerance(k: usize, is_jpl: bool) -> f64 {
         // way — only the parent planet source differs).
         if k >= 3 { 1e-3 } else { 2e-4 }
     } else if k >= 3 {
-        1e-7
+        1e-10
     } else {
         1e-9
     }
@@ -283,7 +283,7 @@ fn plmoon_9099_sun_cob_cancelled() {
 // Moshier positions (equatorial-of-date vs J2000, niter=0 vs niter=1 light-time,
 // analytic vs re-evaluated speed). Worst case is Io (large planetocentric offset):
 // ~2.5e-2° position, ~7e-5 deg/day speed. All SWIEPH/JPLEPH paths match C at
-// 1e-9 / 1e-7 — this tolerance only applies to MOSEPH.
+// 1e-9 / 1e-10 — this tolerance only applies to MOSEPH.
 fn moseph_tolerance(k: usize) -> f64 {
     if k >= 3 { 1e-4 } else { 5e-2 }
 }
@@ -397,7 +397,7 @@ fn golden_plmoon_quirks() {
         // Rust: our output should match the C golden plain planet
         for k in 0..6 {
             let diff = (result.data[k] - plain.output[k]).abs();
-            let eps = if k >= 3 { 1e-7 } else { 1e-9 };
+            let eps = if k >= 3 { 1e-10 } else { 1e-9 };
             assert!(
                 diff <= eps,
                 "Rust vs C: {} output[{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",

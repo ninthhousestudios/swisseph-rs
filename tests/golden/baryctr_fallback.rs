@@ -61,10 +61,10 @@ fn baryctr_fallback_matches_c() {
                 // Moon/Mars are bitwise. Earth carries the pre-existing Moshier
                 // HELCTR Earth residual (~1e-13° position, ~3e-11°/day speed;
                 // C's HELCTR and fallback-BARYCTR Earth are identical), so it
-                // gets `calc_helctr`'s 1e-9 / 1e-7 tolerances.
+                // gets `calc_helctr`'s 1e-9 / 1e-10 tolerances.
                 let ok = if body == Body::Earth {
                     (0..6).all(|k| {
-                        (r.data[k] - c.output[k]).abs() <= if k >= 3 { 1e-7 } else { 1e-9 }
+                        (r.data[k] - c.output[k]).abs() <= if k >= 3 { 1e-10 } else { 1e-9 }
                     })
                 } else {
                     r.data == c.output

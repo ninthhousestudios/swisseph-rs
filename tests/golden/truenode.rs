@@ -61,7 +61,10 @@ fn make_eph(eph_name: &str, sid_mode: i32) -> Ephemeris {
 ///   follow-up); before the fix they silently fell back to traditional ayanamsa
 ///   subtraction because `calc_inner` returned an all-zero `x2000`.
 ///
-/// Positions eps 1e-9, speeds eps 1e-7 — except MOSEPH speeds, relaxed to 5e-6:
+/// Positions eps 1e-9, speeds eps 5e-9 (Swiss) and 5e-6 (MOSEPH). Swiss: C's speed
+/// differs from a central difference of its own cold positions by up to ~3.1e-9
+/// (OscuApogee, J2000; probed in swisseph-rs/290), the §3 cache effect below at
+/// the 1e-4-day Swiss interval; Rust matches the cold difference. MOSEPH:
 /// the osculating elements are built from a central difference over the wide
 /// 0.1-day Moshier interval whose off-center samples read C's global
 /// obliquity/nutation cache, a stateless-vs-stateful artifact (~0.013"/day) that
@@ -115,7 +118,7 @@ fn golden_truenode() {
         let moseph = c.eph_name == "MOSEPH";
         for k in 0..6 {
             let eps = if k >= 3 {
-                if moseph { 5e-6 } else { 1e-7 }
+                if moseph { 5e-6 } else { 5e-9 }
             } else {
                 1e-9
             };

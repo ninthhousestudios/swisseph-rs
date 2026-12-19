@@ -32,8 +32,8 @@ const FIRST_DAY_WINDOW: f64 = 0.3;
 /// Known C mixed-state divergence bound on positions in the window (measured 1.03e-8).
 const WINDOW_POS_EPS: f64 = 2e-8;
 /// Window bound on SPEED speeds: C's analytic Moshier speed after the aborted
-/// SWIEPH pass.
-const WINDOW_SPEED_EPS: f64 = 1e-7;
+/// SWIEPH pass, the same mixed-state divergence as the positions (measured 1.04e-8).
+const WINDOW_SPEED_EPS: f64 = 2e-8;
 /// Speed bound for SPEED3 results computed by Moshier: Rust's pure-Moshier
 /// Moon SPEED3 at 1800 differs from C's pure-Moshier by 1.2e-7 independent of
 /// file selection (no file involved), just above the calc golden's 1e-7. This
@@ -186,12 +186,12 @@ fn golden_partial_install() {
             flags.contains(CalcFlags::SPEED3) && r.flags_used.contains(CalcFlags::MOSEPH);
         for k in 0..6 {
             let diff = (c.output[k] - r.data[k]).abs();
-            // As file_boundary: positions 1e-10, speeds 1e-7 (CLAUDE.md
-            // <stateless_tolerance> §1).
+            // As file_boundary: positions and speeds 1e-10 (worst speed 4.5e-11,
+            // swisseph-rs/290).
             let eps = match (k < 3, moseph_speed3) {
                 (true, _) => 1e-10,
                 (false, true) => MOSEPH_SPEED3_EPS,
-                (false, false) => 1e-7,
+                (false, false) => 1e-10,
             };
             if diff > eps {
                 failures.push(format!(

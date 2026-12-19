@@ -86,7 +86,8 @@ fn golden_helctr_aberr() {
         }
         for k in 0..6 {
             let diff = (c.output[k] - result.data[k]).abs();
-            let eps = if k >= 3 { 1e-7 } else { 1e-9 };
+            // Speeds match C exactly (swisseph-rs/290 measured 0).
+            let eps = if k >= 3 { 1e-10 } else { 1e-9 };
             if diff > eps {
                 failures.push(format!(
                     "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e} > eps {eps:.1e}",

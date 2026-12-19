@@ -36,9 +36,12 @@ fn tolerance(kind: &str, body: Body, flags: CalcFlags) -> (f64, f64) {
         ("MOS", Body::PlanetMoon(_)) => (5e-2, 1e-4),
         // After a light-time-point fallback C's deflection reads the stale JPL Sun
         // (psdp->x) left by the successful tjd evaluation: ~2e-9 deg for Mars. The
-        // NOGDEFL cases match at 1e-9, isolating the residue to deflection.
-        ("MOS", _) if !flags.contains(CalcFlags::NOGDEFL) => (5e-9, 1e-7),
-        _ => (1e-9, 1e-7),
+        // NOGDEFL cases match at 1e-9, isolating the residue to deflection. Speed
+        // residue up to 1.4e-8 (Mars).
+        ("MOS", _) if !flags.contains(CalcFlags::NOGDEFL) => (5e-9, 2e-8),
+        // Worst speed 4.1e-10: the JPL TrueNode, C's osculating speed vs its own
+        // cold positions (truenode.rs); everything else <= 6.3e-11 (swisseph-rs/290).
+        _ => (1e-9, 1e-9),
     }
 }
 

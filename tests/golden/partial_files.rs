@@ -112,16 +112,24 @@ fn golden_partial_files() {
                 r.flags_used.bits()
             ));
         }
-        // calc_sweph's tolerances: positions 1e-10, speeds 1e-7 (CLAUDE.md
-        // <stateless_tolerance> §1). The osculating node/apogee on the Moshier
-        // fallback carry the documented Moshier speed artifact (§3, 5e-6).
-        let moshier_osc = matches!(body, Body::TrueNode | Body::OscuApogee)
-            && r.flags_used.contains(CalcFlags::MOSEPH);
+        // calc_sweph's tolerances: positions and speeds 1e-10 (worst speed 3.5e-11,
+        // swisseph-rs/290). On the Moshier fallback the osculating node/apogee carry
+        // the documented Moshier speed artifact (CLAUDE.md <stateless_tolerance> §3,
+        // 5e-6), and a SPEED3 Moon carries partial_install's MOSEPH_SPEED3_EPS
+        // parabola amplification (measured 5.0e-8). On Swiss the node/apogee speed
+        // carries the same §3 cache effect at the 1e-4-day interval: C's speed vs a
+        // central difference of its own cold positions differs by 4.1e-8 (apogee,
+        // jd 2378526.5, probed in swisseph-rs/290); Rust equals the cold difference.
+        let moseph = r.flags_used.contains(CalcFlags::MOSEPH);
+        let osc = matches!(body, Body::TrueNode | Body::OscuApogee);
+        let moshier_speed3 = moseph && flags.contains(CalcFlags::SPEED3);
         for k in 0..6 {
-            let eps = match (k < 3, moshier_osc) {
-                (true, _) => 1e-10,
-                (false, true) => 5e-6,
-                (false, false) => 1e-7,
+            let eps = match (k < 3, osc, moseph, moshier_speed3) {
+                (true, ..) => 1e-10,
+                (false, true, true, _) => 5e-6,
+                (false, true, false, _) => 5e-8,
+                (false, false, _, true) => 1e-7,
+                (false, false, _, false) => 1e-10,
             };
             let diff = (r.data[k] - c.output[k]).abs();
             if diff > eps {

@@ -46,8 +46,8 @@ struct Data {
 }
 
 const POS_EPS: f64 = 1e-9;
-/// Deflection-speed class (CLAUDE.md <stateless_tolerance> section 1).
-const SPD_EPS: f64 = 1e-7;
+/// Planet and fixed-star speeds match C (swisseph-rs/289; measured 0, swisseph-rs/290).
+const SPD_EPS: f64 = 1e-10;
 
 /// Planetocentric retarded-time class (tests/golden/pctr.rs, swisseph-rs/99).
 const PCTR_EPS: f64 = 3e-8;

@@ -102,7 +102,15 @@ earlier in the same `swe_calc` call. The stateless Rust version constructs the d
 geometry from explicitly-passed parameters. The resulting speed values differ by up to ~1e-7
 degrees/day (0.06 mas) — roughly 500,000x below any practical astrological significance.
 
-Golden test tolerance: 1e-7 degrees for speed components, 1e-10 for positions.
+No golden suite relies on this 1e-7 deflection tolerance any more (swisseph-rs/290 measured each
+one and tightened it). The 1e-7-class speed tolerances that remain have mechanisms of their own:
+Moshier SPEED3 parabola amplification (`calc`, `calc_topo` Moshier Moon, `partial_files`/
+`partial_install` Moshier SPEED3, `ayanamsa_calc` speed3), Moshier asteroid/fictitious
+(`asteroid`, `fictitious`, `jpl_moshier_fallback`), and the sidereal x2000 projection
+(`mean_elements`). Swiss/JPL/fixstar speeds hold to 1e-10, except the cases with a named
+mechanism: §3 osculating node/apogee, the C mixed-state Moshier redo in the `partial_install`/
+`speed3_edge` first-day window (2e-8 / 3e-8), stale JPL Sun deflection after a light-time
+fallback (`jpl_moshier_fallback`, 2e-8), and SPEED3 1-2 ulp amplification (`fixstar_aya_boundary`, 2e-9).
 
 **Not a stateless artifact for planets, asteroids and fictitious bodies on Swiss/JPL.** The ~2e-8
 deg/day residual there was a port bug: C's `swi_deflect_light` retards the Sun by the light-time
@@ -121,7 +129,7 @@ Do not reintroduce a boundary tolerance: a boundary failure is a selection bug. 
 ### 3. Osculating node/apogee SPEED with the Moshier backend (< 4e-6 deg/day)
 `Body::TrueNode`/`Body::OscuApogee` (C `lunar_osc_elem`) build their speed from a central
 difference of the node/apogee POSITION over the wide 0.1-day Moshier interval (`NODE_CALC_INTV_MOSH`;
-the Swiss/JPL backends use a 1e-4-day interval and are unaffected). C's off-center samples read its
+the Swiss/JPL backends use 1e-4 days). C's off-center samples read its
 GLOBAL obliquity/nutation cache, which rounds slightly differently than a clean per-epoch
 recomputation — so C's own node speed does not even match a finite difference of C's own node
 POSITIONS (verified: at jd=2305447.5 C's internal ecliptic-cartesian node speed is -3.36864e-6 vs
@@ -129,8 +137,14 @@ POSITIONS (verified: at jd=2305447.5 C's internal ecliptic-cartesian node speed 
 nutation fresh and consistently, matching C's node/apogee POSITIONS bit-for-bit (1e-9) but differing
 on the Moshier SPEED by up to ~3.6e-6 deg/day (≈0.013"/day — astronomically negligible).
 
-Golden test tolerance (`tests/golden/truenode.rs`): Moshier node/apogee speeds relaxed to 5e-6;
-Swiss speeds stay at 1e-7; all positions 1e-9. (swisseph-rs/84)
+The Swiss/JPL backends carry the same effect at their 1e-4-day interval. At J2000 C's
+OscuApogee speed is 3.06e-9 off a central difference of C's own cold positions, and at jd 2378526.5
+it is 4.12e-8 off. Rust equals the cold difference in both cases (C probe, swisseph-rs/290). The node
+stays under 4e-10. The apogee is the sensitive one.
+
+Golden test tolerances: Moshier node/apogee speeds 5e-6. Swiss speeds are 5e-9 in `truenode` and
+`ephemeris_fallback_se3`, 5e-8 in `partial_files`, 1e-9 in `jpl_moshier_fallback`.
+All positions 1e-9. (swisseph-rs/84)
 
 ### 4. `swe_nod_aps` + SPEED after a JPL Horizons `swe_calc` (C-only, not a library tolerance)
 `swe_nod_aps` strips JPLHOR/JPLHOR_APPROX/DPSIDEPS_1980 (swecl.c:5121), so with a cold cache its

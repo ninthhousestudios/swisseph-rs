@@ -143,11 +143,10 @@ fn golden_fixstar_ayanamsa_calc_sidereal() {
                     ));
                 }
                 // Longitude speed exercises the fixed-star ayanamsa speed path
-                // (daya speed feeding apply_sidereal). Finite-difference vs C, so
-                // a looser tolerance than position, matching the fixstar speed tol.
+                // (daya speed feeding apply_sidereal). Measured 4.4e-16 (swisseph-rs/290).
                 let lon_sp = result.data[3];
                 let sp_diff = (lon_sp - c.lon_speed).abs();
-                if sp_diff > 1e-6 {
+                if sp_diff > 1e-10 {
                     failures.push(format!(
                         "{label}: lon_speed expected {:.17e}, got {:.17e}, diff {sp_diff:.3e}",
                         c.lon_speed, lon_sp

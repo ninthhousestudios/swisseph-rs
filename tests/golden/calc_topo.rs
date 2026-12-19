@@ -119,7 +119,8 @@ fn golden_calc_topo() {
             let speed_eps = if c.ephemeris == "moshier" && c.flag_name == "speed" {
                 2e-7
             } else {
-                1e-7
+                // Every other branch: worst 2.2e-11 (Moshier NOABERR Moon), swisseph-rs/290.
+                1e-10
             };
             let eps = if k < 3 { 1e-9 } else { speed_eps };
             if diff > eps {

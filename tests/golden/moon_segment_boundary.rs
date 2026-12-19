@@ -62,8 +62,8 @@ fn golden_moon_segment_boundary() {
             .unwrap_or_else(|e| panic!("{} jd={}: {e}", c.flag_name, c.jd));
         for k in 0..6 {
             let diff = (c.output[k] - r.data[k]).abs();
-            // As file_boundary.rs: positions 1e-10, speeds 1e-7.
-            let eps = if k < 3 { 1e-10 } else { 1e-7 };
+            // As file_boundary.rs: positions and speeds 1e-10 (worst speed 4.5e-11).
+            let eps = 1e-10;
             if diff > eps {
                 failures.push(format!(
                     "{} {:.6} {:+.1} s {} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",

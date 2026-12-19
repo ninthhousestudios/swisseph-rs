@@ -91,9 +91,13 @@ fn golden_fixstar_aya_boundary() {
         for k in 0..6 {
             let diff = (c.output[k] - result.data[k]).abs();
             max[k] = max[k].max(diff);
-            // Same tolerances as file_boundary.rs: positions 1e-10, speeds 1e-7
-            // (deflection-speed geometry, CLAUDE.md <stateless_tolerance> §1).
-            let eps = if k < 3 { 1e-10 } else { 1e-7 };
+            // Positions and SPEED speeds 1e-10 (worst speed 2.8e-11). SPEED3 speeds
+            // 2e-9: the outer samples' longitudes differ from C by 1-2 ULP, which
+            // the (x2 - x0) / 2dt quotient turns into 5.7e-10 / 1.14e-9 (swisseph-rs/290).
+            let eps = match (k < 3, c.flag_name == "speed3") {
+                (true, _) | (false, false) => 1e-10,
+                (false, true) => 2e-9,
+            };
             if diff > eps {
                 failures.push(format!(
                     "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",

@@ -76,23 +76,13 @@ fn golden_calc_jpl() {
         };
 
         let label = format!("case {i} {} jd={:.1} {}", c.body_name, c.jd, c.flag_name);
-        let is_speed3 = flags.contains(CalcFlags::SPEED3);
 
         for k in 0..6 {
             let diff = (c.output[k] - result.data[k]).abs();
             // Speed components 1e-10: the deflection's light-time Sun retard matches
-            // C (swisseph-rs/289). SPEED3 has no file
-            // boundaries in JPL (single continuous file), so 1e-8 positions are tight.
-            // Branches kept distinct to document each tolerance's rationale even
-            // where the values currently coincide.
-            #[allow(clippy::if_same_then_else)]
-            let eps = if k >= 3 {
-                1e-10
-            } else if is_speed3 {
-                1e-8
-            } else {
-                1e-8
-            };
+            // C (swisseph-rs/289). Positions 1e-8, SPEED3 included: JPL is one
+            // continuous file, so a SPEED3 stencil crosses no file boundary.
+            let eps = if k >= 3 { 1e-10 } else { 1e-8 };
             if diff > eps {
                 failures.push(format!(
                     "{label} [{k}]: expected {:.15e}, got {:.15e}, diff {diff:.3e}",

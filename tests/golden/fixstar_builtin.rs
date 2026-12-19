@@ -51,7 +51,7 @@ fn golden_fixstar_builtin() {
                     let eps = match k {
                         0 | 1 => 1e-9,
                         2 => 1e-12 * want.abs(),
-                        _ => 1e-7,
+                        _ => 1e-10,
                     };
                     if diff > eps {
                         failures.push(format!("'{star}' [{k}]: diff {diff:.3e}"));

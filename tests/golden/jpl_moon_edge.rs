@@ -50,7 +50,8 @@ fn jpl_moon_at_de_start_edge_matches_c() {
         let r = res.unwrap_or_else(|e| panic!("{label}: C succeeds, got {e}"));
         assert_eq!(r.flags_used.bits() as i32, c.retflag, "{label}: retflag");
         for k in 0..6 {
-            let eps = if k < 3 { 1e-9 } else { 1e-7 };
+            // Speeds match C exactly (swisseph-rs/290 measured 0).
+            let eps = if k < 3 { 1e-9 } else { 1e-10 };
             super::assert_f64_eps(&format!("{label}[{k}]"), c.output[k], r.data[k], eps);
         }
         oks += 1;

@@ -435,8 +435,11 @@ fn golden_ephemeris_fallback_se3() {
             let eps = if c.func == "nodaps" {
                 let point = ["asc", "desc", "peri", "aphe"][k / 6];
                 crate::nodaps::osc_tolerance(point, k % 6, body, flags)
+            } else if k >= 3 && matches!(body, Body::TrueNode | Body::OscuApogee) {
+                // C's osculating speed vs its own cold positions (truenode.rs, measured 3.1e-9).
+                5e-9
             } else if k >= 3 {
-                1e-7
+                1e-10
             } else {
                 1e-9
             };

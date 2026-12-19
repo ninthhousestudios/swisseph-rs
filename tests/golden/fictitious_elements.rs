@@ -38,7 +38,7 @@ fn load() -> Vec<Case> {
 }
 
 /// Golden test for resolved elements (bitwise-exact for pure arithmetic)
-/// and osc_el_plan output (1e-9 position, 1e-7 velocity).
+/// and osc_el_plan output (1e-9 position, 1e-10 velocity).
 #[test]
 fn golden_fictitious_elements() {
     let cases = load();
@@ -100,7 +100,7 @@ fn golden_fictitious_elements() {
         .unwrap_or_else(|e| panic!("{label}: osc_el_plan failed: {e}"));
 
         let pos_eps = 1e-9;
-        let vel_eps = 1e-7;
+        let vel_eps = 1e-10;
 
         for i in 0..3 {
             let comp = ["x", "y", "z"][i];
