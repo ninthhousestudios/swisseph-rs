@@ -39,22 +39,19 @@ impl<'a> Reader<'a> {
     }
 
     fn read_i16(&mut self) -> Result<i16, Error> {
-        self.ensure(2)?;
-        let bytes: [u8; 2] = self.data[self.pos..self.pos + 2].try_into().unwrap();
+        let bytes: [u8; 2] = byte_array(self.data, self.pos)?;
         self.pos += 2;
         Ok(self.order.read_i16(bytes))
     }
 
     fn read_i32(&mut self) -> Result<i32, Error> {
-        self.ensure(4)?;
-        let bytes: [u8; 4] = self.data[self.pos..self.pos + 4].try_into().unwrap();
+        let bytes: [u8; 4] = byte_array(self.data, self.pos)?;
         self.pos += 4;
         Ok(self.order.read_i32(bytes))
     }
 
     fn read_f64(&mut self) -> Result<f64, Error> {
-        self.ensure(8)?;
-        let bytes: [u8; 8] = self.data[self.pos..self.pos + 8].try_into().unwrap();
+        let bytes: [u8; 8] = byte_array(self.data, self.pos)?;
         self.pos += 8;
         Ok(self.order.read_f64(bytes))
     }
@@ -227,11 +224,19 @@ fn extract_asteroid_name(line: &[u8], ipl0: i32, name_field_30: &[u8]) -> String
     name
 }
 
+/// Copy `N` bytes starting at `pos` into an array; a short file is `Error::FileFormat`.
+fn byte_array<const N: usize>(data: &[u8], pos: usize) -> Result<[u8; N], Error> {
+    pos.checked_add(N)
+        .and_then(|end| data.get(pos..end))
+        .and_then(|s| <[u8; N]>::try_from(s).ok())
+        .ok_or_else(|| Error::FileFormat("unexpected end of file".into()))
+}
+
 fn detect_byte_order(data: &[u8], offset: usize) -> Result<ByteOrder, Error> {
     if offset + 4 > data.len() {
         return Err(Error::FileFormat("file too short for endian test".into()));
     }
-    let bytes: [u8; 4] = data[offset..offset + 4].try_into().unwrap();
+    let bytes: [u8; 4] = byte_array(data, offset)?;
     if u32::from_le_bytes(bytes) == ENDIAN_TEST {
         Ok(ByteOrder::Little)
     } else if u32::from_be_bytes(bytes) == ENDIAN_TEST {

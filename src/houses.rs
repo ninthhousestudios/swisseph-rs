@@ -2831,8 +2831,8 @@ pub fn house_pos(
     // either (it just skips the shortcut and proceeds into the switch with dsun=0).
     let precheck = houses_armc(armc, geolat, eps, hsys, sundec).ok();
     if let Some(ref r) = precheck {
-        for i in 1..=12usize {
-            if diff_degrees(xpin[0], r.cusps[i]).abs() < MILLIARCSEC && xpin[1] == 0.0 {
+        for (i, &cusp) in r.cusps.iter().enumerate().take(13).skip(1) {
+            if diff_degrees(xpin[0], cusp).abs() < MILLIARCSEC && xpin[1] == 0.0 {
                 return Ok(i as f64);
             }
         }

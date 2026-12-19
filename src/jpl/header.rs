@@ -50,27 +50,16 @@ impl<'a> Reader<'a> {
         Self { data, pos, order }
     }
 
-    /// Internal: check that at least `n` bytes remain from the current position.
-    pub(super) fn ensure(&self, n: usize) -> Result<(), Error> {
-        if self.pos + n > self.data.len() {
-            Err(Error::FileFormat("unexpected end of file".into()))
-        } else {
-            Ok(())
-        }
-    }
-
     /// Internal: read and advance past a 4-byte integer.
     pub(super) fn read_i32(&mut self) -> Result<i32, Error> {
-        self.ensure(4)?;
-        let bytes: [u8; 4] = self.data[self.pos..self.pos + 4].try_into().unwrap();
+        let bytes: [u8; 4] = byte_array(self.data, self.pos)?;
         self.pos += 4;
         Ok(self.order.read_i32(bytes))
     }
 
     /// Internal: read and advance past an 8-byte float.
     pub(super) fn read_f64(&mut self) -> Result<f64, Error> {
-        self.ensure(8)?;
-        let bytes: [u8; 8] = self.data[self.pos..self.pos + 8].try_into().unwrap();
+        let bytes: [u8; 8] = byte_array(self.data, self.pos)?;
         self.pos += 8;
         Ok(self.order.read_f64(bytes))
     }
@@ -100,6 +89,14 @@ pub struct JplHeader {
     pub ncoeffs: usize,
 }
 
+/// Copy `N` bytes starting at `pos` into an array; a short file is `Error::FileFormat`.
+fn byte_array<const N: usize>(data: &[u8], pos: usize) -> Result<[u8; N], Error> {
+    pos.checked_add(N)
+        .and_then(|end| data.get(pos..end))
+        .and_then(|s| <[u8; N]>::try_from(s).ok())
+        .ok_or_else(|| Error::FileFormat("unexpected end of file".into()))
+}
+
 /// Detect byte order by reading ss[2] (segment length in days) at file offset 2668.
 /// JPL files have no magic number; endianness is detected by value plausibility.
 /// ss[2] must lie in [1.0, 200.0] days. (swejpl.c:217–226)
@@ -108,7 +105,7 @@ fn detect_byte_order(data: &[u8]) -> Result<ByteOrder, Error> {
         return Err(Error::FileFormat("file too short for JPL header".into()));
     }
     // ss[2] starts at offset 2652 + 2*8 = 2668
-    let b: [u8; 8] = data[2668..2676].try_into().unwrap();
+    let b: [u8; 8] = byte_array(data, 2668)?;
     let ss2_le = f64::from_le_bytes(b);
     if (1.0..=200.0).contains(&ss2_le) {
         return Ok(ByteOrder::Little);

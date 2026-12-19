@@ -2104,8 +2104,8 @@ impl Ephemeris {
             crate::sidereal_time::sidereal_time0(t_ut, eps_true, dpsi_deg, &eff) * 15.0 + geolon,
         );
 
-        let x0 = if starname.is_some_and(|s| !s.is_empty()) {
-            self.fixstar2(starname.unwrap(), t_et, flags)?.1
+        let x0 = if let Some(star) = starname.filter(|s| !s.is_empty()) {
+            self.fixstar2(star, t_et, flags)?.1
         } else {
             self.calc(t_et, body, flags)?
         };
@@ -2812,6 +2812,10 @@ impl Ephemeris {
         Ok((file, sei_id))
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "backend dispatch: jd/jd_calc/body/eps/flags/models/config are independent inputs, mirrors C sweph()"
+    )]
     fn calc_body_moshier(
         &self,
         jd_tt: f64,
@@ -2879,6 +2883,10 @@ impl Ephemeris {
     }
 
     #[cfg(feature = "swisseph-files")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "backend dispatch: jd/jd_calc/body/eps/flags/models/config are independent inputs, mirrors C sweph()"
+    )]
     fn calc_body_sweph(
         &self,
         jd_tt: f64,
@@ -2957,6 +2965,10 @@ impl Ephemeris {
     }
 
     #[cfg(feature = "jpl")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "backend dispatch: jd/jd_calc/body/eps/flags/models/config are independent inputs, mirrors C sweph()"
+    )]
     fn calc_body_jpl(
         &self,
         jd_tt: f64,
@@ -3102,6 +3114,10 @@ impl Ephemeris {
 
     /// Fetch the three light-time-corrected moon samples for one backend
     /// (D.1 loop body, sweph.c:5251-5357). Only `[istart..=2]` are populated.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one D.1 loop body of C lunar_osc_elem (sweph.c:5251-5357); its locals are the inputs"
+    )]
     fn fetch_osc_samples(
         &self,
         source: EphemerisSource,

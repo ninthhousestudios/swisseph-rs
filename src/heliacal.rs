@@ -2686,7 +2686,7 @@ pub fn get_heliacal_day(
             dgeo,
             datm,
         );
-        match sun_result {
+        let mut tret = match sun_result {
             Err(Error::CircumpolarBody) => {
                 retval_old = -2;
                 tday += daystep * direct_day;
@@ -2694,9 +2694,8 @@ pub fn get_heliacal_day(
                 continue;
             }
             Err(e) => return Err(e),
-            Ok(_) => {}
-        }
-        let mut tret = sun_result.unwrap();
+            Ok(t) => t,
+        };
 
         let vlm = vis_limit_mag(eph, tret, dgeo, datm, dobs, object_name, epheflag, helflag)?;
 

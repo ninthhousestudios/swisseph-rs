@@ -127,8 +127,7 @@ impl StarCatalog {
         }
 
         // Wildcard mode: ends with '%'
-        if normalized.ends_with('%') {
-            let prefix = &normalized[..normalized.len() - 1];
+        if let Some(prefix) = normalized.strip_suffix('%') {
             for star in &self.named_records {
                 if star.skey.starts_with(prefix) {
                     return Ok(star.clone());

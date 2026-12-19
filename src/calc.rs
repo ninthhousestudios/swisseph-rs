@@ -2976,6 +2976,10 @@ pub fn calc_planet_sweph(
 /// Computes the Sun's (or, with `is_earth`, Earth's) apparent position using
 /// the Swiss Ephemeris (.se1) file backend.
 #[cfg(feature = "swisseph-files")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mirrors C sweph() for the Sun/Earth: separate planet and moon file sets plus the calc inputs"
+)]
 pub fn calc_sun_sweph(
     jd: f64,
     jd_calc: f64,
