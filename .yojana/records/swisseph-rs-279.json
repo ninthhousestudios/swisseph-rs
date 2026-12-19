@@ -1,0 +1,85 @@
+{
+  "id": "01a289b0-d6ba-76b0-bf35-d0b91852a79b",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/279",
+  "sequence_number": 279,
+  "title": "house_pos D/O/S: compute the MC as swe_degnorm(swi_armc_to_mc()) like C 3.02 (last-digit, SE3 3.02.00 §28.3 e)",
+  "description": "Found by the pre-0.5.0 diff audit. C 3.02 swehouse.c hpos_A:3201 and hpos_O:3225 now use `swe_degnorm(swi_armc_to_mc(armc, eps))`, with no normalisation before the +180; C's own comment says \"until 3.01 own copy armc_to_mc() (other rounding)\". The port's `armc_to_mc_house_pos` (src/houses.rs:2564; used at ~2899 for the 'D' group and ~2944 for 'O'/'S') is still the 3.01 copy, which normalises before the +180. It differs for ARMC in (90, 180): up to 8.5e-14 deg in the MC, about 4e-15 houses. This agrees with note 28.3 e's <= 4.4e-15.\n\n§12 marked this \"none: below the golden epsilon\". But the fix is one line, and pure math should be bit-exact (CLAUDE.md testing rule). `mc_like` (houses.rs:484) is already the right expression.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "New house_pos golden with ARMC in (90,180) matches C 2b19744 bit for bit"
+    },
+    {
+      "done": true,
+      "text": "Delta doc 28.3 e row updated"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. Replace armc_to_mc_house_pos with mc_like(armc, cosd(eps)), plus degnorm if mc_like doesn't normalise. Decide whether SE2 needs the old bits: house_pos has no se2 argument, so check whether any 2.10.04 golden is bit-exact here (tolerance is 1e-7, so probably not) before adding a gate.\n2. Add a bit-exact (or 1e-15) se3 golden: house_pos with ARMC in (90, 180), systems EqualMC/Porphyry/Sripati, xpin off the cusps.\n3. Update the 28.3 e row in the delta doc.",
+  "execution_record": "Replaced armc_to_mc_house_pos with house_pos_mc = mc_like(armc, cosd(eps)), unconditionally: no se2 golden covers house_pos, since the house_pos section is in the se3 houses_files half. New section house_pos_mc in gen_houses.c: D/O/S x 6 ARMCs x 2 geolats x 3 xpins = 108 cases, checked bit for bit. With the old code the test fails by 1 ULP (case 1, D armc=91). Surprise: ../swisseph3 had moved to 44da1c6 since the last regen, so houses_files.json is now stamped 44da1c6. That commit only adds comment lines to ephe/optional/sefstars.txt, so the library is identical to 2b19744. The regen only added lines to the existing JSON.",
+  "reproduction": null,
+  "root_cause": "The port's house_pos copied C 2.10's static armc_to_mc(), which runs swe_degnorm on the atand result before adding 180 and then again after. C 3.02 hpos_A/hpos_O switched to swe_degnorm(swi_armc_to_mc()), which normalizes only after the +180. For ARMC in (90, 180) the two orders round the last bit of the MC differently, and that changes hpos for D, O and S by one ULP.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "302ac5a"
+    }
+  ],
+  "files": [
+    "src/houses.rs",
+    "tests/golden/houses.rs",
+    "docs/c-ref-se3-delta.md"
+  ],
+  "tags": [
+    "se3-302",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1797606397626,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 279
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797607263560,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797607410522,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797606397626,
+  "updated_at": 1797607410522,
+  "completed_at": 1797607410522,
+  "edges": [
+    {
+      "id": "01a289b1-1dbc-75d3-abd6-0741fbf1d222",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/273",
+      "target": "swisseph-rs/279",
+      "note": null,
+      "created_at": 1797606415804
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "id": "01a25c07-bc29-754b-8695-08f346a09b2b",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/257",
+  "sequence_number": 257,
+  "title": "swetest test missing_swiss_file_notice_always_survives fails under --all-features (embedded-ephe)",
+  "description": "`cargo test -p swetest --all-features missing_swiss_file_notice` fails (serr.rs ~683: left None, right Some(\"SwissEph file 'sepl_18.se1' not found ... using Moshier eph.; \")). It also fails at 1bb3bcc, before swisseph-rs/256. Likely mechanism: with embedded-ephe an empty -edir is valid and the embedded sepl_18.se3 serves J2000, so the 2.10.04 missing-file notice the test expects never appears. Fix is probably to cfg-gate the test on not(feature = \"embedded-ephe\"), or to assert the embedded behaviour there. Test-only: swetest output against C is a probe, not a target.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Gated the test with #[cfg(not(feature = \"embedded-ephe\"))] and added embedded_data_leaves_no_missing_file_notice, which asserts no notice for -p0, -pmy and -pt from an empty dir and for -p0 from a sepl_18.se1-only dir. swetest passes 38/38 under default features and under --all-features; the clippy count is unchanged (18).",
+  "reproduction": null,
+  "root_cause": "The test assumes no data file serves J2000 when -edir is empty or holds only sepl_18.se1. With embedded-ephe, Ephemeris accepts any directory and serves J2000 planets and Moon from the compiled-in sepl_18.se3, so the 2.10.04 \"SwissEph file ... not found / using Moshier eph.\" notice never occurs. The test was never run under --all-features before.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "b56f465"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "swetest",
+    "embedded-ephe",
+    "tests"
+  ],
+  "history": [
+    {
+      "ts": 1796840340521,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 257
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796840394546,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796840430271,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796840340521,
+  "updated_at": 1796840430271,
+  "completed_at": 1796840430271,
+  "edges": []
+}

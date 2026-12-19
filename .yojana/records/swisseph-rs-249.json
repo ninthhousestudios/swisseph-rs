@@ -1,0 +1,95 @@
+{
+  "id": "01a2574c-edb0-7009-b35b-2ba844bcbe98",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/249",
+  "sequence_number": 249,
+  "title": "Golden suite: SE3 ephemeris fallback errors vs C SE3 (D52, D53, D56)",
+  "description": "Depends on the ephemeris_fallback implementation task (filed alongside, from swisseph-rs/239). New se3 golden suite generated from C SE3: for the inputs the se2-pinned fallback suites (baryctr_fallback, nodaps_bar_fallback, pctr_fallback, jpl_moshier_fallback, partial_files, partial_install) exercise, C SE3 returns ERR; assert Rust returns the matching Err variant (EphemerisNotAvailable / BeyondEphemerisLimits) under default semantics. Include: JPL file missing (Err) vs barycentric Sun JPL-missing (Swiss result matches C SE3 at standard tolerances); Swiss date beyond files; missing Moon file for TrueNode/OscuApogee; asteroid and fictitious with missing files; Ceres..Vesta outside -7800..8400 (D56). Where the generator needs files absent, follow partial_files' cfg(not(embedded-ephe)) pattern. See docs/golden-testing.md.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "C SE3 generator emits ERR cases for each D52(2)/D53/D56 path"
+    },
+    {
+      "done": true,
+      "text": "Rust se3 suite asserts the error variant per case and the barycentric-Sun Swiss fallback value"
+    },
+    {
+      "done": true,
+      "text": "Suite passes under default features and is skipped correctly under embedded-ephe where blocks get filled"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "New gen_ephemeris_fallback_se3.c (410 cases: calc/pctr/nod_aps OSCU_BAR × scenarios se3-install, empty dir, jpl_missing, de200) + golden_ephemeris_fallback_se3 in tests/golden/ephemeris_fallback_se3.rs. No library change was needed. The surprises all came from the port's error-variant conventions, and the test maps them explicitly:\n(1) An empty dir without embedded-ephe errors with EphemerisNotAvailable through check_source_served, not BeyondEphemerisLimits. C SE3 always has the built-in 1200-2400 data, so its J2000 OK rows are skipped without the feature (24 rows) and compared with it. The AC had expected the reverse: rows skipped under embedded-ephe. But C SE3 has the same built-in data, so under embedded-ephe C and the port agree.\n(2) The port opens numbered-asteroid files only when declared in asteroid_numbers. Declared but missing, Ephemeris::new fails with FileNotFound.\n(3) An asteroid outside its file gives EphemerisNotAvailable (asteroid_file_for). This was kept on purpose: the 2.10.04 Moshier-redo arms key on BeyondEphemerisLimits, so changing the variant would move asteroids onto the fallback path.\n(4) A missing jpl_filename fails Ephemeris::new, so jpl_missing is modelled as a Swiss config with a JPLEPH request (the clamp).\n(5) Flag deviation: for the barycentric Sun with the JPL file missing, C keeps JPLEPH in retflag. open_jpl_file failure goes to sweph_sbar without clearing the bit. The port reports SWIEPH. Values match; the test documents the difference instead of ignoring it.\nnod_aps rows reuse nodaps::osc_tolerance. One Jupiter descending-node speed differs by 1.19e-7 under embedded-ephe, inside the existing 1e-5 desc bound.\nregen-golden.sh now accepts a `golden-se3-paths: own` declaration for generators that manage SE_EPHE_PATH themselves. Docs: golden-testing.md, codebase-map.md.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/239",
+      "label": "decision"
+    },
+    {
+      "type": "doc:path",
+      "value": "docs/golden-testing.md"
+    },
+    {
+      "type": "git:commit",
+      "value": "cfc5ce3"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796760989104,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 249
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796762478075,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796762892313,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796760989104,
+  "updated_at": 1796762892313,
+  "completed_at": 1796762892313,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2574d-0c53-710d-901c-e4e39b612740",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/249",
+      "target": "swisseph-rs/248",
+      "note": null,
+      "created_at": 1796760996947
+    }
+  ]
+}

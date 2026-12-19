@@ -1,0 +1,109 @@
+{
+  "id": "01a2511d-99a7-75ea-af70-6a57007789d7",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/238",
+  "sequence_number": 238,
+  "title": "SE3 utilities/time: cs2degstr rounding, cs2timestr negative, UTC after table, tid acc for flag 0 (D50, D51, D23, D20)",
+  "description": "UNDOCUMENTED, docs/c-ref-se3-delta.md: D50 swe_cs2degstr rounds instead of truncating (150 cs: SE3 \" 0°00'02\", SE2 \" 0°00'01\"); D51 swe_cs2timestr with negative input; D23 UTC no longer switches to UT1 after the leap-second table (future dates differ by deltaT - 69.184 s) -- coordinate with swisseph-rs/226 (leap seconds removed); D20 tidal acceleration when ephemeris flag is 0 or MOSEPH (seconds at -3000; Moshier-flag semantics must stay 2.10.04 for the Moshier path).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "utilities golden suite flips to se3 (with swisseph-rs/226)"
+    },
+    {
+      "done": true,
+      "text": "UTC conversions match SE3 C for post-table dates"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "D50/D51: format::cs2degstr/cs2timestr adopt SE3 unconditionally, no Se2Semantics switch",
+      "rationale": "Pure formatters with no config; utilities was the only suite exercising them and it flips to se3 here, so no se2 suite needs the old behaviour.",
+      "rejected": "A switch would mean threading config into free formatting functions for a CLI-cosmetic difference that dies with swisseph-rs/228."
+    },
+    {
+      "decision": "D23: Se2Semantics::utc_ut1_after_table, surfaced through a #[doc(hidden)] provided method DeltaT::utc_ut1_after_table (default false; Ephemeris returns the config switch)",
+      "rationale": "date::utc_to_jd/jdet_to_utc are free functions taking &impl DeltaT; every caller passes the Ephemeris, so the trait carries the switch with no signature change for callers.",
+      "rejected": "An extra bool/enum parameter on the three public date functions: API churn for a transitional switch removed by swisseph-rs/228."
+    },
+    {
+      "decision": "D20: no port change",
+      "rationale": "The port has no ephemeris-flag argument for delta T: Swiss/JPL take tid acc from the open file's DE at Ephemeris::new (C's SWIEPH branch), so flag 0 does not exist; Moshier keeps DE404 by the Moshier-stays-SE2 rule. Verified with a new deltat_tidacc golden section (flag 0/SWIEPH, -3000..1900, cold and warm) bit-exact.",
+      "rejected": "Adding a flag-0 code path to mirror C: nothing in the API could reach it."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "First D20 Rust test failed at -3000 by 0.009 d: EphemerisConfig::default() has ephemeris_source Moshier (DE404 tid acc), and se3_config() inherits it; the test must set EphemerisSource::Swiss. Not a library bug, but a trap for any se3 test that reads delta T from se3_config(). D23 cases proven discriminating: with utc_ut1_after_table on, deltat_se3 fails by ~2 s at 2035.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "ed22c2c"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657224103,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 238
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796760290522,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796760607455,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: deltat's split files half (\"default\" tidal pass, iflag -1) is pinned 'se2 pending swisseph-rs/226,238'.",
+      "ts": 1796671373476
+    },
+    {
+      "author": "user",
+      "text": "From 226: the deltat files half is already flipped to se3 and passes bit-exact (the -1 sentinel's tid acc is unchanged in SE3), so 238's D20 scope is flag 0 / MOSEPH only. utilities pin is now 'se2 pending swisseph-rs/238' alone. For D23, extend tests/c-gen/gen_deltat_se3.c (UTC cases currently stop at 2026, see its header) with post-2030 UTC cases.",
+      "ts": 1796676036272
+    }
+  ],
+  "created_at": 1796657224103,
+  "updated_at": 1796760607455,
+  "completed_at": 1796760607455,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f5ef-73f0-8a08-5176d4d522a8",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/238",
+      "note": null,
+      "created_at": 1796657247727
+    }
+  ]
+}

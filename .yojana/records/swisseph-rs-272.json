@@ -1,0 +1,166 @@
+{
+  "id": "01a28483-7081-7742-9683-ba0d95da1b94",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/272",
+  "sequence_number": 272,
+  "title": "Adopt C SE3 3.02.00 as the se3 golden oracle: full regeneration, new seplm42/seplm132.se3, docs",
+  "description": "Closes the 3.02.00 sync once the fixes have landed. Baseline from 2026-12-17: the harness and swecl-test-hook-se3.patch work unchanged with v3.02.00, every se3 suite regenerates (~20 s), and against those goldens the 0.4.1 code passes 249 tests and fails 16, all explained by the other se3-302 tasks. Each fix task regenerates its own suites, so this task should find no unexplained diff.\n\nOracle commit: use upstream 2b19744 or later main, not the tag. After the tag the library code changed only in star data and SE3_NOBUILTIN guards, but ephe/seplm42.se3 and seplm132.se3 were replaced (c9a4dbe). Our untracked ephe/se3 copies are still the old files, which end too early: with the old seplm42, calc_ut(406157.4177662037, Sun) gives BeyondEphemerisLimits; with the new one it gives 253.4577 deg.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "tools/regen-golden.sh with no arguments exits 0 and every se3 row of oracle-commits.tsv has the new commit"
+    },
+    {
+      "done": true,
+      "text": "Full test suite passes with no tolerance loosened"
+    },
+    {
+      "done": true,
+      "text": "ephe/se3 is byte-identical to ../swisseph3/ephe"
+    },
+    {
+      "done": true,
+      "text": "c-ref-se3-delta.md lists a disposition for every 3.01.01 and 3.02.00 release note"
+    },
+    {
+      "done": true,
+      "text": "NaN dates on the JPL backend are checked against C and handled or documented"
+    },
+    {
+      "done": true,
+      "text": "README and golden-testing.md name 3.02.00"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. Copy seplm42.se3 and seplm132.se3 from ../swisseph3/ephe to ephe/se3 (compare all 51 files).\n2. Run tools/regen-golden.sh with no arguments; explain every remaining diff.\n3. docs/c-ref-se3-delta.md §12: table for 62dd0c9 -> oracle commit, every §28.3/§28.4 letter with its disposition. Not applicable here: cache and swe_close fixes, C memory safety. Already fine: crossing iteration limits (swe_solcross + HELCTR returns NoConvergence).\n4. Open checks from the sync: JPL calc with a NaN date returns Ok(NaN) for Sun..Pluto (Swiss returns an error); compare with C and decide. Damaged sefstars.txt, sedeltat.txt, seorbel.txt and JPL files were not fuzzed (9500 mutations of sepl_18.se3 gave no panic).\n5. Update version references in README, golden-testing.md, regen-golden.sh and codebase-map.md.",
+  "execution_record": "Landed on main in c65413a and 39323b5 (not pushed). Closed after 268 (2d2dff8) and 270 (3d8b1fd) landed; no further commit was needed, because those two also updated the doc rows this task had left open.\n\nClosing check at 3d8b1fd: full regen exits 0 with no diff in the working tree; all 51 se3 stamps are 2b19744b59cf; cargo test --workspace passes, golden suite 270/270. The 51 .se3 files are identical to ../swisseph3/ephe (upstream also has seasnam.txt, an asteroid name list we do not copy). The delta doc still has two 'open' rows, on purpose: 269 (datm/dobs) and 271 (built-in stars), each with its own task.\n\nSurprises:\n- The first full regen could not close the task: body 55 is built in since 3.02.00 and the port lacked it (28 failures), so fictitious_builtin.json stayed at 62dd0c9 until 270.\n- ephe/se3 already held the new seplm42/seplm132 files when the work started.\n- The new seplm42.se3 broke se3_only_equals_se1_only, which demanded bitwise equality with the old .se1. That block now has its own bounds (5e-5 deg, 2e-4 deg/day; measured 1.8e-5 and 5.8e-5), and the first-day-gap allowance was removed because the gap is gone. This compares two data files, not port vs C; port vs C on the new data is checked by file_boundary at unchanged tolerances.\n- The plan said solcross + HELCTR was already fine. Longitude 0 returned Ok(NaN) (0/0 Newton step); now NoConvergence.\n- Fuzzing found panics on damaged JPL headers (ipt pointers); C 3.02.00's checks are ported.\n- shipped_sefstars_covers_stock_names was silently skipping, because upstream moved sefstars.txt to ephe/optional; path fixed.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "c65413a"
+    },
+    {
+      "type": "git:commit",
+      "value": "39323b5"
+    }
+  ],
+  "files": [
+    "tests/golden-data/",
+    "tools/regen-golden.sh",
+    "docs/golden-testing.md",
+    "docs/c-ref-se3-delta.md",
+    "docs/codebase-map.md",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1797519536257,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 272
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797529917344,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797539211301,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797519536257,
+  "updated_at": 1797539211301,
+  "completed_at": 1797539211301,
+  "edges": [
+    {
+      "id": "01a28483-9acc-73e7-86d8-f503660f8f2e",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/261",
+      "note": null,
+      "created_at": 1797519547084
+    },
+    {
+      "id": "01a28483-9e10-7325-8675-4ae10301692f",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/263",
+      "note": null,
+      "created_at": 1797519547920
+    },
+    {
+      "id": "01a28483-a206-77cc-8ab9-57791e31a94b",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/264",
+      "note": null,
+      "created_at": 1797519548934
+    },
+    {
+      "id": "01a28483-a545-71c8-8b34-c39ffa0aed70",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/265",
+      "note": null,
+      "created_at": 1797519549765
+    },
+    {
+      "id": "01a28483-a924-73de-88a3-bd9c79dd270b",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/267",
+      "note": null,
+      "created_at": 1797519550756
+    },
+    {
+      "id": "01a28483-acc4-7591-9845-4ac54bad6c81",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/268",
+      "note": null,
+      "created_at": 1797519551684
+    },
+    {
+      "id": "01a28483-b06b-7250-bceb-c2608052ab49",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/270",
+      "note": null,
+      "created_at": 1797519552619
+    },
+    {
+      "id": "01a28483-bb44-733e-87c4-70e064926744",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/273",
+      "target": "swisseph-rs/272",
+      "note": null,
+      "created_at": 1797519555396
+    }
+  ]
+}

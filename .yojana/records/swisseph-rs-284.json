@@ -1,0 +1,73 @@
+{
+  "id": "01a28a4f-106e-73f1-b877-f29d52c7e69b",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/284",
+  "sequence_number": 284,
+  "title": "Regenerate fixstar_lookup golden data for the cleaned sefstars.txt master (test stars gone); refresh src/sefstars.txt to swisseph3 44da1c6",
+  "description": "ephemeris-data 70def33 (swe-dashboard/151) comments out the test records (AA11, GCRS00, ZE200/Zero2000, ZL200/ZerL2000, SunPole/Sun Pole, Test) in the master sefstars.txt and drops 52 exact duplicate lines, following swisseph3 2b19744/44da1c6. ephe/sefstars.txt here (gitignored) has been replaced with that master; `cargo test --test sefstars_file` passes (8/8).\n\nFails: tests/golden fixstar_lookup::golden_fixstar_name_lookup — 10 failures, all from C golden data generated against the old catalogue: names aa11, gcrs00, sunpole, test, ze200, zl200 now 'star not found', and wildcard 'ze%' now resolves to zet01Aqr instead of ZE200. Regenerate tests/golden-data/fixstar_lookup.json with the C harness against the new ephe/sefstars.txt (and drop the test-star probes if they are no longer meaningful).\n\nSeparately: src/sefstars.txt (embedded-stars, unmodified upstream copy) is at swisseph3 2b19744; 44da1c6 adds a comment block with the test records commented out. Copy swisseph3 ephe/optional/sefstars.txt over it; data lines are unchanged so fixstar_builtin counts should not move — verify.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Drop the six test-star names from gen_fixstar_lookup.c dup_names rather than keep them as 'star not found' probes",
+      "rationale": "The list exists to probe first-record-wins resolution of duplicated names; the test records are no longer in the catalogue, so they probe nothing there. Not-found handling is covered elsewhere.",
+      "rejected": "Keep them as negative probes: would need a not-found assertion path in the test for no added coverage of duplicate resolution"
+    },
+    {
+      "decision": "Keep the 'ze%' wildcard",
+      "rationale": "Still a valid wildcard probe; it now resolves to zet01Aqr, which C 44da1c6 agrees with",
+      "rejected": "Remove it with the test stars"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "The test's case-count guard (>= 80) had to drop to >= 76 after removing the 6 probes. The other star suites stamped against 2b19744 (fixstar_builtin, fixstar_files, fixstar_dist_speed, fixstar_aya_boundary, ...) pass unchanged against the new ephe/sefstars.txt, with and without embedded-ephe,embedded-stars; they were not regenerated. No CHANGELOG entry: test data, and src/sefstars.txt gains only a comment block (data lines unchanged).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "e99bd3f"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "stars"
+  ],
+  "history": [
+    {
+      "ts": 1797616767086,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 284
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797617031791,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797617223790,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797616767086,
+  "updated_at": 1797617223790,
+  "completed_at": 1797617223790,
+  "edges": []
+}

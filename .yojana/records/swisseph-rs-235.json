@@ -1,0 +1,121 @@
+{
+  "id": "01a2511d-6954-72e8-9643-ff094647bab7",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/235",
+  "sequence_number": 235,
+  "title": "SE3 pheno Saturn ring tilt, rise/set fast-method limits, transit iteration (D41-D43)",
+  "description": "UNDOCUMENTED, docs/c-ref-se3-delta.md D41 (swe_pheno Saturn magnitude ring tilt, <= 0.034 mag), D42 (swe_rise_trans fast-method latitude limits 63/56 deg, <= 13 s), D43 (MTRANS/ITRANSIT iteration, <= 1.8 s). pheno and riseset suites are Moshier-mixed (pinned se2).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "swe_pheno Saturn and swe_rise_trans match SE3 C for Swiss backend"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Two switches: Se2Semantics::saturn_ring_tilt (D41) and Se2Semantics::rise_trans (D42+D43)",
+      "rationale": "D42 and D43 are both in swe_rise_trans and are verified by the same golden section; pheno is a separate module/suite",
+      "rejected": "One switch per D-item: a third flag that no suite would ever set on its own"
+    },
+    {
+      "decision": "Fixed-star cases use the Bayer key ,alfUMi, not 'Polaris'",
+      "rationale": "C SE3 resolves 'Polaris' from a star file that has the traditional name, but ephe/sefstars.txt does not have it (Rust: star not found). ,alfUMi is in both files with identical data, so the oracle and the port read the same star",
+      "rejected": "Adding Polaris to ephe/sefstars.txt: that changes the shared fixture for every fixstar suite"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "D41: three Swiss Saturn epochs between the Earth's and the Sun's ring-plane crossings (2455068.5, 2460780.5, 2460799.5) added to gen_pheno.c files half. D42/D43: new 'swiss' section in gen_riseset.c files half: 120 cases via the swe_rise_trans dispatcher, lat 47.37/58/64 × Sun/Moon/Jupiter/,alfUMi/Sirius × 2 epochs × RISE/SET/MTRANSIT/ITRANSIT. Both pass vs SE3 at existing tolerances (1e-9 pheno, 1e-6 d riseset). Each new set also asserts that the SE2 switch MISSES it (pheno: all 3 Saturn mags; riseset: a lat-58 Moon case for D42 and the ,alfUMi transits for D43), so the data discriminates. Surprise: C SE3 found 'Polaris' but Rust did not. SE_EPHE_PATH lets C read a sefstars.txt that has the traditional name (likely ../swisseph3/ephe), and our ephe/ copy lacks it. Not investigated further. Switched to ,alfUMi.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "a60a042"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657211732,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 235
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796746421023,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796746702137,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: pheno's split files half is pinned 'se2 pending' on this task too (Saturn ring tilt D41; also waits on 223, 225). riseset's Swiss half (Eros) already runs on se3; its Moshier sections stay on 2.10.04, so SE3 verification of D42/D43 needs Swiss rise/set cases added under gen_files().",
+      "ts": 1796671368663
+    },
+    {
+      "author": "user",
+      "text": "From 230: pheno files half vs SE3 now fails on 8 SWIEPH Moon values (24 before 230; D4-D6 fixed the phase-angle ones). Horizontal parallax (6.3e-8 relative) = D11 Earth radius → 232, added to the pin. Apparent magnitude off by 1.4e-7 (constant across epochs) is not attributed yet: check whether it follows from the radius/parallax change once 232 lands.",
+      "ts": 1796742271386
+    },
+    {
+      "author": "user",
+      "text": "From 232 (ba5fc7f): the pheno files half is se3 now and passes in full. The remaining Moon diffs (parallax 6.3e-8, magnitude 1.4e-7) were both D11. Its Saturn files cases don't hit the D41 branch (sinB*sinB2 < 0, near a ring-plane crossing). To verify D41, add a Swiss Saturn case near a crossing (e.g. 2009 or 2025) under gen_files() in gen_pheno.c.",
+      "ts": 1796743145799
+    }
+  ],
+  "created_at": 1796657211732,
+  "updated_at": 1796746702137,
+  "completed_at": 1796746702137,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f516-7169-8ad1-00d983479181",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/235",
+      "note": null,
+      "created_at": 1796657247510
+    },
+    {
+      "id": "01a2567d-be3c-70ab-ab71-11a59555efcf",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/246",
+      "target": "swisseph-rs/235",
+      "note": null,
+      "created_at": 1796747411004
+    },
+    {
+      "id": "01a2567d-c109-7341-8a08-879b97eeea46",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/245",
+      "target": "swisseph-rs/235",
+      "note": null,
+      "created_at": 1796747411721
+    }
+  ]
+}

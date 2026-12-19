@@ -1,0 +1,128 @@
+{
+  "id": "01a2511d-4684-7463-a8fa-810481146d31",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/233",
+  "sequence_number": 233,
+  "title": "SE3 nodes/apsides & mean elements: DE441 mean-node tables, nod_aps fixes, true-node equ speed, intp apsides (D24-D30, D15)",
+  "description": "docs/c-ref-se3-delta.md: D24 (a) mean node/apogee correction tables chosen by DE number (0 in 1000-3000); D25 mean perihelion lat speed fix (SE2 returned a position as speed: HELCTR Mercury peri speed 3.40 vs SE3 -4.5e-6 deg/d); D26 J2000 output via obliquity of date; D27 double frame bias removed; D28 NONUT forced with J2000/SIDEREAL; D29 true node/oscu apogee EQUATORIAL speed obliquity rate; D30 interpolated apsides light-time corrects x. D15: SE3 resets obliquity/nutation caches when JPLHOR flags change, removing the C leak behind stateless tolerance #4 -- retire nod_aps_after_calc (swisseph-rs/207, /209) for the SE3 path and update CLAUDE.md stateless_tolerance #4.\nGolden suites nodaps, mean_elements, intp_apsides, truenode are Moshier-mixed (pinned se2); their Swiss halves need the generator split task to get an SE3 oracle.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Swiss/JPL nod_aps, mean node/apogee, true node, intp apsides match SE3 C"
+    },
+    {
+      "done": true,
+      "text": "nod_aps_after_calc decision recorded (retired or kept for se2 compatibility)"
+    },
+    {
+      "done": true,
+      "text": "SPEED outputs of MeanNode/MeanApogee/IntpApogee/IntpPerigee (ecliptic of date, EQUATORIAL, SIDEREAL) checked against SE3 C in an se3 suite. These carry 229's D3 obliquity rate and D13 precess_speed, which no se3 suite verifies yet (229 review)."
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "One transitional switch Se2Semantics::nodes_apsides covers D15 and D24-D30 (D29 included, not folded into apparent_speeds), retired with 228",
+      "rationale": "Matches the per-task switch pattern (moon_light_time, topo_observer); se2_config turns all on so se2 suites are unaffected",
+      "rejected": "Folding D29 into apparent_speeds next to D3: semantically close, but it would change the meaning of a switch already landed and verified by 229"
+    },
+    {
+      "decision": "Moshier mean node/apogee uses the SE3 DE441 table under default semantics (DE_NUMBER)",
+      "rationale": "SE3 has no Moshier; a SEFLG_MOSEPH call there is a Swiss call, which with no file open gets SE_DE_NUMBER=441. The se2 moshier suites keep the 2.10.04 table via se2_config",
+      "rejected": "Pinning Moshier permanently to the SE2 table as a backend property: it would make mean elements depend on the backend while every other SE3 pipeline change is shared by Moshier"
+    },
+    {
+      "decision": "nod_aps_after_calc kept, #[doc(hidden)], equal to nod_aps unless the se2 switch is on; swetest now calls nod_aps",
+      "rationale": "SE3 resets obliquity/nutation caches on JPLHOR change (D15), verified in nodes_se3 after_calc. The se2 nodaps probes still use it until 228",
+      "rejected": "Deleting it now: it would break the se2-pinned 2.10.04 probe tests in nodaps.rs before 228 retires them"
+    },
+    {
+      "decision": "nod_aps traditional sidereal subtracts only the ayanamsa, not its rate (C parity, both versions)",
+      "rationale": "This module's policy is C fidelity (187 ported the stale save area and the double bias); documented as potential-bugs section 14",
+      "rejected": "Keeping the astronomically correct speed as a deliberate divergence like the IntpApogee rejection (213): that one replaced NaN, this one would knowingly fail golden data"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Two latent bugs surfaced: (1) 229 applied the D3 ecliptic obliquity rate to the interpolated apsides through the shared ecl_of_date_pipeline, but C intp_apsides has its own tail (sweph.c:5750-5815) that never calls ecl_speed_obliquity_rate. The intp_apsides files half failed vs SE3 on lat speed (6e-6 deg/day, 3.5e-7 under NONUT) even before 233's changes; the 232 comment had only noticed the lon position. Fixed with an EclOfDateCaller enum. (2) nod_aps traditional sidereal subtracted the ayanamsa rate; neither C version does. No suite covered it until the new nodes_se3. Tolerance findings were measured, not assumed. nodaps helctr_bary_mean Jupiter J2000 SWIEPH|HELCTR desc speed: C SE2 and SE3 differ by 1.1e-7 deg/day from a 2e-10 AU/day input change (D13). C dumps showed identical deflection inputs in Rust and C-SE3. Perturbing the Rust input showed quantized jumps of 1.3-2.7e-9 AU/day (deflection speed over DEFL_SPEED_INTV=5e-7 d on 5 AU vectors), so it is rounding. Floor 2e-7 for that point only. Moon osculating NONUT perigee speed 5.15e-7: C vs Rust samples differ ~1e-14 relative (Swiss Moon eval), so osc_tolerance went 5e-7 -> 6e-7. SE3 mean_apsis_corr_de441 has 305 entries with an out-of-sequence 8.60886055 at index 300, ported verbatim. Pre-existing and unrelated: swetest serr::tests::missing_swiss_file_notice_always_survives fails on HEAD too (first assert, -p0).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "3994af2"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657202820,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 233
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796743185937,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796744644234,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: split-suite files halves now pinned 'se2 pending' on this task: intp_apsides (D30, ~1 mas), truenode (D29 EQUATORIAL speeds), nodaps (D25 mean peri/aphe lat speed ~3.4 deg/day, D27 osculating positions). When this task lands last for a suite, flip its `golden-oracle-files:` line to se3 and regen (Rust follows via files_config()).",
+      "ts": 1796671361211
+    },
+    {
+      "author": "user",
+      "text": "From 229 (landed 85e0bc3): truenode and nodaps files halves are now pinned on 233 alone. truenode: SE3 diffs are EQUATORIAL speeds (D29), and its ECL_T0 sidereal latitude speeds (~3e-7) come from D29 too, because lunar_osc_elem applies equ_speed_obliquity_rate to xreturn+18 before building x2000 (sweph.c:5603 → 5620). They do not come from D13. nodaps: the D27/D25 position diffs dominate, so 229's speed terms could not be checked there. Verify them when flipping. Reuse calc.rs `ecl_obliquity_rate` (it returns deps, rad/day) for D29's equatorial form, which has the opposite sign: x[4] -= deps*x[2], x[5] += deps*x[1].",
+      "ts": 1796677472077
+    },
+    {
+      "author": "user",
+      "text": "From 232 (ba5fc7f): intp_apsides files is pinned on 233 alone now. Vs SE3 its TOPOCTR rows fail identically to the geocentric rows (IntpApogee lon 2.3e-7 at J2000, D30), so the observer is no longer a factor.",
+      "ts": 1796743146927
+    },
+    {
+      "author": "agent",
+      "text": "Review: approve with notes. Checked against the C: corr_mean (swemmoon.c:1081-1185), D29 sign and placement (sweph.c:2839-2849, 5603), the effective-config plumbing and AC coverage all match. Notes: (1) mean_element_corr on Swiss reads planet_files.first() then falls back to moon_files.first(). C's swi_get_denum reads only fidat[SEI_FILE_PLANET], which depends on call history and gives DE_NUMBER when no file is open. The two agree on .se3 (all DE441) but not on DE431 .se1 under SE3 semantics. This is undocumented. (2) The source->denum match is duplicated with models_for_source. (3) osc_tolerance was widened from 5e-7 to 6e-7 for every body and flag, but the measured cause is only the Moon's NONUT samples. (4) osc_output_frame recomputes nutation up to 3x per call. No blockers.",
+      "ts": 1796745051425
+    }
+  ],
+  "created_at": 1796657202820,
+  "updated_at": 1796744644234,
+  "completed_at": 1796744644234,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f48d-7373-8661-6bb9c99a1cbe",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/233",
+      "note": null,
+      "created_at": 1796657247373
+    }
+  ]
+}

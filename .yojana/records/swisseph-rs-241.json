@@ -1,0 +1,100 @@
+{
+  "id": "01a251f2-1b7f-763f-9298-db93f761a369",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/241",
+  "sequence_number": 241,
+  "title": "SE3 fictitious HELCTR|SPEED: light-time speed mixes barycentric and heliocentric distance, amplified 1000x by LT_SPEED_INTV (D59)",
+  "description": "Found by swisseph-rs/240 (SE3 triage of the fictitious golden suite's Swiss half). Not in docs/c-ref-se3-delta.md before; catalogued as D59.\n\nMechanism (C, app_pos_etc_plan_osc, SE3 sweph.c:3516-3553; same structure in 2.10.04 sweph.c:3683-3720): the t-ε pass computes dt from dx = xxsp only when HELCTR/BARYCTR (observer NOT subtracted → barycentric distance), while the pass at t subtracts xobs unless BARYCTR (for HELCTR xobs is the Sun → heliocentric distance). The two dt values therefore differ by ≈|Sun_bary|/c ≈ 4e-5 d, and that difference lands in xxsp, which is divided by the step. 2.10.04 divided by 1 day (error ≈ 7e-4 deg/day for Vulcan, invisible), SE3 divides by LT_SPEED_INTV = 0.001 (D1), so the error grows 1000x. app_pos_etc_plan (planets) uses the same distance in both passes and is not affected (calc_helctr SE3 speed diffs ≤ 1.3e-5).\n\nMeasured (JD 2451545.0, SWIEPH|SPEED|HELCTR, SE_VULCAN): lon speed 2.10.04 19.94740, SE3 19.22111, TRUEPOS (both) 19.94735 deg/day; distance speed 6.251e-4 → 6.029e-4 AU/day. Geometrically the apparent speed must be ≈ the TRUEPOS speed (light-time 0.0008 d, d(dt)/dt ~ 4e-6), so SE3's value is wrong by 3.6 %. Over all fictitious bodies in the suite: up to 0.74 deg/day (Vulcan), 8e-2 (Vulcan lat), ~1e-4 for the slow Uranians. Positions are unaffected.\n\nDecision needed when 229 (D1) lands: (a) port SE3 verbatim (bug-compatible, fictitious HELCTR speeds 3.6 % off for fast bodies), or (b) fix the inconsistency (use the same distance in both passes) and exclude fictitious HELCTR|SPEED rows from SE3 golden comparison, as for D14. Recommendation: (b) — it is a defect, not a model change, and D14 sets the precedent. Also worth reporting upstream.\n\nGolden: tests/c-gen/gen_fictitious.c files half pinned 'se2 pending swisseph-rs/229 + this task'.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "HITL",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Option (b): fix the inconsistency. Under SE3 semantics apparent_fictitious subtracts the observer in the t - intv pass unless BARYCTR, the same as the pass at t. Se2Semantics::apparent_speeds keeps the 2.10.04 geocentric-only gate, so the se2 Moshier HELCTR rows still match.",
+      "rationale": "It is a defect, not a model change, and the fixed value agrees with TRUEPOS and with a finite difference. Upstream SE3 made the identical fix (swisseph3 62c91c7, se3work e117c89), so (b) is also bug-compatible with the current oracle and no exclusion is needed.",
+      "rejected": "(a) port the bug verbatim: ships 0.7 deg/day errors and is now also out of date with upstream. (c) keep the 1-day step: matches neither oracle."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Surprise: by the time this ran, ../swisseph3 had moved to b092d62, which contains upstream commit 62c91c7 (\"heliocentric speed of the fictitious bodies consistent with the position\"). It changes C to exactly this fix. The planned exclusion of HELCTR|SPEED speed rows (the D14 precedent) was written, then dropped: after regen the se3 files half matches the fixed Rust in all 6 components. Reverting the Rust gate to the buggy form gives 74 component diffs on the 48 HELCTR|SPEED rows, which confirms the regenerated data is the fixed C. A finite difference of apparent positions is NOT a valid speed oracle for fictitious bodies: osc_el_plan's Keplerian velocity omits element rates (Vulcan pos-derivative vs speed ≈ 0.03 deg/day, in C too). The new test therefore differences (apparent - TRUEPOS), which cancels the element rates: Vulcan ≤ 2.5e-6, others ≤ 1.2e-8. Note: the SE3 checkout moved after the other se3 suites were generated; their committed JSON may predate other upstream fixes.",
+  "reproduction": null,
+  "root_cause": "In C app_pos_etc_plan_osc, the light-time pass at t - LT_SPEED_INTV subtracted the observer only for geocentric positions, while the pass at t subtracts it unless BARYCTR. So under HELCTR the two passes used barycentric and heliocentric distances, a dt mismatch of about |Sun_bary|/c ≈ 4e-5 d. That mismatch went into xxsp, which SE3 divides by 0.001 d instead of 2.10.04's 1 d, so the speed error grew 1000x (Vulcan 0.73 deg/day).",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "246cf93"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1796671150975,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 241
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796761056870,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796761345644,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "From 229 (landed 85e0bc3), input for the decision. With LT_SPEED_INTV applied everywhere, the Rust port reproduced SE3 D59 exactly: the fictitious files half matched SE3 in full, including all 48 HELCTR|SPEED cases (Vulcan 19.221 °/d). To avoid shipping a 0.7 °/d error before you decide, apparent_fictitious keeps the 2.10.04 1-day step for HELCTR only (`lt_sem` in calc.rs). Geocentric fictitious speeds use the SE3 step. gen_fictitious.c files is now `se2 pending 241`. Options: (a) port the bug, so drop `lt_sem`, flip to se3 and regen; it passes as-is. (b) Fix it with a consistent heliocentric distance in the t-intv pass; then the HELCTR rows need an exclusion or their own oracle. (c) Keep the current 1-day step; then the HELCTR rows never match either oracle.",
+      "ts": 1796677477302
+    }
+  ],
+  "created_at": 1796671150975,
+  "updated_at": 1796761345644,
+  "completed_at": 1796761345644,
+  "edges": [
+    {
+      "id": "01a251f5-906e-706f-b935-506235099a93",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/241",
+      "note": null,
+      "created_at": 1796671377518
+    },
+    {
+      "id": "01a251f5-936a-74d0-9b95-dc68ec6021a0",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/241",
+      "target": "swisseph-rs/240",
+      "note": null,
+      "created_at": 1796671378282
+    },
+    {
+      "id": "01a25754-0424-7799-89f8-e885764b9eb7",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/251",
+      "target": "swisseph-rs/241",
+      "note": null,
+      "created_at": 1796761453604
+    }
+  ]
+}

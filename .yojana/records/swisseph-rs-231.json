@@ -1,0 +1,93 @@
+{
+  "id": "01a2511d-1cd8-7080-87f6-90c0ffd7c6fa",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/231",
+  "sequence_number": 231,
+  "title": "SE3 SPEED3: exact step divisor, central-difference calc_speed, NODE_CALC_INTV_MOSH removed (D8)",
+  "description": "UNDOCUMENTED, docs/c-ref-se3-delta.md D8: SPEED3 uses the exact step ((t+dt)-(t-dt))/2 as divisor and a central-difference calc_speed (SE2 returned the parabola derivative at t+dt); node step NODE_CALC_INTV for all backends. Up to 1.3e-3 deg/d. Note docs/golden-testing.md 'SPEED3 amplifies position noise' item 5 describes the SE2 formula -- update it. Stateless tolerance #3 (Moshier node speed, CLAUDE.md) stays for the Moshier path (pinned to 2.10.04).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Swiss/JPL SPEED3 matches SE3 C"
+    },
+    {
+      "done": true,
+      "text": "file_boundary (with co-pending tasks) flips to se3; golden-testing.md SPEED3 note updated"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "D8 itself went as the ref doc describes; calc_sweph, calc_jpl, file_boundary and fixstar_aya_boundary all flipped to se3 and pass in full. Surprise: once fixstar_aya_boundary ran under the se3 config (the SE3 file tree, not ephe/), 4 ayanamsa cases failed. They were jd 406158.5+1e-5..1.1e-4, just after the first SE3 file starts. The cause was a library bug, not D8: Ephemeris::get_ayanamsa_ex_with_config with a star-based mode called fixstar_ayanamsa, which also evaluates a speed sample at jd - 0.001 that it throws away, so the call errored near the ephemeris start. C swe_get_ayanamsa_ex evaluates only at tjd. The fix calls fixstar_ayanamsa_single. The earlier triages missed it because they swapped in only the SE3 JSON and kept the se1 ephe_dir config, where the files cover that date. Lesson: a triage that swaps only the JSON can't catch config-dependent failures. Se2Semantics::speed3 (speed3_interval/calc_speed_3point take the semantics) keeps the se2 Moshier suites (speed3_edge, partial_install) on 2.10.04. The Moshier SPEED3 node step follows SE3 under the default config.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "a2d9e15"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657192152,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 231
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796742334373,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796742621537,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "From 229 (landed 85e0bc3): calc_sweph, calc_jpl, file_boundary and fixstar_aya_boundary are now pinned `se2 pending 230,231`. An SE3 run with the 229 terms on shows that all their non-Moon failures are SPEED3 cases (the 219 triage missed SPEED3 in calc_sweph/calc_jpl). Whichever of 230/231 lands last flips them.",
+      "ts": 1796677467140
+    },
+    {
+      "author": "user",
+      "text": "From 230 (landed b7bc624/100a340): calc_sweph, calc_jpl, file_boundary and fixstar_aya_boundary are now pinned `se2 pending 231` alone. Against SE3, with D4-D6 on, only their SPEED3 cases fail (every body, not just the Moon). When 231 lands, flip them to se3: swap `ephe_path: ephe_dir(), ..se2_config()` for `..se3_config()` in the test files and regen.",
+      "ts": 1796742266854
+    }
+  ],
+  "created_at": 1796657192152,
+  "updated_at": 1796742621537,
+  "completed_at": 1796742621537,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f407-71a7-befa-c457c521eccb",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/231",
+      "note": null,
+      "created_at": 1796657247239
+    }
+  ]
+}

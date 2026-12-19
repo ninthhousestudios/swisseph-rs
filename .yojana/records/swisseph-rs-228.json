@@ -1,0 +1,250 @@
+{
+  "id": "01a2510e-38e6-71c6-a666-abcb1bea6b02",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/228",
+  "sequence_number": 228,
+  "title": "Release 0.4.0: SE3 adoption (breaking defaults)",
+  "description": "Cut swisseph-rs 0.4.0 (+ ffi, swetest) after the SE3 arc lands. CHANGELOG must call out breaking default changes and the opt-outs: precession default VondrakOwen (opt-out: Vondrak2011), HELCTR aberration (opt-out: NOABERR), delta T 2027+, eclipse/pheno attribute shifts <=3.1e-7, fixstar distance speed. Document .se3 support, the embedded feature, Moshier retained (unlike C SE3), and the dual-oracle verification model. Update README/docs and codebase-map.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "HITL",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "CHANGELOG lists every behavioural change with its opt-out"
+    },
+    {
+      "done": true,
+      "text": "README documents .se3, embedded feature, Moshier retention"
+    },
+    {
+      "done": true,
+      "text": "Version bumps + publish"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Prepared in c9fa7fc and b47e1b6. The Unreleased CHANGELOG had no entries for nine landed SE3 tasks (220, 222, 227, 231, 235-238, and 241, whose old line was wrong). Each task should add its own CHANGELOG entry when it lands. Se2Semantics was not removed, though the docs had promised that: every remaining se2 pin is a permanent Moshier pin, so it stays as hidden test infrastructure. The data crate was renamed to swisseph-rs-se3-data before its first publish. The crates.io package had shipped .yojana/.sutra/CLAUDE.md/docs/tests; an include list cut it from 586 to 64 files. Josh published by hand. Verified: crates.io serves swisseph-rs 0.4.0 and swisseph-rs-se3-data 0.1.0, and on remote swisseph-rs-github main and tag v0.4.0 both point at b47e1b6. swisseph-ffi 0.4.0 and swetest 0.3.0 are version bumps only (not published, as in 0.3.0).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "b47e1b6"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "release"
+  ],
+  "history": [
+    {
+      "ts": 1796656216294,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 228
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796828517631,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796829091200,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Pre-release SE3 audit (2026-12-09). ../swisseph3 is at origin/main b092d62, so nothing is unpulled. I stripped comments and #if 0 blocks from every C/H file, diffed SE2 against SE3, and placed each hunk against D1-D60.\n- Missed: Kronos built-in semi-axis (swemplan.c, 7a3526e). Filed as swisseph-rs/253, and this release now depends on it.\n- All D1-D60 rows have a port disposition. D7/D12/D14/D16 were checked in code (helctr_aberr suite, VondrakOwen default, bias.rs keeps the SE2 end-of-table branch, AstroModels::default == AMODELS_SE_3_00).\n- ephe/se3 (51 files) and swisseph-se3-data sepl_12/18 are byte-identical to swisseph3/ephe.\n- Data only, not filed: ephe/seasnam.txt is the SE2 copy (SE3 renames 130 asteroids). golden-testing.md:62 names the wrong tree for the 1600-line alCMa catalog (it is ../swisseph3/ephe, not ../swisseph/ephe) and gives 4248 lines for the port's catalog (it has 4461).",
+      "ts": 1796828021560
+    },
+    {
+      "author": "user",
+      "text": "Release prep committed in c9fa7fc. CHANGELOG and README are done and the versions are bumped. Tests pass: test-features.sh, cargo test --workspace (628), and embedded-ephe (441). The swisseph-rs-se3-data publish dry-run passes. The data crate was renamed to swisseph-rs-se3-data at Josh's request. Se2Semantics is kept: all 21 remaining se2 pins are permanent Moshier pins. It is hidden, not stable API, and the docs and comments promising its removal were reworded. Still pending: Josh's go-ahead to publish (swisseph-rs-se3-data 0.1.0 first, then swisseph-rs 0.4.0) and push the tag. Open question: the crates.io package includes .yojana/, .sutra/, CLAUDE.md and docs (~586 files); add include/exclude before publishing?",
+      "ts": 1796828932946
+    }
+  ],
+  "created_at": 1796656216294,
+  "updated_at": 1796829091200,
+  "completed_at": 1796829091200,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "release",
+  "edges": [
+    {
+      "id": "01a2510e-7f47-7163-82b8-d5cdda452b2d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/221",
+      "note": null,
+      "created_at": 1796656234311
+    },
+    {
+      "id": "01a2510e-7f79-7124-882e-04027f71d80d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/223",
+      "note": null,
+      "created_at": 1796656234361
+    },
+    {
+      "id": "01a2510e-7fb9-7082-aa3f-2c3bd2609889",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/224",
+      "note": null,
+      "created_at": 1796656234425
+    },
+    {
+      "id": "01a2510e-7ffd-746e-b943-2d0b43346d5a",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/225",
+      "note": null,
+      "created_at": 1796656234493
+    },
+    {
+      "id": "01a2510e-803e-7112-ac02-5623110a13cb",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/226",
+      "note": null,
+      "created_at": 1796656234558
+    },
+    {
+      "id": "01a2510e-8078-701a-91ee-8f65f7d02a32",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/227",
+      "note": null,
+      "created_at": 1796656234616
+    },
+    {
+      "id": "01a2511d-f381-75b3-b64a-e6d1ad09ff93",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/229",
+      "note": null,
+      "created_at": 1796657247105
+    },
+    {
+      "id": "01a2511d-f3c4-710f-a2f8-d1ae98e7cbe9",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/230",
+      "note": null,
+      "created_at": 1796657247172
+    },
+    {
+      "id": "01a2511d-f407-71a7-befa-c457c521eccb",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/231",
+      "note": null,
+      "created_at": 1796657247239
+    },
+    {
+      "id": "01a2511d-f44d-710f-8e8a-d98d33d8b986",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/232",
+      "note": null,
+      "created_at": 1796657247309
+    },
+    {
+      "id": "01a2511d-f48d-7373-8661-6bb9c99a1cbe",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/233",
+      "note": null,
+      "created_at": 1796657247373
+    },
+    {
+      "id": "01a2511d-f4d3-7587-ac21-07ce3b6ba8a9",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/234",
+      "note": null,
+      "created_at": 1796657247443
+    },
+    {
+      "id": "01a2511d-f516-7169-8ad1-00d983479181",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/235",
+      "note": null,
+      "created_at": 1796657247510
+    },
+    {
+      "id": "01a2511d-f558-7542-9297-64b59ebc1fcf",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/236",
+      "note": null,
+      "created_at": 1796657247576
+    },
+    {
+      "id": "01a2511d-f5b2-737b-95ed-b1c700e8dfbb",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/237",
+      "note": null,
+      "created_at": 1796657247666
+    },
+    {
+      "id": "01a2511d-f5ef-73f0-8a08-5176d4d522a8",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/238",
+      "note": null,
+      "created_at": 1796657247727
+    },
+    {
+      "id": "01a2511d-f626-72d9-ba18-eadadb8e1dd0",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/239",
+      "note": null,
+      "created_at": 1796657247782
+    },
+    {
+      "id": "01a251f5-906e-706f-b935-506235099a93",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/241",
+      "note": null,
+      "created_at": 1796671377518
+    },
+    {
+      "id": "01a25754-0168-76f1-9209-6098ee4cf02c",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/251",
+      "note": "release must ship against data regenerated from the current SE3 oracle",
+      "created_at": 1796761452904
+    },
+    {
+      "id": "01a25b4b-af4b-77f3-bc12-4c85072ab7a2",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/253",
+      "note": "SE3 audit found an uncatalogued delta; release after it lands",
+      "created_at": 1796828016459
+    }
+  ]
+}

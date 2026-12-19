@@ -1,0 +1,96 @@
+{
+  "id": "01a28482-42a9-73ef-a92a-08c0a60032f8",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/263",
+  "sequence_number": 263,
+  "title": "Sidereal houses ECL_T0/SSY_PLANE: whole-sign cusps must start on sidereal sign boundaries (SE3 3.02.00 §28.3 d)",
+  "description": "sidereal_houses_geom (src/houses.rs) computes 'W' as tropical whole signs and then subtracts the ayanamsa, so the cusps do not sit on sidereal sign boundaries. C 3.02.00 (swehouse.c sidereal_houses_frame) computes 'W' as equal houses and truncates each shifted cusp with `cusp -= fmod(cusp, 30)`, as sidereal_houses_trad already does. Cusp speeds for 'W' and 'N' are 0 in this frame. This also affects the sidereal modes that imply ECL_T0: J2000, J1900, B1950, GALALIGN_MARDYKS.\n\nAlso in the same C change: 'n' behaves as 'N' (our HouseSystem enum has no case, so check only where a letter is parsed), and ascmc[8] stays 0. Check that our ascmc output already does.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "houses::sidereal_geom and vec_angle::houses_ecl_t0_ssy_plane pass against C 3.02.00 goldens with no tolerance loosened"
+    },
+    {
+      "done": true,
+      "text": "W and N cusp speeds are 0 in both geometric modes"
+    },
+    {
+      "done": true,
+      "text": "Moshier (2.10.04) houses goldens still pass"
+    },
+    {
+      "done": true,
+      "text": "Delta doc and CHANGELOG updated"
+    }
+  ],
+  "decisions": [
+    "No Se2Semantics switch for the old W cusps: no 2.10.04 golden covers W in ECL_T0/SSY_PLANE. Rejected: gating it anyway for symmetry with the other SE3 changes, which would add an untested branch."
+  ],
+  "implementation_plan": "1. Compute W through Equal, truncate after the shift, zero W and N cusp speeds. Reuse the trad code path's truncation if it can be shared.\n2. The Moshier half of gen_houses (2.10.04) has 'W' in sidereal_geom_systems, so it probably pins the old behaviour. If so, gate with an Se2Semantics field.\n3. ../swisseph3 at 2b19744; regenerate houses and vec_angle. house_pos rows also move by <= 1.8e-15 (§28.3 e), which is expected.\n4. D-entry in docs/c-ref-se3-delta.md, CHANGELOG.",
+  "execution_record": "W now goes through Equal and is floored after the shift in all sidereal modes; W and N speeds are zeroed. The base, shift and speed-pinning code is now shared between the traditional and geometric modes. Plan step 2 was wrong: sidereal_geom is in the files half only, so no 2.10.04 golden pins the old W and no Se2Semantics switch was added (Moshier gets the new behaviour too, without its own golden). Added 'N' to the sidereal_geom golden systems (18 -> 24 cases). 'n' already parsed as EqualAries and AscMc has no element 8. Regenerated houses and vec_angle from C 2b19744: only W rows moved, plus house_pos by <= 1.8e-15. vec_angle houses match bit-for-bit. Default and embedded-ephe suites pass.",
+  "reproduction": "houses_ex2, tjd_ut 2451545.0, lat 51.5, lon -0.13, 'W', sid_mode 257 (Lahiri | ECL_T0): cusp 1 is 336.1457 in Rust and 0.0 in C 3.02.00. Failing tests with regenerated goldens: houses::sidereal_geom, vec_angle::houses_ecl_t0_ssy_plane.",
+  "root_cause": "sidereal_houses_geom passed 'W' unchanged to the house calculation, which floored cusps to whole signs of the auxiliary (projected) frame; subtracting the ayanamsa afterwards moved them off the 30-degree boundaries. The port faithfully copied C before 3.02.00, where only the traditional mode computed 'W' as equal houses and floored after the shift.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "9df844b"
+    }
+  ],
+  "files": [
+    "src/houses.rs",
+    "tests/golden/houses.rs",
+    "tests/golden/vec_angle.rs"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "houses"
+  ],
+  "history": [
+    {
+      "ts": 1797519458985,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 263
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797528732053,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797528947561,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797519458985,
+  "updated_at": 1797528947561,
+  "completed_at": 1797528947561,
+  "edges": [
+    {
+      "id": "01a28483-9e10-7325-8675-4ae10301692f",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/263",
+      "note": null,
+      "created_at": 1797519547920
+    }
+  ]
+}

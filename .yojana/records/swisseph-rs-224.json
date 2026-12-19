@@ -1,0 +1,103 @@
+{
+  "id": "01a2510d-df04-74f9-98a0-606741be8e5c",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/224",
+  "sequence_number": 224,
+  "title": "Fixed-star distance speed from geometric position/velocity (SE3 §29.3 g)",
+  "description": "SE3 §29.3(g): distance speed of fixed stars (xx[5] of swe_fixstar/_ut/swe_fixstar2/_ut) is computed from the geometric position and velocity of the star relative to the observer; aberration and deflection do not change the distance. Before (2.10.04, and Rust now if ported faithfully), it came from numerical differences of positions and carried rounding noise up to 100% of the value for distant stars (Polaris). Positions and angular speeds unchanged. Port from ../swisseph3/sweph.c fixstar code (ref-doc delta first); golden vs SE3 for a near star and Polaris.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Star distance speed matches SE3 C"
+    },
+    {
+      "done": true,
+      "text": "Positions and angular speeds unchanged vs before"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Moshier fixstars get the SE3 geometric distance speed too (library default); only se2_config() suites keep the SE2 numeric one",
+      "rationale": "The geometric radial velocity is a correctness fix that doesn't depend on the backend; Moshier is pinned to the se2 oracle only because SE3 dropped it, not because SE2's noise is wanted",
+      "rejected": "Gating the change to Swiss/JPL to match the permanent se2 Moshier oracle: that would keep known noise in the library just to match a C artefact"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Ported D47 into calc_fixstar_inner: rdot after parallax, radial component replaced before the polar conversion (also in XYZ output). Followed the 223 pattern: Se2Semantics::fixstar_numeric_dist_speed keeps se2-pinned suites passing. Surprise: jpl_denum and partial_files (se2-pinned) built from EphemerisConfig::default() and broke on fixstar xx[5]; switched them to se2_config(). Several other se2-pinned suites still use default() and only pass because they don't touch a switched path — the documented pitfall remains live. New se3 suite fixstar_dist_speed (720 cases): positions and xx[5] at 1e-12 × distance in every frame. Angular speeds are compared in J2000 frames only: equatorial-of-date speeds differ too (up to 2.4e-6 deg/day for Polaris in 2050) because of D3/D13 (swisseph-rs/229), not only the ecliptic-of-date ones as first assumed. Checked that the suite discriminates: with the SE2 switch on it reports 732 failures. fixstar files half is still se2 pending 237 and 229; jpl_denum is pending 229 only.",
+  "reproduction": null,
+  "root_cause": "SE2 derived the fixed-star distance speed from the velocity left after deflection and aberration, which compute their speeds as numerical differences of positions at the star's distance (up to 1e9 AU). Cancellation leaves rounding noise of ~3e-10 × distance per day, up to 100 % of the radial velocity for distant stars, although neither correction changes the distance.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "b0ee117"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "stars"
+  ],
+  "history": [
+    {
+      "ts": 1796656193284,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 224
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796672873568,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796673310316,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: fixstar's split files half is pinned 'se2 pending swisseph-rs/237,224,229' (distance speeds up to 0.3 under SE3).",
+      "ts": 1796671372847
+    }
+  ],
+  "created_at": 1796656193284,
+  "updated_at": 1796673310316,
+  "completed_at": 1796673310316,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2510e-7e87-7125-a55a-bd18fba3b8da",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/224",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234119
+    },
+    {
+      "id": "01a2510e-7fb9-7082-aa3f-2c3bd2609889",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/224",
+      "note": null,
+      "created_at": 1796656234425
+    }
+  ]
+}

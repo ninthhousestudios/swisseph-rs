@@ -1,0 +1,85 @@
+{
+  "id": "01a25756-a277-71ff-8c07-0bbda069ad64",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/252",
+  "sequence_number": 252,
+  "title": "make-swe-stars: fall back to the simbad.harvard.edu mirror when the CDS SIMBAD host is unreachable or serves a non-SIMBAD page",
+  "description": "SIMBAD_BASE is hardcoded to simbad.cds.unistra.fr. During the Dec 2026 CDS outage that host returns an HTML \"Page unavailable\" page (HTTP 404) to every sim-id request, so make_swe_stars can't do anything. Meanwhile the official mirror simbad.harvard.edu serves the same ASCII format (swisseph-rs/247). query_simbad should try CDS first, then Harvard, but only when CDS has a network error or returns a body that is not SIMBAD ASCII. A real SIMBAD answer, including `!! Identifier not found`, must not trigger the fallback.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "query_simbad tries CDS then Harvard; falls back only on transport error or a non-SIMBAD-ASCII body"
+    },
+    {
+      "done": true,
+      "text": "SIMBAD-level errors (e.g. identifier not found) from CDS do not trigger fallback"
+    },
+    {
+      "done": true,
+      "text": "The header check is shared with parse_simbad_response, not duplicated"
+    },
+    {
+      "done": true,
+      "text": "Fallback decision is unit-tested without network; cargo test --test simbad_parse and the binary build (with its feature) pass"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Fallback logic is a pure simbad::query_mirrors(mirrors, fetch) that takes the fetch as a closure; the mirror URLs and the ureq call stay in the binary",
+      "rationale": "simbad.rs builds under default features for tests/simbad_parse.rs, so the decision (fall back on transport error or a non-ASCII body; any SIMBAD ASCII body, error or not, is final) is tested with no network. With the URL constant in simbad.rs, the test target flagged it as dead code.",
+      "rejected": "A --simbad-base CLI flag: during an outage it needs the user to know the mirror URL, and it does nothing for a run that is already in progress."
+    },
+    {
+      "decision": "30 s global timeout per mirror request",
+      "rationale": "ureq 3 has no default global timeout, so a hung CDS (rather than one serving an outage page) would never reach the fallback.",
+      "rejected": "No timeout (status quo)."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Running the binary's own tests (cargo test --features star-tools --bin make-swe-stars) showed that swisseph-rs/247 had broken one_line_per_simbad_name. The 247 check ran only `--test simbad_parse`, which does not compile the binary's feature-gated test module. The live capture lists Lodestar, Polaris, North Star and has no \"Pole Star\", which the hand-made fixture had invented. The expectation is fixed in the same commit. Verified live: with CDS still serving its outage page, `make-swe-stars -n \"alf UMi\"` produces full entries through the Harvard fallback.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "9a4fc96"
+    }
+  ],
+  "files": [
+    "src/bin/make_swe_stars.rs",
+    "src/bin/make_swe_stars/simbad.rs"
+  ],
+  "tags": [
+    "fixstar",
+    "make-swe-stars"
+  ],
+  "history": [
+    {
+      "ts": 1796761625207,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 252
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796761732637,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796761625207,
+  "updated_at": 1796761732637,
+  "completed_at": 1796761732637,
+  "edges": []
+}

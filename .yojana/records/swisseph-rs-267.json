@@ -1,0 +1,123 @@
+{
+  "id": "01a28482-b6a6-7093-b488-8eab7e2af32b",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/267",
+  "sequence_number": 267,
+  "title": "heliacal: always use rise_trans for risings and settings, drop the fast calc_rise_and_set path (SE3 3.02.00 §28.3 b)",
+  "description": "my_rise_trans (src/heliacal.rs) uses calc_rise_and_set below 63 deg latitude: fixed 34.5' refraction, no nutation, true positions. C 3.02.00 removed that function and always calls swe_rise_trans with the datm atmosphere and apparent positions. Upstream figures: start/end of visibility move by a median of 0.3 s, optimum time by 5-16 s (at most 98 s), 20 of 6496 events change by one day, and the search is 2-12 % slower.\n\nMeasured in our goldens: heliacal_ut events move by up to 0.00108 day (93 s); heliacal_pheno_ut changes in 97 values.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "golden_heliacal_ut, golden_heliacal_pheno_ut, golden_search and golden_objectloc pass against C 3.02.00 goldens with no tolerance loosened"
+    },
+    {
+      "done": true,
+      "text": "Moshier (2.10.04) heliacal goldens still pass"
+    },
+    {
+      "done": true,
+      "text": "Delta doc and CHANGELOG updated, including the size of the change"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Keep calc_rise_and_set, now private, behind a new switch Se2Semantics::heliacal_fast_rise_set",
+      "rationale": "With the switch off, the 2.10.04 Moshier pheno golden fails: venus_mf_cairo_moseph_hp TfirstVR is off by 7.7e-5 day against eps 1e-5.",
+      "rejected_alternative": "Delete the function as C did. That would need a looser tolerance on, or dropping, the permanent Moshier pheno pins."
+    }
+  ],
+  "implementation_plan": "1. my_rise_trans: planets given by name must go to rise_trans as a body, not as a star name.\n2. The Moshier half of gen_heliacal (2.10.04) has pheno cases but no event cases. If those pins need the fast path, keep it behind an Se2Semantics field; otherwise delete calc_rise_and_set and LAT_THRESHOLD_FAST (it is pub, so list the removal as breaking).\n3. Last of the heliacal result changes: regenerate heliacal and heliacal_internals with ../swisseph3 at 2b19744 and get both suites fully green.\n4. D-entry in docs/c-ref-se3-delta.md, CHANGELOG.",
+  "execution_record": "Landed on main in 418f076. heliacal_files.json and heliacal_internals.json regenerated from C 2b19744; heliacal.json (se2) came out byte-identical. No tolerance changed. tools/test-features.sh and cargo test --workspace pass. heliacal::calc_rise_and_set is no longer public (listed as breaking in CHANGELOG). The \"2-12 % slower\" figure is upstream's; the port's slowdown was not measured.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "418f076"
+    }
+  ],
+  "files": [
+    "src/heliacal.rs",
+    "tests/golden/heliacal.rs",
+    "tests/golden/heliacal_internals.rs"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "heliacal"
+  ],
+  "history": [
+    {
+      "ts": 1797519488678,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 267
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797520863352,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797521129183,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "From swisseph-rs/262: heliacal_files.json and heliacal_internals.json are stamped 2e44006 (C with only the conjunction fix), so the suite stays green until the remaining 3.02.00 changes are ported. Regenerating both with tools/regen-golden.sh at 2b19744 currently fails golden_heliacal_ut, golden_heliacal_pheno_ut, golden_search (get_heliacal_day onwards) and golden_objectloc (that one is swisseph-rs/266). Land 266 first or together, then regenerate and drop the \"Oracle\" line of D64 in docs/c-ref-se3-delta.md.",
+      "ts": 1797520577143
+    },
+    {
+      "author": "user",
+      "text": "swisseph-rs/266 landed (44edbb6). heliacal_internals.json is now stamped 2e44006c386c-dirty (2e44006 plus the one-line ObjectLoc change). Regenerating it from 2b19744 moves only 11 search values (from search[144] on) and app_alt[10] in the last digit (C now calls swi_calc_astronomical_refr in TopoAltfromAppAlt; within the 1e-12 tolerance). golden_objectloc should no longer fail. When regenerating, drop the \"Oracle\" line of D64 and the stamp note with it.",
+      "ts": 1797520823307
+    }
+  ],
+  "created_at": 1797519488678,
+  "updated_at": 1797521129183,
+  "completed_at": 1797521129183,
+  "edges": [
+    {
+      "id": "01a28483-927a-7132-a212-190e7caed881",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/267",
+      "target": "swisseph-rs/262",
+      "note": "Shared golden files; 267 does the final heliacal regeneration",
+      "created_at": 1797519544954
+    },
+    {
+      "id": "01a28483-96df-75cb-9b26-0e0cbca8e0ec",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/267",
+      "target": "swisseph-rs/266",
+      "note": "Shared golden files; 267 does the final heliacal regeneration",
+      "created_at": 1797519546079
+    },
+    {
+      "id": "01a28483-a924-73de-88a3-bd9c79dd270b",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/267",
+      "note": null,
+      "created_at": 1797519550756
+    }
+  ]
+}

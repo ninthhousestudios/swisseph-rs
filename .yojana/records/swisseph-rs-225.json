@@ -1,0 +1,98 @@
+{
+  "id": "01a2510d-f945-7618-8a2f-6fb02982d737",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/225",
+  "sequence_number": 225,
+  "title": "atan2 instead of acos for small angles in eclipses/occultations/pheno and sidereal houses (SE3 §29.3 h, m)",
+  "description": "SE3 §29.3(h): solar/lunar eclipse, occultation functions and swe_pheno compute the angle between two directions with atan2 instead of acos (acos had ~1 mas steps near 0; attr[0] at eclipse maximum jumped up to 2.5e-5 between neighbouring times). setest: attributes change by <=3.1e-7, times by <=4.7e-10 d.\n§29.3(m): sidereal houses with SE_SIDBIT_ECL_T0 / SE_SIDBIT_SSY_PLANE compute the near-0 angle without acos precision loss (swehouse.c uses swi_vec_angle(); cusps change <=0.0004\" near t0). Commit 4b16359 in ../swisseph3.\nFind the SE3 helper (swi_vec_angle or similar in swephlib.c), add a Rust equivalent in math.rs, and replace the matching acos sites in eclipse.rs, phenomena.rs, houses.rs — only those SE3 changed (diff ../swisseph vs ../swisseph3 swecl.c/swehouse.c to enumerate them). Golden vs SE3 C.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Every acos site SE3 replaced is replaced in Rust (enumerated from C diff)"
+    },
+    {
+      "done": true,
+      "text": "Eclipse/occult/pheno and sidereal-house goldens match SE3 C at existing tolerances"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Sites: D31 eclipse_how, eclipse_when_loc (incl. topo_angular_separation), occult_when_loc (also the D38 dc loop at SE3 2567, which still subtracts radii until D38 lands), lun_eclipse_how, pheno attr[0]/[2]/[5]; D45 houses aux_frame. SE2 global-max sites (swecl.c 1301, 1718, 3514) became shadow_axis_dist2 / 1+dot in SE3 (D36/D40), not vec_angle, so left alone. Changing semantics broke houses::speed_edges_ut (bitwise vs se2 data, 1.8e-12) → followed 223/224 precedent: hidden Se2Semantics::acos_angles switch, set by se2_config(); helper Se2Semantics::vec_angle routes all sites. pub houses::sidereal_houses_ecl_t0/ssypl gained a Se2Semantics arg (CHANGELOG). Could not flip pheno/houses files halves (still pinned on 235 / 236,226); 225 removed from their pins. Proof: new se3 suite gen_vec_angle.c — 768 ECL_T0/SSY_PLANE house cases near Lahiri t0 bit-exact incl. speeds, houses_acos_misses_se3 proves sensitivity; 156 pheno attr[0..3] at 1e-9. Triage regen of eclipse/pheno/houses files halves vs se3 (not committed): only failures were occ_where (234), H cusps (236), ut_wrapper 2100 (226), the pre-existing 24 pheno Moon SWIEPH values; speed_edges_ut went from fail to pass with this change.",
+  "reproduction": null,
+  "root_cause": "acos of a clamped dot product loses precision near 0: cos θ ≈ 1 − θ²/2 has steps of 1.1e-16 near 1, so acos steps by ~1.5e-8 rad there. Eclipse-maximum separations, small elongations/phase angles and the ECL_T0/SSY_PLANE frame angle near t0 hit that regime; SE3 switched to atan2(|x×y|, x·y), which is accurate at all angles.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "3d5c329"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "eclipse",
+    "houses"
+  ],
+  "history": [
+    {
+      "ts": 1796656200005,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 225
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796674714289,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796675245655,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: split-suite files halves now pinned 'se2 pending' on this task: pheno (atan2), houses (ECL_T0/SSY_PLANE D45, ≤7e-10). When this task lands last for a suite, flip its `golden-oracle-files:` line to se3 and regen.",
+      "ts": 1796671365768
+    }
+  ],
+  "created_at": 1796656200005,
+  "updated_at": 1796675245655,
+  "completed_at": 1796675245655,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2510e-7eb7-77e2-844f-09d159a7714a",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/225",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234167
+    },
+    {
+      "id": "01a2510e-7ffd-746e-b943-2d0b43346d5a",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/225",
+      "note": null,
+      "created_at": 1796656234493
+    }
+  ]
+}

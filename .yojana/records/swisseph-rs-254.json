@@ -1,0 +1,74 @@
+{
+  "id": "01a25be1-1143-744a-8e6b-4a51acba2ecd",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/254",
+  "sequence_number": 254,
+  "title": "heliacal_ut: ERR beyond latitude 90 - obliquity - 0.6 deg (upstream SE3 186f5fc, 3.00.01)",
+  "description": "Upstream swisseph3 186f5fc (se3work 5bba8d2): swe_heliacal_ut returns ERR when |geolat| >= 90 - true obliquity(tjd_ut + deltat) - 0.6 (HEL_LAT_REFRACTION). Obliquity from swe_calc(SE_ECL_NUT) with epheflag = helflag & (JPLEPH|SWIEPH). Check sits right after the geoalt check, before Sun/Moon/object handling. Also classify dcad0c3 (version 3.00.01, binaries) and 25510ef (docs) in c-ref-se3-delta §12.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Rust heliacal_ut rejects |lat| >= latmax with C's message"
+    },
+    {
+      "done": true,
+      "text": "golden cases Venus rising at 65.9, 66, -66 against SE3 oracle (setest 9.3.9-11)"
+    },
+    {
+      "done": true,
+      "text": "c-ref-se3-delta D-entry + §12 rows for 186f5fc, dcad0c3, 25510ef; catalogue pin moved"
+    },
+    {
+      "done": true,
+      "text": "golden suite passes"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Port unconditionally, no Se2Semantics switch",
+      "rationale": "The se2-pinned Moshier half of gen_heliacal has no event cases, and every heliacal generator uses lat <= 47.4, so no pin can see the change.",
+      "rejected": "An Se2Semantics::heliacal_lat_limit switch: test infra that guards no test."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Surprise: after the edit, cargo kept reporting swisseph-rs as Fresh and running the old lib, even after `touch`. The cause was the `cargo package` verify build for the 0.4.0 release (b47e1b6). Cargo 1.100's build-dir layout (target/debug/build/<pkg>/<hash>/fingerprint) gave that unit the same hash as the workspace lib. Its dep-info listed target/package/swisseph-rs-0.4.0/src/*.rs, so cargo checked the frozen package copy for changes and found none. Fixed with `cargo clean -p swisseph-rs`. The first negative check (fix stashed) therefore ran stale code; it was redone after the clean: the new cases fail without the fix and pass with it. Full golden 264/264, lib 152/152, clippy has no new warnings. The full regen against 25510ef changed only heliacal_files.json (plus the oracle-commits.tsv stamps).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "4df0c61"
+    }
+  ],
+  "files": [],
+  "tags": [],
+  "history": [
+    {
+      "ts": 1796837806403,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 254
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796838124689,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796837806403,
+  "updated_at": 1796838124689,
+  "completed_at": 1796838124689,
+  "edges": []
+}

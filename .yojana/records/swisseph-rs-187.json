@@ -79,5 +79,14 @@
   "created_at": 1796138496511,
   "updated_at": 1796146097630,
   "completed_at": 1796146097630,
-  "edges": []
+  "edges": [
+    {
+      "id": "01a28483-c010-74b7-b89d-5d3fe578421d",
+      "edge_type": "relates_to",
+      "source": "swisseph-rs/261",
+      "target": "swisseph-rs/187",
+      "note": "187 ported the stale save-area state that C has now fixed",
+      "created_at": 1797519556624
+    }
+  ]
 }

@@ -1,0 +1,114 @@
+{
+  "id": "01a2511d-0ba6-749f-a53f-061d9d95b65d",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/230",
+  "sequence_number": 230,
+  "title": "SE3 Moon light-time: second pass with barycentric observer distance, t rounding, speed factor (D4-D6)",
+  "description": "UNDOCUMENTED SE3 Moon apparent-position changes, docs/c-ref-se3-delta.md D4-D6: new second light-time pass using barycentric observer distance (<= ~2 mas; J2000 NONUT Moon lon 223.318740410903 -> 223.318740171612), rounding of t = teval - dt (<= 0.3 mas), speed factor 1 - d(dt)/dt (<= 4e-5 deg/d). Propagates into eclipses, rise/set, heliacal, pctr Moon.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Rust Moon apparent position/speed (Swiss/JPL) matches SE3 C at existing tolerances"
+    },
+    {
+      "done": true,
+      "text": "Suites pending on this task flipped to se3 (calc_sweph, calc_jpl, heliacal_internals, with co-pending tasks)"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "D4-D6 behind a new Se2Semantics::moon_light_time switch, not apparent_speeds",
+      "rationale": "D4/D5 move positions, not only speeds; the 229 note said reuse apparent_speeds only if speed-only.",
+      "rejected": "Folding into apparent_speeds: se2 suites would still pass, but the switch's documented meaning (speeds only) would be false."
+    },
+    {
+      "decision": "One helper moon_light_time for every apparent_moon centre (geo/topo, HELCTR xobs=Sun, BARYCTR xobs=0)",
+      "rationale": "C runs the same ilt loop and D6 for all centres; the three Rust branches had three copies of the single-pass code.",
+      "rejected": "Patching only the geo/topo branch: HELCTR/BARYCTR Moon would stay SE2 (calc_helctr files fails vs se3)."
+    },
+    {
+      "decision": "Moshier Moon (calc_moon) and the Moshier stand-in for a missing Moon file keep the single pass, unlike 229 which shared its speed terms with Moshier",
+      "rationale": "SE3 has no Moshier. D5 is meaningless for linear extrapolation (exact in dt), and D4 is ~2 mas, far below the Moshier Moon's own error vs DE441. No oracle and no gain.",
+      "rejected": "Compositional Moshier adoption as in moshier_se3_speeds.rs: it adds an untestable code path for sub-noise changes."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Landed b7bc624 (calc.rs moon_light_time, context.rs calc_pctr D5, config switch; jpl_moon_edge flipped to se3, calc_helctr and pctr files halves flipped to se3) and 100a340 (Moon rows added to gen_helctr_aberr.c; pins re-attributed; docs). Discrimination check: with D4-D6 forced off, jpl_moon_edge, calc_helctr and pctr all fail against the se3 data. Triage with a temporary se3 regen of every co-pending suite: calc_sweph/calc_jpl/file_boundary/fixstar_aya_boundary fail only on SPEED3 cases (now pinned on 231 alone); calc_topo fails on every TOPOCTR body (232 alone); heliacal + heliacal_internals still fail on Moon cases, attributed to 232 but only separable once it lands; pheno went from 24 failing Moon values to 8. Horizontal parallax is 6.3e-8 relative, the WGS84 radius ratio (D11, 232). Apparent magnitude is 1.4e-7 and not attributed. Pre-existing, unrelated: swetest serr::tests::missing_swiss_file_notice_always_survives fails under --all-features (already failing at 94d0a83).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "b7bc624"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657187750,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 230
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796741816519,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796742264925,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: split-suite files halves now pinned 'se2 pending' on this task: heliacal, calc_topo, calc_helctr. When this task lands last for a suite, flip its `golden-oracle-files:` line to se3 and regen (Rust follows via files_config()).",
+      "ts": 1796671358101
+    },
+    {
+      "author": "user",
+      "text": "From 223 (landed 2b87113): Moon HELCTR now aberrates (apparent_moon -> helctr_aberration, xobs2 = Sun at t-dt via RetardedMoon.sun_bary). The new se3 suite helctr_aberr excludes the Moon pending this task. Add SE_MOON to gen_helctr_aberr.c's bodies when D4-D6 land. calc_helctr's files half is pending 229,230. pheno vs se3 has 24 SWIEPH Moon values failing (phase angle ~3e-7°, horizontal parallax ~6e-8). Check whether D4-D6 explain them; if so, add 230 to gen_pheno.c's pin.",
+      "ts": 1796672383585
+    },
+    {
+      "author": "user",
+      "text": "From 229 (landed 85e0bc3): now pinned on 230 (re-attributed by an SE3 run with the 229 terms on): calc_helctr files half (Moon only), pctr files half (ipl=Moon only, D5 `xx -= ((t - tjd) + dt) * xx'` in swe_calc_pctr; non-Moon pctr cases match SE3 at 1e-12), calc_sweph/calc_jpl/file_boundary/fixstar_aya_boundary (Moon; also 231 for SPEED3), calc_topo files (with 232). D2 is in apparent_moon via `aberr_speed_term` but unverified until D4-D6 land. Gate the Moon changes behind a new Se2Semantics switch, or reuse `apparent_speeds` only if they are speed-only.",
+      "ts": 1796677465425
+    }
+  ],
+  "created_at": 1796657187750,
+  "updated_at": 1796742264925,
+  "completed_at": 1796742264925,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f3c4-710f-a2f8-d1ae98e7cbe9",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/230",
+      "note": null,
+      "created_at": 1796657247172
+    }
+  ]
+}

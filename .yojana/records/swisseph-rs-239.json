@@ -1,0 +1,122 @@
+{
+  "id": "01a2511d-adbb-7537-893b-bcfd82e1d6d3",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/239",
+  "sequence_number": 239,
+  "title": "Decide missing-file / JPL fallback semantics under SE3 defaults (D52-D54, D56)",
+  "description": "SE3 removes every fallback to Moshier (SWIEPH file missing/out of range, sun-bary, lunar_osc_elem, asteroids, fictitious, Moon light-time beyond JPL) -> ERR, or the built-in 1200-2400 data (D54) when no file; D53 no JPL->SWIEPH fallback when the JPL file is missing (ERR except barycentric Sun); D56 Ceres..Vesta date range. Our hybrid keeps Moshier. Decide per path: keep the 2.10.04 fallback (Moshier), match SE3 (error), or built-in. Golden suites testing fallbacks (baryctr_fallback, nodaps_bar_fallback, pctr_fallback, jpl_moshier_fallback, partial_files, partial_install) are pinned se2; the decision determines whether they stay so. Feeds 0.4.0 release notes.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "HITL",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Decision recorded per fallback path with rationale"
+    },
+    {
+      "done": true,
+      "text": "Follow-up implementation tasks filed if behaviour changes"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Match SE3: error (EphemerisNotAvailable / BeyondEphemerisLimits) by default. Keep 2.10.04 behaviour behind one temporary field Se2Semantics::ephemeris_fallback (removed with swisseph-rs/228).",
+      "path": "D52/D53 all implicit fallbacks (JPL missing -> Swiss; JPL/Swiss beyond range or Swiss file missing -> Moshier, incl. planets, Moon, sun-bary, lunar_osc_elem, asteroids, fictitious, Moon light-time)",
+      "rationale": "Silent substitution degrades ~1 mas to ~1 arcsec precision, signalled only by a requested-vs-used flags_used diff few callers check. Our hybrid keeps Moshier as an explicit source, so nothing is lost: callers can retry with Moshier on the error in a few lines, visibly. Removes fallback-only bug surface (223 HELCTR flags_used/NOABERR mismatch, BARYCTR-through-Moshier branches in calc.rs). Consistent with every other se3 flip (SE3 default, SE2 behind a flag).",
+      "rejected": "Keep the Moshier fallback in the hybrid as a convenience (our port, unlike SE3, still has Moshier). Rejected: convenience bought with an undetected precision loss; and the strongest cost of erroring — breaking 0.3.x Swiss users with partial file sets — is acceptable in a behaviour-changing 0.4.0 and goes in the release notes. Also rejected: per-path flags (no one wants JPL->Swiss without Swiss->Moshier)."
+    },
+    {
+      "decision": "Keep the JPL -> SWIEPH fallback, as C SE3 does.",
+      "path": "D53 barycentric Sun JPL-missing",
+      "rationale": "SE3 retains it (sweph.c 715-736); matching keeps se3 goldens comparable.",
+      "rejected": "Error it too for uniformity — diverges from C SE3 with no correctness gain."
+    },
+    {
+      "decision": "Already ported as opt-in feature embedded-ephe (swisseph-rs/221); keep it opt-in.",
+      "path": "D54 built-in 1200-2400",
+      "rationale": "Default source is Moshier, so file-less default users are unaffected; a caller who explicitly picks Swiss without files should get an error, not 4.6 MB they did not ask for.",
+      "rejected": "Make embedded-ephe a default feature — binary size for every user to serve an explicit-Swiss-without-files case."
+    },
+    {
+      "decision": "Adopt under SE3 semantics; gate behind ephemeris_fallback only if an se2-pinned golden exercises it.",
+      "path": "D56 Ceres..Vesta range and per-body coverage checks",
+      "rationale": "Stale-constant evaluation is a C bug, not behaviour worth preserving.",
+      "rejected": "A separate SE2 flag — no consumer for it."
+    },
+    {
+      "decision": "Document as unsupported in field docs; no per-date source tracking in plaus_iflag.",
+      "path": "Mixed Se2Semantics (helctr_noaberr=false + ephemeris_fallback=true)",
+      "rationale": "Only reachable in a combination neither C version produces, and the flag is temporary.",
+      "rejected": "Have plaus_iflag inspect the per-date resolved source — real plumbing for a configuration slated for removal."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Decision only, no code. Follow-ups: swisseph-rs/248 (implementation, Se2Semantics::ephemeris_fallback), swisseph-rs/249 (se3 golden suite asserting C SE3 errors, depends on 248), swisseph-rs/250 (0.4.0 release note, depends on 248). Existing Error variants EphemerisNotAvailable / BeyondEphemerisLimits already distinguish file-missing from out-of-range, so no new error variant needed.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657229243,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 239
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796761001473,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796761014891,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "From 223: plaus_iflag keeps forced NOABERR for HELCTR only when the resolved source is Moshier. Suppose Swiss/JPL resolves but a date falls back to Moshier inside the backend (no file for that date). flags_used then lacks NOABERR, yet the Moshier HELCTR branch applies no aberration. C SE3 errors there instead, so this goes away if 239 adopts the SE3 error semantics. Otherwise it needs handling.",
+      "ts": 1796672385450
+    }
+  ],
+  "created_at": 1796657229243,
+  "updated_at": 1796761014891,
+  "completed_at": 1796761014891,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f626-72d9-ba18-eadadb8e1dd0",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/239",
+      "note": null,
+      "created_at": 1796657247782
+    },
+    {
+      "id": "01a2574d-1ddf-70ca-830f-61cc606407cb",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/248",
+      "target": "swisseph-rs/239",
+      "note": null,
+      "created_at": 1796761001439
+    }
+  ]
+}

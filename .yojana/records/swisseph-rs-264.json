@@ -1,0 +1,94 @@
+{
+  "id": "01a28482-66a4-71ec-94fa-d3e606aaa79f",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/264",
+  "sequence_number": 264,
+  "title": "Apparent Moon: remove the step at Earth (EMB) segment boundaries in Swiss files (SE3 3.01.01 §28.4 b); add a golden",
+  "description": "Adjacent EMB segments in the Swiss files disagree by some 10 m at their boundary. For the light-time (~1.3 s) after a boundary, retarded_moon_earth (src/calc.rs) takes the Earth at jd - dt from the earlier segment and the Earth at jd from the later one, which puts a step into the apparent Moon. Upstream says up to 47 mas, mostly 5-20, at all 30033 boundaries. Upstream fix 7922b61 (sweapp.c ~1353 in v3.02.00): if the EMB segment used for t ends before teval, then xe = earth(teval) - (teval - t) * earth_speed(teval), with the speed of teval. Swiss files only; everything outside these windows is bit-identical.\n\nNo existing golden covers this: the regenerated suites did not change.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "New golden across several EMB segment boundaries passes at the standard Swiss Moon tolerances and fails without the fix"
+    },
+    {
+      "done": true,
+      "text": "The mooncross_ut case matches C 3.02.00"
+    },
+    {
+      "done": true,
+      "text": "All existing Moon goldens unchanged"
+    },
+    {
+      "done": true,
+      "text": "Delta doc and CHANGELOG updated"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. Let the PositionProvider report the end of the EMB segment that serves a jd (None for JPL/Moshier), and apply the C condition `tseg1 < teval` in the light-time step, on both passes.\n2. Apply only on the SE3 Moon light-time path (not under Se2Semantics::moon_light_time).\n3. New se3 generator: for several boundaries (including a 600-year file boundary) sample the Moon every 0.1-0.2 s from -3 s to +3 s, with SPEED; plus the mooncross case above.\n4. Check that crossings.rs's comment on boundary cycles is still accurate; keep the bisection fallback.\n5. D-entry in docs/c-ref-se3-delta.md, CHANGELOG.",
+  "execution_record": "Fixed in calc.rs retarded_moon_earth via the new PositionProvider::emb_segment_end (None except on Swiss files), SE3 path only; D68 in the delta doc. New suite moon_segment_boundary against C 2b19744 (9 EMB boundaries, 2 file-change dates, 7 flag sets, the mooncross_ut case): 1850 element failures before the fix, 0 after at 1e-10 / 1e-7. The existing golden JSONs were not regenerated; they are untouched and still pass. The 600-year file change itself never triggers the condition, because one swe_calc picks one file by its calc date for both t and t - dt; those rows are coverage of that. The C commit changes app_pos_etc_moon only, so swe_calc_pctr was left as is. The crossings.rs comment was corrected; the bisection fallback stays for Se2Semantics::moon_light_time.",
+  "reproduction": "Swiss .se3 files. Around the boundary near JD 2283528.074088 UT, calc_ut(Moon, SWIEPH|SPEED) differs from C 3.02.00 by 6.21 mas at 2283528.07407429, and by 1.2e-6 deg/day in speed. mooncross_ut(353.29116375, 2283500.8126717205): Rust 2283528.0740882615, C 3.02.00 2283528.0740881776.",
+  "root_cause": "Adjacent EMB Chebyshev segments in the Swiss files disagree by some 10 m at their boundary. For the light-time (~1.3 s) after a boundary, the light-time step took the Earth at t - dt from the earlier segment while the observer Earth at t came from the later one, so the mismatch went straight into the geocentric Moon direction as a step.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "bc03985"
+    }
+  ],
+  "files": [
+    "src/calc.rs",
+    "src/sweph_file/",
+    "tests/c-gen/"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "moon"
+  ],
+  "history": [
+    {
+      "ts": 1797519468196,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 264
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797529011365,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797529292861,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797519468196,
+  "updated_at": 1797529292861,
+  "completed_at": 1797529292861,
+  "edges": [
+    {
+      "id": "01a28483-a206-77cc-8ab9-57791e31a94b",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/264",
+      "note": null,
+      "created_at": 1797519548934
+    }
+  ]
+}

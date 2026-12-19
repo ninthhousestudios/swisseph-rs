@@ -1,0 +1,89 @@
+{
+  "id": "01a2511d-8741-730a-b867-334031d54a2b",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/237",
+  "sequence_number": 237,
+  "title": "SE3 fixed stars: sidereal speed subtracts ayanamsa rate, SgrA* record in ICRS (D48, D49)",
+  "description": "docs/c-ref-se3-delta.md D48 (§29.3 c: swe_fixstar[_ut] SIDEREAL SPEED subtracts the ayanamsa rate, ~1.4e-4 deg/d) and D49 (UNDOCUMENTED: built-in Galactic Center SgrA* record now ICRS, 34 mas). Distinct from swisseph-rs/224 (distance speed, g). fixstar and fixstar_ayanamsa suites are Moshier-mixed (pinned se2).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Fixstar sidereal speed and SgrA*-based ayanamshas match SE3 C"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "D48 needed no library change. It lives in C's legacy swe_fixstar record path (swi_fixstar_calc_from_record). The port has only fixstar2, and calc_fixstar_inner step 15 already subtracted the ayanamsa speed. Enabling sidereal angular-speed checks in fixstar_dist_speed passed against SE3 at once (48 SIDEREAL|SPEED cases). D49 changed the built-in SgrA* record from epoch 2000 to ICRS. Se2Semantics::builtin_sgra_fk5 restores the old record and is set in se2_config. Both C and the port take the built-in before sefstars.txt for \",SgrA*\", so D49 affects every SgrA* lookup and galactic-centre ayanamsa. Surprise: fixstar_ayanamsa (se2 moshier) built its config from EphemerisConfig::default() instead of se2_config(). It now uses se2_config for its Moshier half. Coverage for the acceptance criterion: no se3 suite covered SgrA*-based ayanamsas, so gen_fixstar_ayanamsa became a split generator with a Swiss half on se3 (`iflag` field added; the Moshier half is byte-identical apart from that field). The fixstar files half was flipped to se3, and ,SgrA* was added to fixstar_dist_speed (720→840 cases). Sensitivity check: forcing the FK5 record on the SE3 path fails fixstar sweph/jpl, fixstar_dist_speed, and 16+16 fixstar_ayanamsa cases (4 galcent modes × 4 epochs). Full workspace tests pass. Clippy warning count is unchanged at 41.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "059f14d"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657219393,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 237
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796759911539,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796760238704,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: fixstar's split files half is pinned 'se2 pending swisseph-rs/237,224,229'; the only SE3 position change in it is SgrA* (D49, 7.7e-6 deg).",
+      "ts": 1796671371634
+    },
+    {
+      "author": "user",
+      "text": "From 229 (landed 85e0bc3): fixstar files half is now `se2 pending 237`. Against SE3 with the 229 terms on, only SgrA* (D49) fails. fixstar_dist_speed now checks angular speeds in every non-sidereal frame. Once D48 lands, extend it to SIDEREAL (`angular_speeds_comparable`).",
+      "ts": 1796677473612
+    }
+  ],
+  "created_at": 1796657219393,
+  "updated_at": 1796760238704,
+  "completed_at": 1796760238704,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f5b2-737b-95ed-b1c700e8dfbb",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/237",
+      "note": null,
+      "created_at": 1796657247666
+    }
+  ]
+}

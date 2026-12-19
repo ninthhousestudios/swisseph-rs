@@ -1,0 +1,93 @@
+{
+  "id": "01a25bfc-ec7e-7622-897e-90599e802a62",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/255",
+  "sequence_number": 255,
+  "title": "Default EphemerisSource to Swiss when embedded-ephe is enabled (match C SE3)",
+  "description": "`EphemerisConfig::default()` (src/config.rs, `impl Default`) sets `ephemeris_source: EphemerisSource::Moshier`. C SE3 never runs Moshier: SEFLG_MOSEPH aliases the Swiss Ephemeris, and with no files on the path it reads the compiled-in sepl_12.se3/sepl_18.se3 (1200–2400 CE). So a default swisseph-rs config gives silently lower-precision results than the C library it ports (~1e-5° for Mars at J2000).\n\npyswisseph-rs 0.3.0 works around this in the binding (pyswisseph-rs commit edce21c, `default_source()` in its src/config.rs; CONTEXT.md deviation 8): SWISS when the `embedded-ephe` feature is on, else the crate default. Moving the rule into the crate lets the binding drop that deviation and gives Rust users the same behaviour.\n\nConsequences to document as breaking in the CHANGELOG: default results change from Moshier to Swiss; a date outside 1200–2400 with no files raises BeyondEphemerisLimits (as C SE3 does). Opt-out: explicit `EphemerisSource::Moshier`. Builds without `embedded-ephe` keep Moshier.\n\nRelated: the BeyondEphemerisLimits message for an embedded-only Swiss config reads \"JD 2086295 outside ephemeris range [0, 0]\". The range should report the real built-in coverage (or say no file covers the date). That becomes much more visible once Swiss is the default, so fix it in the same release or file it separately.",
+  "category": "enhancement",
+  "status": "wontfix",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": false,
+      "text": "EphemerisConfig::default().ephemeris_source == Swiss when feature embedded-ephe is enabled, Moshier otherwise"
+    },
+    {
+      "done": false,
+      "text": "Tests cover both feature states; Moshier-specific tests/golden cases name Moshier explicitly"
+    },
+    {
+      "done": false,
+      "text": "CHANGELOG breaking entry with the opt-out"
+    },
+    {
+      "done": false,
+      "text": "BeyondEphemerisLimits message for embedded-only Swiss no longer reports range [0, 0] (fixed here or split to its own task)"
+    },
+    {
+      "done": false,
+      "text": "Follow-up noted for pyswisseph-rs: drop CONTEXT.md deviation 8 and default_source() once the crate release is bound"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Keep EphemerisSource::Moshier as the EphemerisConfig default regardless of features",
+      "rationale": "A default that depends on a feature breaks under Cargo feature unification: any crate in the graph that enables embedded-ephe silently changes Default for every other crate, and makes previously valid calcs outside 1200-2400 error. Moshier's precision gap (~1e-5 deg, ~0.04 arcsec) doesn't matter for astrology, and its full -3000..3000 range is the better library default than an error cliff. Reaffirms the 0.4.0 documented deviation (Moshier kept and default; embedded opt-in). The binding-specific policy belongs in pyswisseph-rs (deviation 8 / default_source()).",
+      "rejected_alternative": "Unconditional Swiss default with embedded-ephe as a default feature (coherent, avoids unification issue, but costs slim builds and drops Moshier as default, which Josh wants to keep)."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "edce21c",
+      "label": "pyswisseph-rs binding-side workaround"
+    },
+    {
+      "type": "yojana:task",
+      "value": "pyswisseph-rs/37"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "config",
+    "breaking"
+  ],
+  "history": [
+    {
+      "ts": 1796839631998,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 255
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796840334196,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "wontfix"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "wontfix: Josh's decision is to keep Moshier as the default. Tying the default to the embedded-ephe feature would let one crate in a dependency graph change the default for every other crate (Cargo feature unification), and would make calcs outside 1200-2400 error for crates that never opted in. pyswisseph-rs keeps its default_source() and CONTEXT.md deviation 8. Its default really does differ from the crate's on purpose, because the binding follows C semantics. The [0, 0] range message was split off and fixed in swisseph-rs/256 (d074b6b).",
+      "ts": 1796840336571
+    }
+  ],
+  "created_at": 1796839631998,
+  "updated_at": 1796840334196,
+  "completed_at": 1796840334196,
+  "edges": []
+}

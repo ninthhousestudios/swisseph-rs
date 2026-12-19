@@ -1,0 +1,116 @@
+{
+  "id": "01a2567d-49d6-7542-8f18-eff2a75d923c",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/243",
+  "sequence_number": 243,
+  "title": "make-swe-stars: --merge-stock mode adds the 215 stock SE3 star names missing from ephe/sefstars.txt as aliases",
+  "description": "215 names in the stock SE3 catalogue (../swisseph3/ephe/sefstars.txt, 725 names) are missing from our generated ephe/sefstars.txt (2801 names). 206 of them are traditional names: Polaris, Alkaid, Thuban, Schedar, Diphda, Alpheratz, Megrez, Toliman, Rigil Kentaurus, Benetnash, Beteigeuse, and most nakshatra yogatara names (Magha, Svati, Anuradha, Jyeshtha, Shravana, Dhanishtha, Ardra, Punarvasu, ...). Many of these are not SIMBAD idents at all, so fixing the SIMBAD parser (separate task) does not recover them.\n\nAdd an offline mode to src/bin/make_swe_stars.rs, `--merge-stock <stock sefstars.txt>`, with no network access. For each stock record whose name (case-insensitive, spaces removed) is not in our file, map its Bayer key to ours and write an alias line `<stock name>,<our bayer>,<our astrometry...>` inside that star's block, so the astrometry is ours and not the stock file's. Stock uses 2-letter Greek with optional -N component suffixes (alUMi, ga-1And); ours uses 3-letter SIMBAD style (alfUMi, gam01And). The prefix map is al→alf, be→bet, ga→gam, de→del, ep→eps, ze→zet, et→eta, th→tet, io→iot, ka→kap, la→lam, mu→mu., nu→nu., xi→ksi, om→omi, pi→pi., rh→rho, si→sig, ta→tau, up→ups, ph→phi, ch→chi, ps→psi.\n\nMeasured (swisseph-rs/235 follow-up): this prefix map alone resolves 203 of the 215. The 12 unmapped are component-numbered or non-Bayer: almaak/almak/almac (ga-1And), algedi (al-1Cap), ukdah (ta-1Hya), vishakha (io-1Lib), graffias/akrab (be-1Sco), pipirima (mu-2Sco), phaesula (th-2Tau), suhailalmuhlif (ga-2Vel), barnard's star (V2500 Oph). They need the component-suffix rule (-1 → 01) or a small hand table.\n\nAlias placement must satisfy the file-order invariant from the prefix-order task: C's legacy swe_fixstar returns the first line whose name starts with the search string. Example: \"Polaris\" must go in the alfUMi block (line ~145), before \"Polaris Australis\" (line ~2655).\n\nOnce ephe/sefstars.txt is regenerated, regenerate the golden data for the star-name suites (fixstar, ayanamsa true-star modes, heliacal, riseset). Names that used to fail or prefix-match now resolve. Also switch the riseset `swiss` section (gen_riseset.c, added in swisseph-rs/235) from \",alfUMi\" back to \"Polaris\" if that reads better.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "`make-swe-stars --merge-stock ../swisseph3/ephe/sefstars.txt -o ephe/sefstars.txt` runs offline and writes alias lines with our astrometry"
+    },
+    {
+      "done": true,
+      "text": "Every stock traditional name resolves via Ephemeris::fixstar2 on the regenerated ephe/sefstars.txt; checked by a test or the tool's own report, with any deliberate exclusions listed"
+    },
+    {
+      "done": true,
+      "text": "The regenerated file passes the prefix-order check (separate task)"
+    },
+    {
+      "done": true,
+      "text": "Star-name golden suites regenerated and passing"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Alias lines copy the rest of our block's first data line verbatim and are appended inside the block, so no new Bayer record is created and sequential numbering is unchanged.",
+      "rationale": "Astrometry stays ours, and the consecutive-same-Bayer dedup in parse_catalog keeps n_real unchanged.",
+      "rejected": "Appending new blocks at the end of the file: that creates duplicate Bayer records and breaks prefix order (e.g. Polaris after Polaris Australis)."
+    },
+    {
+      "decision": "Each mapped star is sanity-checked by position (<=60\" between the stock and our record). A case-insensitive Bayer fallback runs only under that check.",
+      "rationale": "Catches wrong Greek mappings and stock typos (80Uma -> 80UMa, for Alc0) without merging case-distinct stars such as gSco and GSco.",
+      "rejected": "Pure coordinate matching: that is unnecessary because the prefix map and component rule place 213 of 215."
+    },
+    {
+      "decision": "Exclusions: Barnard's star (V2500 Oph) and Pipirima (mu-2Sco -> mu.02Sco). Our file has no record of either star; they are listed in STOCK_EXCLUSIONS.",
+      "rationale": "Adding stock astrometry would contradict 'astrometry is ours'. Adding them needs a SIMBAD fetch (make-swe-stars online mode, after swisseph-rs/244).",
+      "rejected": "Copying the stock lines verbatim."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "213 of 215 stock names were added as aliases. The component-suffix rule (-N -> 0N) covers the 8 hand cases from the description; Alc0 needed the case-insensitive fallback. Coverage is checked by tests/sefstars_file.rs::shipped_sefstars_covers_stock_names (every stock name resolves through StarCatalog::search, the lookup behind fixstar2; it skips if ../swisseph3 is absent). Full regen: the only golden change is riseset_files.json, where the body label went from ',alfUMi' to 'Polaris' with bit-identical tret0. fixstar, fixstar_lookup, ayanamsa, heliacal etc. regenerate byte-identical: none of their names prefix-matched before. partial_files.json temp-dir churn was reverted. cargo test --all-features is green, and clippy/fmt are clean for the touched files. Not done: ephe/ is gitignored, so the regenerated ephe/sefstars.txt is only local. Other checkouts need `cargo run --features star-tools --bin make-swe-stars -- --merge-stock ../swisseph3/ephe/sefstars.txt -o ephe/sefstars.txt`. ../swisseph/ephe/sefstars.txt (the C-side copy) was not updated.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "aa1f17b"
+    }
+  ],
+  "files": [
+    "src/bin/make_swe_stars.rs",
+    "ephe/sefstars.txt"
+  ],
+  "tags": [
+    "fixstar",
+    "make-swe-stars"
+  ],
+  "history": [
+    {
+      "ts": 1796747381206,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 243
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796747464049,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796748143289,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796747381206,
+  "updated_at": 1796748143289,
+  "completed_at": 1796748143289,
+  "edges": [
+    {
+      "id": "01a2567d-b770-7505-a0c8-186a86c72713",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/243",
+      "target": "swisseph-rs/245",
+      "note": "alias placement must satisfy the prefix-order invariant test",
+      "created_at": 1796747409264
+    },
+    {
+      "id": "01a2567d-bb08-756a-ace1-52556b136602",
+      "edge_type": "relates_to",
+      "source": "swisseph-rs/243",
+      "target": "swisseph-rs/244",
+      "note": null,
+      "created_at": 1796747410184
+    }
+  ]
+}

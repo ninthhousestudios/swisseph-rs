@@ -1,0 +1,63 @@
+{
+  "id": "01a24c34-f1c2-7102-9679-f4630b151ab5",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/218",
+  "sequence_number": 218,
+  "title": "Public API review before 1.0.0",
+  "description": "decided to port se3",
+  "category": "enhancement",
+  "status": "wontfix",
+  "slice_type": "HITL",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/177"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "release",
+    "api"
+  ],
+  "history": [
+    {
+      "ts": 1796574867906,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 218
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796656129157,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "wontfix"
+      },
+      "actor": "josh"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796574867906,
+  "updated_at": 1796656129157,
+  "completed_at": 1796656129157,
+  "edges": [
+    {
+      "id": "01a24c34-f913-7044-9855-7d759642d3d3",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/218",
+      "target": "swisseph-rs/177",
+      "note": "1.0 API review follows the 0.3.0 release",
+      "created_at": 1796574869779
+    }
+  ]
+}

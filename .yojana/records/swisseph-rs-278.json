@@ -1,0 +1,89 @@
+{
+  "id": "01a289b0-b75f-7ed1-9828-f278b0341557",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/278",
+  "sequence_number": 278,
+  "title": "Swiss .se3/.se1 reader: port C 3.02's planet-record damage checks o/p/q (damaged dseg panics in debug, gives wrong Ok results in release; SE3 3.02.00 §28.3 l)",
+  "description": "Found by the pre-0.5.0 diff audit. The §12 row in c-ref-se3-delta.md that says \".se3 already read safely\" is wrong: 272 fuzzed only text files and JPL headers, and the 9500 mutations of sepl_18.se3 in that task did not hit these fields.\n\nC 3.02 swefile.c read_const_planet (1189/1219/1242) reports \"damaged\" with o (body number: ipl < 0 or 18 <= ipl < 9000), p (ncoe outside 1..41) and q (needs tfstart > -1e9, tfend < 1e9, tfstart < tfend, dseg > 0, (tfend-tfstart)/dseg < 1e8, NaN-safe). The port's sweph_file/parse.rs (~339-375) checks none of these. In segment.rs:19, `((jd - tfstart) / dseg) as usize` saturates, and then `iseg * 3` at segment.rs:41 overflows.\n\nResults from mutating Jupiter's record in a copy of sepl_18.se3 (scratch in /tmp/aud, may be gone):\n- dseg = 0, dseg = 1e-300 or tfstart = -1e300: calc panics in debug (\"attempt to multiply with overflow\", segment.rs:41); release gives \"coord header out of bounds\". C: damaged (0q).\n- dseg = -5: Ok, Jupiter at 87.82 deg instead of 25.25 deg, speed -84 deg/day. Silently wrong. C: damaged (0q).\n- ncoe = 60 or 200: accepted. C: damaged (0p).\n- body number 25: accepted. C rejects the whole file (0o).\nAsteroid and planetary-moon files go through the same parser, presumably with the same result (not checked).",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Mutated dseg/tfstart/tfend/ncoe/body-number records return Error::FileFormat, no panic in debug"
+    },
+    {
+      "done": true,
+      "text": "Unmodified ephe files still load; golden suite unchanged"
+    },
+    {
+      "done": true,
+      "text": "Delta doc row corrected; CHANGELOG entry"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. In parse_file, reject these as Error::FileFormat (damaged), NaN-safe: body number, 1 <= ncoe <= 41, and the date/segment conditions. Check which ipl range applies to .se1 vs .se3 (planet, asteroid and moon files) against swefile.c.\n2. Unit tests built from mutated in-memory copies of a real file: each mutation gives FileFormat; no panic in a debug build.\n3. Optional, separate decision: C also checks a CRC over the header (area limit now 512 bytes, damage \"(5)\"); the port has never checked it. Note it in the delta doc if not done.\n4. Fix the 28.3 l row in docs/c-ref-se3-delta.md §12; CHANGELOG entry.",
+  "execution_record": "Ported C 3.02 checks o (body < 0 or 18..9000, same ranges for all file types in swefile.c), p (ncoe 1..41), q (NaN-safe dates/dseg) as Error::FileFormat with C's damage letter. Beyond the plan: a negative lndx0 (unchecked in C too; C's fseek fails at calc time) also overflowed in unpack_segment — now checked_mul/checked_add → FileFormat at calc time, not load. Header CRC (C damage l/m/n) deliberately not ported; noted in c-ref-se3-delta.md §12 — it covers only text lines, dates and body numbers, not records. Verified: 13 mutation cases × sepl_18.se3 and sepl_18.se1 unit tests; all 241 ephe/*.se1|*.se3 still open; full cargo test green incl. golden 273/273.",
+  "reproduction": null,
+  "root_cause": "parse_file read each planet record's body number, ncoe, tfstart/tfend and dseg without validation (C only added these checks in 3.02 read_const_planet). segment_at computes ((jd - tfstart)/dseg) as usize, which saturates for dseg≈0 or huge tfstart, so lndx0 + iseg*3 overflowed; a negative dseg yields a valid-looking index into the wrong segment, hence silently wrong positions.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "2bd45e1"
+    }
+  ],
+  "files": [
+    "src/sweph_file/parse.rs",
+    "src/sweph_file/segment.rs",
+    "docs/c-ref-se3-delta.md",
+    "CHANGELOG.md"
+  ],
+  "tags": [
+    "se3-302"
+  ],
+  "history": [
+    {
+      "ts": 1797606389599,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 278
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797606930341,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797607112026,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797606389599,
+  "updated_at": 1797607112026,
+  "completed_at": 1797607112026,
+  "edges": [
+    {
+      "id": "01a289b1-1a79-7863-86d5-9da2d62eee05",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/273",
+      "target": "swisseph-rs/278",
+      "note": null,
+      "created_at": 1797606414969
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "id": "01a28482-26d0-7401-ab86-0a4cfc56c216",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/262",
+  "sequence_number": 262,
+  "title": "heliacal find_conjunct_sun: replace Newton with sign-change search + bisection (Mercury evening lasts weeks off; SE3 3.01.01 §28.4 a)",
+  "description": "find_conjunct_sun (src/heliacal.rs) is the old C Newton iteration: it stops at any negative longitude difference and has no step limit, so near Mercury's stations it lands up to weeks from the conjunction. Upstream 2e44006 (swehel.c conj_lon_diff / conj_is_crossing / conj_bisect / find_conjunct_sun) searches for the sign change in steps of 1/20 synodic period outwards from the mean date, then bisects to 1e-5 day. Upstream tested 158040 searches: 894 change, all Mercury evening lasts; the rest agree within 1 s.\n\nBodies without a TCON row (Pluto, asteroids) are now supported by C: it starts at tjd_start and searches forward only. We return an error for index > 8.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Both Sao Paulo Mercury cases match C 3.02.00 and are goldens"
+    },
+    {
+      "done": true,
+      "text": "find_conjunct_sun rows of heliacal_internals match C 3.02.00"
+    },
+    {
+      "done": true,
+      "text": "A body without a TCON row gives C's result instead of an error"
+    },
+    {
+      "done": true,
+      "text": "Moshier (2.10.04) heliacal goldens still pass"
+    },
+    {
+      "done": true,
+      "text": "Delta doc and CHANGELOG updated"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. Port the new search, including the no-TCON branch and the direction rule (+1 for the Moon and for Mercury/Venus with event type >= 3, else -1).\n2. Add both reproduction cases plus one Pluto or asteroid case to gen_heliacal.c.\n3. heliacal_files.json and heliacal_internals.json also move with the rise_trans and object_loc tasks. Verify this one with the new cases and the find_conjunct_sun rows; the rise_trans task does the final regeneration.\n4. Add an Se2Semantics switch only if a 2.10.04 Moshier golden fails without it (rule from swisseph-rs/254).\n5. D-entry in docs/c-ref-se3-delta.md, CHANGELOG.",
+  "execution_record": "Goldens were generated from C at 2e44006 (the upstream commit with only this fix), not from the checkout's 2b19744 (3.02.00): 3.02.00 also moves these files through the ObjectLoc (262's sibling 266) and swe_rise_trans (267) changes, which would have left the suite red. Method: shared clone of ../swisseph3 at 2e44006 plus a /tmp copy of regen-golden.sh pointing at it. Against that oracle only this fix moves values, and heliacal.json (Moshier) is byte-identical. Task 267 must regenerate both files from 3.02.00.\nChecked against 3.02.00 too: all 144 find_conjunct_sun rows pass at 2e-5 day. The Mercury start/end times agree within about 1.2e-5 day; optimum times differ by up to 8e-5 day, which is the rise_trans change of 267.\nSurprise: the reproduction's C dates (2457285.3995, 2437933.3996) hold for datm all 0. With the generator's datm {1013.25,15,40,40} both events fall 2 days earlier. Rust equals C (2e44006) in both settings; the goldens use the generator's datm.\nC returns ERR (terminal), not -2, when no conjunction is found; heliacal_ut's is_retryable matches on message text (\"not found\"), so the port's wording deliberately differs from C's. No Se2Semantics switch was needed: the Moshier goldens have no event cases.\nThe old code fails the new goldens (Mercury 2015 by 14 days). tools/test-features.sh passes in full.",
+  "reproduction": "Swiss ephemeris, Sao Paulo (-46.633, -23.55, 0), mercury, evening last (event type 2), default datm/dobs.\n- start 2457266.5 (1 Sep 2015): Rust 2457269.3847, C 3.02.00 2457285.3995\n- start 2437920.5 (13 Sep 1962): Rust 2438036.4368, C 3.02.00 2437933.3996",
+  "root_cause": "The ported C Newton iteration looped `while ds > 0.5` on a signed longitude difference, so any negative difference ended it at once, and its step (ds / relative speed) was unbounded. Near Mercury's stations the relative speed is tiny, so one step could jump weeks and the loop then accepted that point as the conjunction. Bodies beyond Neptune were rejected because the seed table has no row for them.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "7eb20d37cff19b69d4a748b5a3a7cf91dc9427b6"
+    }
+  ],
+  "files": [
+    "src/heliacal.rs",
+    "tests/golden/heliacal.rs",
+    "tests/golden/heliacal_internals.rs",
+    "tests/c-gen/gen_heliacal.c"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "heliacal"
+  ],
+  "history": [
+    {
+      "ts": 1797519451857,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 262
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797520257281,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797520574884,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797519451857,
+  "updated_at": 1797520574884,
+  "completed_at": 1797520574884,
+  "edges": [
+    {
+      "id": "01a28483-927a-7132-a212-190e7caed881",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/267",
+      "target": "swisseph-rs/262",
+      "note": "Shared golden files; 267 does the final heliacal regeneration",
+      "created_at": 1797519544954
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "id": "01a2510d-541b-772b-9ac0-1f080caf6dee",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/219",
+  "sequence_number": 219,
+  "title": "Golden harness: dual C oracle (SE3 default, 2.10.04 pinned for Moshier); regenerate + triage",
+  "description": "Upstream development moved to SE3 (../swisseph3). Switch the golden oracle to SE3 C for all non-Moshier paths. SE3 has no Moshier (SEFLG_MOSEPH is aliased to SEFLG_SWIEPH), so Moshier golden tests must stay pinned to a 2.10.04 C build (../swisseph) permanently.\n\nWork:\n- Build SE3 C (../swisseph3) alongside 2.10.04 in the golden generator; per-test/per-module oracle selection.\n- Regenerate the non-Moshier golden corpus against SE3 and triage every diff into: expected SE3 change (cite §29.3 item) vs real bug (file separately).\n- Expected SE3 diff sources: (b) precession Vondrak->Owen blend outside -200..4200 CE; (f) HELCTR aberration; (g) fixstar distance speed; (h) eclipse/occult/pheno atan2; (m) sidereal houses ECL_T0/SSY_PLANE; (j) delta T 2027+. Until the corresponding Rust tasks land, these tests fail against SE3 — keep them on 2.10.04 or mark them pending per item, don't loosen tolerances.\n- SE3 needs .se3 files or its built-in data; 2.10.04 reads ephe/*.se1. Both are DE441 bit-identical (verified 2026-12-07), so planetary inputs agree.\n- Document in docs/golden-testing.md: which oracle each suite uses, and that Moshier + SE3-pipeline combinations (e.g. Moshier + VondrakOwen precession) have NO C oracle and are verified compositionally (Moshier raw vs 2.10.04, pipeline vs SE3 on Swiss files).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Golden generator can produce data from either SE3 or 2.10.04 C; selection is explicit per suite"
+    },
+    {
+      "done": true,
+      "text": "Moshier suites pinned to 2.10.04; all others regenerated from SE3"
+    },
+    {
+      "done": true,
+      "text": "Every SE3-vs-old diff triaged; expected-change tests tracked against their SE3 adoption task, real bugs filed"
+    },
+    {
+      "done": true,
+      "text": "docs/golden-testing.md documents the dual-oracle model and the no-oracle Moshier+SE3 combinations"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Oracle declared per generator via a first-line 'golden-oracle:' comment (se3 | se2 moshier | se2 pending <task>); missing = error",
+      "rationale": "Keeps the selection next to the code that produces the data and records the blocking task for every pinned suite",
+      "rejected": "Central mapping table in regen-golden.sh -- drifts from generators and hides why a suite is pinned"
+    },
+    {
+      "decision": "Oracles built out of tree in target/golden-oracle/{se2,se3} with the eclipse hook patch applied there",
+      "rationale": "No manual patch/build step in ../swisseph(3); incremental; checkouts stay clean",
+      "rejected": "Patching ../swisseph3 in place like ../swisseph -- dirties the upstream checkout"
+    },
+    {
+      "decision": "Non-Moshier suites that fail against SE3 are pinned 'se2 pending <task>' rather than regenerated",
+      "rationale": "Task description: don't loosen tolerances; committing SE3 data would leave red tests until adoption lands",
+      "rejected": "Regenerate all from SE3 and #[ignore] failing tests -- loses the 2.10.04 regression coverage meanwhile"
+    },
+    {
+      "decision": "Moshier-mixed generators pinned se2 whole; split deferred to swisseph-rs/240",
+      "rationale": "SE3 aliases MOSEPH to SWIEPH, so a mixed SE3 run silently writes Swiss values into Moshier rows; splitting 30 generators is its own unit of work",
+      "rejected": "Per-case oracle selection inside one JSON -- needs two runs merged, fragile"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Triage: each SE3 JSON was swapped in alone and the golden tests run. 11 suites (+date/math) pass and are se3. Only 13/63 JSONs were byte-identical, and fixstar_lookup differs in unchecked speed fields. 15 Swiss-only suites fail and are pinned 'se2 pending' on adoption tasks. 30 Moshier-mixed, 4 fallback, 2 .se1-file and 3 Moshier-only generators are pinned se2.\n\nSurprise: most SE2->SE3 output changes are NOT in §29.3. Examples: apparent speeds from LT_SPEED_INTV/aberr_speed_acc/obliquity rate (Sun lat speed at J2000 -5.74e-7 -> -6.53e-6), Moon second light-time pass, SPEED3 formula, topocentric WGS84/true pole, nod_aps fixes (SE2 returned a position as mean perihelion lat speed: 3.40 deg/d), eclipse_where on ellipsoid, houses 'H' 180-deg flips, cs2degstr rounding. A sonnet-free Opus agent catalogued all 58 deltas into docs/c-ref-se3-delta.md (~262k tokens). Filed 229-238 (AFK semantics), 239 (HITL fallback semantics), 240 (split mixed generators). Release 228 now depends on 229-239.\n\nNot measured per case: the Swiss rows inside Moshier-mixed suites were attributed from the catalogue (240 measures them). sweph_eval's 1800-01-01 diff is file layout: Moon in sepl_18.se3 starts at the nominal boundary, semo_18.se1 starts 9 d early, so the first-day rule differs. That one belongs to swisseph-rs/220. SE3 bug D14 (swi_approx_jplhor out-of-bounds read, 2012-13 JPLHOR_APPROX) documented as do-not-port. Golden suite: 221/221 pass on committed data.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "994addc"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1796656157723,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 219
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796656330297,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796657369032,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796656157723,
+  "updated_at": 1796657369032,
+  "completed_at": 1796657369032,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "harness",
+  "edges": [
+    {
+      "id": "01a2510e-7e28-7182-9bf7-a63faee5fffa",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/222",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234024
+    },
+    {
+      "id": "01a2510e-7e58-748f-bb3c-bbc0ade71e0e",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/223",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234072
+    },
+    {
+      "id": "01a2510e-7e87-7125-a55a-bd18fba3b8da",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/224",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234119
+    },
+    {
+      "id": "01a2510e-7eb7-77e2-844f-09d159a7714a",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/225",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234167
+    },
+    {
+      "id": "01a2510e-7ee8-7451-ada1-f529e258980c",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/226",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234216
+    }
+  ]
+}

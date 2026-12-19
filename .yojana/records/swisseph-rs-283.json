@@ -1,0 +1,91 @@
+{
+  "id": "01a28a4d-872c-79c3-a749-3333edc0aacb",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/283",
+  "sequence_number": 283,
+  "title": "rise_trans_true_hor at lat 89.9999: star rises differ from C 3.02 by up to 1.2e-4 day with <= 3 culminations",
+  "description": "Found by the pre-0.5.0 diff audit (noted in swisseph-rs/281, not chased there). At lat 89.9999, 52 of 400 star rise calls (swe_rise_trans_true_hor, SWIEPH, FORCE_SLOW) differ between C 3.02 (44da1c6) and Rust by up to 1.2e-4 day (~10 s), with <= 3 culminations, so neither the 4-culmination cap nor the NaN/inf insertion fixed in 281 (7c93fbf) is involved. The algorithm is the same in C 3.01 and 3.02. Guess: the altitude curve is almost flat, so the culmination refinement (find_maximum on near-equal values) and the 20-step bisection amplify ULP-level differences in altitude (azalt/refraction/star position) into large time differences. That would be an FP-fidelity artefact, not a logic bug.\n\nNote: the 281 probe at lat 89.9999 (Sun/Moon/Venus/Mars + Spica/Aldebaran/Polaris/Regulus, 60 days around the equinoxes of 2000 and 2024) found no differences above 1e-6 among the 3828 sampled results. The audit cases must use other stars/dates. Rebuild the repro first.",
+  "category": "experiment",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "A differing case reproduced at library level (C probe vs Rust call)"
+    },
+    {
+      "done": true,
+      "text": "First point of divergence identified (mesh altitude / culmination / bisection)"
+    },
+    {
+      "done": true,
+      "text": "Either fixed with a golden, or documented as FP amplification with a golden at a justified tolerance"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. Reproduce: probe C vs Rust at lat 89.9999 for the audit's star set (rebuild a C probe linked against target/golden-oracle/se3/libswe.a; /tmp/p281/probe.c from 281 is a template). Find one differing case.\n2. Dump tc/hv mesh and tculm in both (C: printf in a scratch copy of swecl.c in the oracle build dir). Find the first divergence: mesh altitude, culmination time, or bisection bracket.\n3. Altitude agrees to ~1 ulp and the divergence is pure amplification on a flat curve: close as a documented tolerance (stateless_tolerance-style note + golden with a justified epsilon). A real difference in altitude computation: fix it, add a golden.",
+  "execution_record": "The task guessed FP amplification, which would have closed as a documented tolerance. Dumping the mesh showed instead that the star position itself differed by 3e-10 deg, far above 1 ulp. Fix in ca19131 (src/context.rs deflection observer, src/riseset.rs xc azalt_rev). riseset::pole went to assert_f64_exact with 8 new near-pole cases; all 1654 probe rises/sets at 89.9999 match C bit for bit. 95f6c2c adds golden_fixstar_topo (240 cases, bit-exact incl. speeds). It fails when the context.rs fix is reverted (up to 4e-10 deg), so it guards the regression. Full workspace test suite green. Follow-up for the GEOCTR_NO_ECL_LAT branch of the round trip: swisseph-rs/286.",
+  "reproduction": null,
+  "root_cause": "Not the culmination or bisection logic, and not FP amplification of ulp noise. Two real divergences in what feeds the altitude: (1) C's fixstar_calc_from_struct passes only SEFLG_SPEED to swi_deflect_light, so the light deflection uses the geocentric Earth (pedp->x) even under TOPOCTR. The port used xobs (Earth + observer), which moved topocentric stars by up to 3e-10 deg. (2) The port skipped C's local xc azalt_rev round trip for stars in rise/set. At lat 89.9999 the altitude changes only about 1e-4 deg a day, so these tiny position errors became time differences of up to 1.2e-4 day.",
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/281"
+    },
+    {
+      "type": "git:commit",
+      "value": "7c93fbf"
+    },
+    {
+      "type": "git:commit",
+      "value": "95f6c2c"
+    }
+  ],
+  "files": [
+    "src/riseset.rs"
+  ],
+  "tags": [
+    "se3-302"
+  ],
+  "history": [
+    {
+      "ts": 1797616666412,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 283
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797617339097,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797627645696,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Landed ca19131; task left in-progress. Root cause: a topocentric fixed star differed from C by up to 3e-10 deg. Rust step 8 (deflection) used xobs (Earth + observer). C passes only SEFLG_SPEED to swi_deflect_light, so the deflection uses the geocentric pedp->x. At lat 89.9999 the altitude swings only 1e-4 deg a day, so the 3e-10 deg became up to 4e-6 day (Mintaka, 1700). After the fix, plus porting C's local xc azalt_rev carry-over, all 1654 probe rises/sets at 89.9999 match C bit-for-bit (/tmp/p283). riseset::pole is now assert_f64_exact and passes. STILL TO DO: (1) add a Rust test golden_fixstar_topo in tests/golden/fixstar.rs for the new tests/golden-data/fixstar_topo.json (positions should be exact); (2) run the full golden suite (only the riseset tests were run); (3) delta doc §12 row 28.3 l: replace the 'Open, not chased' note; CHANGELOG; (4) close with root_cause. Follow-up for GEOCTR_NO_ECL_LAT: swisseph-rs/286.",
+      "ts": 1797618349209
+    }
+  ],
+  "created_at": 1797616666412,
+  "updated_at": 1797627645696,
+  "completed_at": 1797627645696,
+  "edges": []
+}

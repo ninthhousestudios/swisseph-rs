@@ -1,0 +1,115 @@
+{
+  "id": "01a28482-f6aa-7787-97ab-2a3d279401ea",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/269",
+  "sequence_number": 269,
+  "title": "Breaking: heliacal functions take datm: &[f64; 4] and dobs: &[f64; 6] and no longer write defaults into the caller's arrays (SE3 3.02.00 §28.3 j)",
+  "description": "vis_limit_mag, heliacal_angle, heliacal_pheno_ut and heliacal_ut (on Ephemeris and in the heliacal module), and topo_arcus_visionis, take `datm: &mut [f64; 4]` and `dobs: &mut [f64; 6]`. default_heliacal_parameters writes the default pressure, temperature, humidity etc. into them, so a caller who reuses the arrays for a second place keeps the first place's atmosphere. Confirmed: all-zero datm comes back as [1013.25, 15, 40, 0]. C 3.02.00 fixed the same bug by working on copies; upstream's example is an evening first of Venus 2 days off.\n\nThe C ABI is not affected: swisseph-ffi already takes `const double *` and copies.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "No public heliacal function takes &mut for datm or dobs"
+    },
+    {
+      "done": true,
+      "text": "A test calls heliacal_ut for two places with the same arrays and gets the same result as with fresh arrays"
+    },
+    {
+      "done": true,
+      "text": "cargo test --workspace passes; the swisseph-ffi header is unchanged"
+    },
+    {
+      "done": true,
+      "text": "CHANGELOG has a breaking entry"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "datm becomes &[f64; 4] and dobs &[f64; 6] (Josh, 2026-12-17)",
+      "rationale": "An immutable borrow removes the write-back bug at the type level and matches C 3.02.00. Fixed sizes match dgeo: &[f64; 3] and catch a wrong length at compile time. Breaking, so it ships in 0.5.0.",
+      "rejected_alternative": "&[f64] slices: need a runtime length check and a new error case for no gain. Keeping &mut and copying inside as C does: no API break, but the signature would still suggest an output."
+    }
+  ],
+  "implementation_plan": "1. Change the public signatures to `datm: &[f64; 4], dobs: &[f64; 6]`.\n2. At the public boundary copy into locals, apply default_heliacal_parameters there, and pass shared references internally.\n3. Update ffi, swetest, tests and any doc examples.\n4. CHANGELOG: breaking entry with a migration line (`&mut datm` -> `&datm`).",
+  "execution_record": "Beyond the five entry points: default_heliacal_parameters is public too, so it now takes & and returns the completed ([f64; 4], [f64; 6]) instead of filling in place. The public search helpers get_heliacal_day and get_acronychal_day also apply the defaults at entry: they use datm for rise_trans directly and had relied on vis_limit_mag writing defaults back into the shared arrays after the first iteration. Applying the defaults twice is harmless (idempotent), so heliacal_ut results are unchanged.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "61e466c"
+    }
+  ],
+  "files": [
+    "src/heliacal.rs",
+    "src/context.rs",
+    "swisseph-ffi/src/heliacal.rs",
+    "swetest/src/special.rs",
+    "tests/golden/heliacal.rs",
+    "tests/golden/heliacal_internals.rs"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "heliacal",
+    "breaking",
+    "api"
+  ],
+  "history": [
+    {
+      "ts": 1797519505066,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 269
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797519629840,
+      "kind": "updated",
+      "payload": {
+        "field": "title",
+        "from": "Breaking: heliacal functions take datm and dobs as &[f64] and no longer write defaults into the caller's arrays (SE3 3.02.00 §28.3 j)",
+        "to": "Breaking: heliacal functions take datm: &[f64; 4] and dobs: &[f64; 6] and no longer write defaults into the caller's arrays (SE3 3.02.00 §28.3 j)"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797539246360,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797539469237,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797519505066,
+  "updated_at": 1797539469237,
+  "completed_at": 1797539469237,
+  "edges": [
+    {
+      "id": "01a28483-b40c-75d9-8547-396a3509cce6",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/273",
+      "target": "swisseph-rs/269",
+      "note": null,
+      "created_at": 1797519553548
+    }
+  ]
+}

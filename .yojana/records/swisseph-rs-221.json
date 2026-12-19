@@ -1,0 +1,120 @@
+{
+  "id": "01a2510d-9880-74b1-aa50-addc9ab035bb",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/221",
+  "sequence_number": 221,
+  "title": "Embedded 1200-2400 ephemeris (sepl_12/18.se3) behind a cargo feature",
+  "description": "SE3 compiles sepl_12.se3 + sepl_18.se3 (~2.4 MB each) into the library so 1200-2400 CE needs no files (sweph.c SE3_BUILTIN, ~2096/2410: fallback to embedded data only when the on-disk sepl_12/18 file is not found, including inside the first-day-rule reopen). Port as an opt-in cargo feature (e.g. `embedded-ephe`) via include_bytes!, unlike SE3 we keep Moshier as the fallback outside 1200-2400.\n\nWork:\n- SwissEphFile needs an in-memory (&'static [u8]) source besides mmap.\n- Lookup order mirrors C: disk file first, embedded second, then (Rust-only) Moshier.\n- Decide whether Ephemeris::new(Swiss) with no ephe dir is valid when the feature is on (C SE3: yes).\n- Crate size: check crates.io package limit (10 MB) — files may need to live in a separate data crate.\n- swetest/swisseph-ffi: enable the feature by default there? (decision)\n\nTest: with an empty ephe dir + feature, calc results equal on-disk sepl_18.se3 results bit-for-bit; outside 1200-2400 falls back to Moshier with flags_used reporting MOSEPH.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Feature-gated embedded sepl_12/sepl_18 data; disk files take precedence"
+    },
+    {
+      "done": true,
+      "text": "No-files calc 1200-2400 bit-identical to on-disk .se3"
+    },
+    {
+      "done": true,
+      "text": "Outside range falls back to Moshier with correct flags_used"
+    },
+    {
+      "done": true,
+      "text": "Packaging fits crates.io limits (separate data crate if needed)"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Separate data crate swisseph-se3-data (4.3 MB packaged), with the two .se3 files committed in git",
+      "rationale": "Keeps the main crate download small when the feature is off; ephe/ is gitignored, so include_bytes! needs the files tracked somewhere. Files verified byte-identical to C SE3 sepl_12.c/sepl_18.c arrays.",
+      "rejected": "include_bytes! in the main crate: fits the 10 MB limit but every user downloads 4.3 MB for an opt-in feature"
+    },
+    {
+      "decision": "Embedded fills per 600-yr block AND per family (sepl/semo/seas): an embedded file is added only when no disk file of that family covers its block",
+      "rationale": "Mirrors C 'built-in only when the named file is not found'; a disk install of only sepl_18.se1+semo_18.se1 gets 1200-1800 from the embedded file instead of Moshier.",
+      "rejected": "Embedded wins over disk .se1 like an on-disk .se3 does: violates 'disk files take precedence'"
+    },
+    {
+      "decision": "Ephemeris::new(Swiss) with no ephe_path is valid under the feature; main asteroids load from embedded data under any source",
+      "rationale": "C SE3 behaviour; main-asteroid loading was already source-independent when ephe_path is set",
+      "rejected": "Still requiring ephe_path: defeats the point of embedded data"
+    },
+    {
+      "decision": "swetest and swisseph-ffi forward embedded-ephe but do not enable it by default",
+      "rationale": "Cargo feature unification: enabling it in a workspace member would leak into the root golden suite under cargo test --workspace and break the missing-file suites",
+      "rejected": "Default-on in swetest to mirror C SE3 swetest"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Oracle is the on-disk .se3 path (already held to C SE3 by tests/golden/se3.rs), not a new C generator: tests/golden/embedded.rs compares no-files vs a disk install of exactly sepl_12/18.se3 bitwise (>25k comparisons). Under the feature, partial_files/partial_install/speed3_edge are cfg'd out (their absent blocks get filled) and file_data's Moshier MainAsteroid assertion is cfg'd. Probe vs C SE3 swetest with an empty dir: positions match; speeds differ ~2e-5 deg/day for Moon/Mercury, identically for the Rust on-disk .se3 path, i.e. the unported SE3 speed deltas (c-ref-se3-delta D1/D2/D6), not this task. Publishing: swisseph-se3-data must be published to crates.io before swisseph-rs.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "7f007ff"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "sweph_file"
+  ],
+  "history": [
+    {
+      "ts": 1796656175232,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 221
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796659966136,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796660360767,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796656175232,
+  "updated_at": 1796660360767,
+  "completed_at": 1796660360767,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "files",
+  "edges": [
+    {
+      "id": "01a2510e-7dfb-7776-a0da-733f78b6bef7",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/221",
+      "target": "swisseph-rs/220",
+      "note": null,
+      "created_at": 1796656233979
+    },
+    {
+      "id": "01a2510e-7f47-7163-82b8-d5cdda452b2d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/221",
+      "note": null,
+      "created_at": 1796656234311
+    }
+  ]
+}

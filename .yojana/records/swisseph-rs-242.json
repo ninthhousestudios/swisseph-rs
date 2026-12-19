@@ -1,0 +1,98 @@
+{
+  "id": "01a2565b-c286-7647-8b11-37b91972af0f",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/242",
+  "sequence_number": 242,
+  "title": "233 review cleanup: mean-element DE-number source, scoped osc tolerance, nutation reuse",
+  "description": "Low-severity follow-ups from the review of swisseph-rs/233 (commit 3994af2), none blocking.\n\n1. Ephemeris::mean_element_corr (src/context.rs): on Swiss it reads planet_files.first() and falls back to moon_files.first(). C SE3 swi_get_denum (swisseph3/sweph.c:2466) reads only fidat[SEI_FILE_PLANET].sweph_denum, which is history-dependent and returns SE_DE_NUMBER (441) when no planet file is open; C has no moon-file fallback. The two agree on the shipped .se3 set (all DE441). With DE431 .se1 files under SE3 semantics, Rust uses De431, while a cold C call uses 441.\n2. That source->denum match is duplicated in Ephemeris::models_for_source (src/context.rs:345). The two already disagree on Swiss: models_for_source ignores the file denum.\n3. tests/golden/nodaps.rs osc_tolerance: the speed tolerance was widened from 5e-7 to 6e-7 for every body and flag, but the measured cause is only the Moon's NONUT samples (5.2e-7 on the 2024 perigee speed). The other bodies lose regression sensitivity.\n4. calc::osc_output_frame evaluates nutation(tjd) up to 3x and nutation(tjd - NUT_SPEED_INTV) twice per call (nutation removal, the D29 block, the SIDEREAL x2000 block).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "mean_element_corr drops the moon_files fallback (or justifies it in its doc comment), and c-ref-se3-delta.md D24 records that Rust picks the loaded planet file's denum deterministically where C's swi_get_denum is history-dependent"
+    },
+    {
+      "done": true,
+      "text": "A shared Ephemeris::denum_for_source(source) -> Option<i32> is used by both mean_element_corr and models_for_source, with no change to golden results"
+    },
+    {
+      "done": true,
+      "text": "osc_tolerance applies 6e-7 only to Moon + NONUT (incl. J2000/SIDEREAL, which force NONUT under SE3); all other osculating speeds are back at 5e-7, and nodaps + nodes_se3 pass"
+    },
+    {
+      "done": true,
+      "text": "osc_output_frame computes the (nut, nutv) pair at most once per call and reuses it; truenode, nodaps, nodes_se3 golden suites pass unchanged"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "models_for_source now applies the bias gate to Swiss sources too, using the first loaded planet file's DE number",
+      "rationale": "The criterion asked for one shared denum lookup. C's swi_get_denum also gates the frame bias on the Swiss file's DE number. Every shipped file is DE403 or later, so no golden result changes.",
+      "rejected": "Keep Swiss out of models_for_source. That keeps the two lookups disagreeing, which is the duplication the review flagged."
+    },
+    {
+      "decision": "osc_tolerance takes (body, flags), and Moon with NONUT, J2000 or SIDEREAL gets 6e-7",
+      "rationale": "Under SE3, J2000 and SIDEREAL force NONUT (D28). Applying the same rule to the SE2 suites only loosens Moon rows that never needed it, and they stay well inside the bound.",
+      "rejected": "Gate on the semantics in force. That means threading Se2Semantics into every test caller for no gain in sensitivity."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": null,
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/233"
+    },
+    {
+      "type": "git:commit",
+      "value": "3994af2"
+    },
+    {
+      "type": "git:commit",
+      "value": "210b208"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "review-followup"
+  ],
+  "history": [
+    {
+      "ts": 1796745183878,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 242
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796745200364,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796745353160,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796745183878,
+  "updated_at": 1796745353160,
+  "completed_at": 1796745353160,
+  "edges": []
+}

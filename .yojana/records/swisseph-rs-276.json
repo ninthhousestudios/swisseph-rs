@@ -1,0 +1,54 @@
+{
+  "id": "01a285a5-1f9b-735c-986a-7b1fd842ab33",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/276",
+  "sequence_number": 276,
+  "title": "lun_occult_when_glob for the Sun: HYBRID|NONCENTRAL searches to the end of the ephemeris (C has the same gap)",
+  "description": "sol_eclipse_when_glob rejects HYBRID|NONCENTRAL; lun_occult_when_glob with Body::Sun does not, in the port and in C 3.02.00. Reject it in the port too. Follow-up of swisseph-rs/268.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Both searches now share reject_noncentral_hybrid. Deliberate divergence from C, recorded in docs/swisseph-c-potential-bugs.md §15. Tested by a Rust test instead of a golden, since C takes 50 s per case. Not reported upstream.",
+  "reproduction": "Swiss files, start 2451545.0, Body::Sun, no star, types 34 (32|2) and 98 (64|32|2): BeyondEphemerisLimits after 53-55 s (release). C 2b19744: ERR after 50-51 s. The solar search returns CError in microseconds for both.",
+  "root_cause": "The occultation search is a near-copy of the solar search, but the HYBRID|NONCENTRAL check exists only in the solar one, in C and so in the port. For the Sun the mask never matches an eclipse, and the loop only ends on a match or at the ephemeris limit.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "807d6a3"
+    }
+  ],
+  "files": [
+    "src/eclipse.rs",
+    "tests/golden/eclipse.rs"
+  ],
+  "tags": [],
+  "history": [
+    {
+      "ts": 1797538520987,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 276
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797538601650,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797538520987,
+  "updated_at": 1797538601650,
+  "completed_at": 1797538601650,
+  "edges": []
+}

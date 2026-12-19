@@ -1,0 +1,106 @@
+{
+  "id": "01a2510e-274d-7194-91d9-baf8a0bf1baa",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/227",
+  "sequence_number": 227,
+  "title": "FFI/swetest SE3 compatibility: SEFLG_MOSEPH alias, model id 12, version string",
+  "description": "SE3 swephexp.h defines SEFLG_MOSEPH == SEFLG_SWIEPH (2); SE2 is 4. swisseph-ffi keeps 4 = Moshier (SE2-compiled callers) — SE3-compiled callers never send 4, so both ABIs work; document it. Also: SEMOD_NPREC 12 / SEMOD_PREC_VONDRAK_OWEN in the FFI header; new SE_BIT_ASTROLOGICAL_RISING (= DISC_CENTER|NO_REFRACTION) constant; check whether SE3 removed/moved SE_HELIACAL_* constants (diff showed them gone from that spot in swephexp.h — verify). swe_version string decision. Diff ../swisseph/swephexp.h vs ../swisseph3/swephexp.h fully for anything else exported.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "FFI header and constants reconciled with SE3 swephexp.h (full diff reviewed)"
+    },
+    {
+      "done": true,
+      "text": "Flag 4 still selects Moshier; documented"
+    },
+    {
+      "done": true,
+      "text": "swetest accepts the SE3 precession model id"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "swisseph_version keeps returning the crate semver, not a C SE_VERSION string",
+      "rationale": "The FFI is a different API (handle-based, swisseph_* names), so a fake '2.10.04'/'3.00.00' would invite callers to branch on C behaviour the port does not reproduce byte-for-byte. Documented in the header.",
+      "rejected": "Return the C SE_VERSION the port tracks: misleading once SE2/SE3 dual oracles diverge"
+    },
+    {
+      "decision": "Keep CalcFlags::MOSEPH = 4",
+      "rationale": "SE3 callers send 2 for SEFLG_MOSEPH and get Swiss, and SE2 callers send 4 and get Moshier, so both ABIs keep their meaning without a compat switch.",
+      "rejected": "Treat 4 as Swiss to follow SE3: this breaks SE2-compiled callers for no gain"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Full swephexp.h diff: ABI-relevant changes are only SEFLG_MOSEPH=SEFLG_SWIEPH, SEMOD_NPREC 12 / SEMOD_PREC_VONDRAK_OWEN (new default), and SE_BIT_ASTROLOGICAL_RISING. The SE_HELIACAL_* block that SE3 drops was already under `#if 0` (the live flags are SE_HELFLAG_*, unchanged). Also dropped: SE3_DE_NUMBER, SE_FNAME_DFT3, SE_TIDAL_MOSEPH, SIMULATE_VICTORVB. The Windows DLL macros were rewritten, and the function prototypes are identical. The FFI header exports no SE_* constants (it is handle-based), so \"reconciling\" meant tests and docs. Model 12 already worked through the library TryFrom and swetest (from 222); added tests. Surprises: (1) a per-call SWIEPH flag on a Moshier-source handle is capped to Moshier by the config source, so the flag-2 test needs ephemeris_source=1. (2) swisseph_get_astro_models orders its slots prec,prec,nut,bias,jplhor,jplhora,sidt,deltat, which is not C's D,P,P,N,B,J,J,S order. That is documented in the header, so I left it.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "041971c"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "ffi"
+  ],
+  "history": [
+    {
+      "ts": 1796656211789,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 227
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796664922060,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796665059181,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796656211789,
+  "updated_at": 1796665059181,
+  "completed_at": 1796665059181,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2510e-7f19-7118-ba33-2ef1e5963011",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/227",
+      "target": "swisseph-rs/222",
+      "note": null,
+      "created_at": 1796656234265
+    },
+    {
+      "id": "01a2510e-8078-701a-91ee-8f65f7d02a32",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/227",
+      "note": null,
+      "created_at": 1796656234616
+    }
+  ]
+}

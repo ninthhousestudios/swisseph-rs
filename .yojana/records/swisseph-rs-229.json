@@ -1,0 +1,132 @@
+{
+  "id": "01a2511c-faeb-76b8-8c5c-659dd07c6898",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/229",
+  "sequence_number": 229,
+  "title": "SE3 apparent-pipeline speeds: LT_SPEED_INTV, aberr_speed_acc, obliquity rate, swi_precess_speed rewrite (D1-D3, D13)",
+  "description": "UNDOCUMENTED SE3 changes to apparent (non-TRUEPOS) SPEED, catalogued in docs/c-ref-se3-delta.md D1, D2, D3, D13:\n- D1 light-time speed uses LT_SPEED_INTV * speed instead of a 1-day step (1e-7..1e-6 deg/d).\n- D2 aberr_speed_acc(): aberration speed from Earth's acceleration over the light-time (distance speed).\n- D3 ecl_speed_obliquity_rate()/equ_speed_obliquity_rate(): ecliptic-of-date speeds include mean obliquity + nutation-in-obliquity rate (up to 1.1e-5 deg/d; Sun lat speed at J2000 -5.74e-7 -> -6.53e-6).\n- D13 swi_precess_speed moved to swephlib.c and differentiates the full rotation over +-1 d (<= 4e-7 deg/d).\nMeasured (swisseph-rs/219 triage): geometric TRUEPOS identical SE2/SE3; apparent speeds differ for Sun, planets, asteroids, plmoons, fixstars. Moshier path keeps 2.10.04 behaviour (pinned oracle) -- decide whether the Moshier pipeline keeps old speed semantics or shares the new code (it has no C oracle for the new form; see docs/golden-testing.md).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Rust apparent SPEED for Swiss/JPL backends matches SE3 C at existing tolerances"
+    },
+    {
+      "done": true,
+      "text": "Golden suites pinned 'se2 pending' on this task flipped to se3 and regenerated (asteroid, asteroid_numbered, plmoon, calc_sweph, calc_jpl, jpl_denum, file_boundary, fixstar_aya_boundary where only this task remains)"
+    },
+    {
+      "done": true,
+      "text": "Moshier-path decision recorded"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Moshier shares the SE3 apparent-speed terms (D1 applied to its niter=0 form, D2, D3, D13); se2-pinned Moshier suites keep 2.10.04 through se2_config().",
+      "rationale": "One apparent-speed model for every backend. The SE2→SE3 change is backend-independent (moshier_se3_speeds.rs: ≤5e-8 °/d against changes of 3e-6–1.5e-5), so the shared terms are checked compositionally.",
+      "rejected": "Keep 2.10.04 speed semantics on Moshier. Then Moshier and Swiss date-frame speeds would differ by up to 1.5e-5 °/d by construction, and the oracle line for Moshier would stay frozen."
+    },
+    {
+      "decision": "One switch, Se2Semantics::apparent_speeds, covers D1, D2, D3 and D13.",
+      "rationale": "They land together, touch the same se2-pinned suites, and nothing needs them separately.",
+      "rejected": "One switch per D-item: four switches threaded through ~15 call sites for no consumer."
+    },
+    {
+      "decision": "Fictitious HELCTR keeps the 1-day light-time speed step until swisseph-rs/241 decides.",
+      "rationale": "With LT_SPEED_INTV the port reproduces SE3 bug D59 (mixed bary/helio distances amplified 1000×, Vulcan off by 0.7 °/d). Shipping a known amplified bug ahead of a HITL decision is the worse default.",
+      "rejected": "Apply SE3 uniformly (bit-matches SE3, bug included)."
+    },
+    {
+      "decision": "Flip only jpl_denum and asteroid_numbered to se3, and re-pin the rest to the tasks that actually block them.",
+      "rationale": "A triage run against SE3 with the 229 terms on showed the 219 attribution was incomplete: TOPOCTR (232) in asteroid/plmoon, SPEED3 (231) in calc_sweph/calc_jpl/fixstar_aya_boundary, pctr Moon D5 (230), truenode ECL_T0 via D29 (233). Tolerances stay as they are.",
+      "rejected": "Flip and exclude the failing rows. That loosens coverage, which docs/golden-testing.md forbids."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Surprises:\n(1) Ten se2-pinned suites (calc, ayanamsa_calc, crossings, calc_sweph, calc_jpl, baryctr_fallback, jpl_moshier_fallback, partial_install, speed3_edge, heliacal_internals) and the Moshier tests of asteroid/plmoon built their config from EphemerisConfig::default(). They broke as soon as the SE3 speeds became the default, and now use se2_config().\n(2) The 219 triage attribution was incomplete, and only 2 of the 8 'only 229 left' suites could flip. See decisions; the re-pins are recorded in gen_*.c lines, docs/golden-testing.md and comments on 230/231/232/233/237/241.\n(3) fictitious matched SE3 in full, including the D59 bug.\n(4) Verified against SE3 C: every non-Moon, non-SPEED3 case of calc_sweph/calc_jpl/file_boundary; non-Moon pctr at 1e-12; fixstar files except SgrA*; calc_helctr except the Moon; fixstar_dist_speed widened to 528 date-frame cases incl. Polaris; jpl_denum and asteroid_numbered flipped.\nMoon D2 is unverified until 230. The 229 terms in nodaps are unverified until 233.\ncalc::calc_mean_node/calc_mean_apogee/calc_intp_apsis gained a Se2Semantics parameter (breaking, noted in CHANGELOG).\nThe swetest serr test fails under --all-features (embedded-ephe). This predates the change; it fails identically on 7e1a7ad.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "85e0bc3"
+    },
+    {
+      "type": "git:commit",
+      "value": "94d0a83"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657183467,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 229
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796676391026,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796677492335,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240 split the Moshier-mixed generators. These split suites' files halves (tests/c-gen/gen_<name>.c `golden-oracle-files:` line) are now pinned 'se2 pending' on this task: fictitious, pctr, nodaps, fixstar, truenode, calc_helctr, calc_topo. When this task lands last for a suite, flip its `golden-oracle-files:` to se3 and run tools/regen-golden.sh <name>; the Rust test follows the line via files_config(). Note fictitious also waits on 241 (D59 SE3 bug in fictitious HELCTR speeds).",
+      "ts": 1796671356772
+    },
+    {
+      "author": "user",
+      "text": "From 223 (landed 2b87113): calc.rs now has `aberr_speed_acc` (SE3 D2), used only by the HELCTR paths via `helctr_aberration`. Reuse it for the geocentric planet/Moon/osc paths. calc_helctr files half: all non-Moon se3 diffs are ecliptic-of-date speeds (polar/xyz, HELCTR and BARYCTR alike), so D3. If 229 lands after 230, flip gen_calc_helctr.c's files line to se3 and regen. New pattern: SE3 semantic rules that break se2-pinned suites can get a switch in `EphemerisConfig::se2_semantics` (docs/golden-testing.md). Also: gen_asteroid/asteroid_numbered/plmoon now pending only 229.",
+      "ts": 1796672381011
+    },
+    {
+      "author": "user",
+      "text": "From 224 (landed b0ee117): fixstar files half now pending only 237/229; jpl_denum is pending only 229, so flip it when 229 lands. The fixstar date-frame angular speeds (equatorial AND ecliptic of date) differ from SE3 by up to 2.4e-6 deg/day (Polaris, 2050), so the D13 precess_speed change matters for stars, not only D3. tests/golden/fixstar_dist_speed.rs only checks angular speeds in J2000 frames (`angular_speeds_comparable`). Once 229 lands, widen that check to every non-sidereal frame.",
+      "ts": 1796673312425
+    },
+    {
+      "author": "agent",
+      "text": "Review (vidhi-review, claude inline, 85e0bc3~1..4674eb4): approve with notes. D1/D2/D3/D13 match SE3 C structurally (swi_precess_speed swephlib.c:1456, ecl_speed_obliquity_rate sweph.c:2825 + call sites 2880/6743/7886/8277; nod_aps correctly gets no rate, since swecl.c has none). sutra_review: no constraint violations or orphans. Notes: (1) the SE3 mean node/apogee/intp-apsis speeds now include D3+D13 but no se3 suite checks them (blocked by D24/D30 under 233; 233's ACs should include them). (2) The topocentric-observer D13 and the D2 topo xobs2 are unverified because TOPOCTR failures were pinned to 232 as a whole; 232 should re-verify topo speeds. (3) The Moshier compositional test only covers Sun/Mars/Jupiter with default flags, not EQUATORIAL or TOPOCTR. (4) Nit: the SPEED gate is applied twice (ecl_obliquity_rate and app_pos_rest_split_eps). D29 (true node equatorial rate) is correctly deferred to 233.",
+      "ts": 1796679543555
+    }
+  ],
+  "created_at": 1796657183467,
+  "updated_at": 1796679738604,
+  "completed_at": 1796677492335,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f381-75b3-b64a-e6d1ad09ff93",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/229",
+      "note": null,
+      "created_at": 1796657247105
+    }
+  ]
+}

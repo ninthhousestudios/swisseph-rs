@@ -1,0 +1,90 @@
+{
+  "id": "01a2567d-a8a4-7026-9d94-025ed9a5f72c",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/246",
+  "sequence_number": 246,
+  "title": "Golden generators: resolve star names with swe_fixstar2 before calling legacy-lookup C functions",
+  "description": "C functions that take a star name use the legacy swe_fixstar first-prefix lookup: rise_trans, occultations, heliacal, and the true-star ayanamsas. A name that is not an exact catalogue entry therefore makes C compute a DIFFERENT star, and the generator emits wrong-but-plausible oracle data. Rust's exact fixstar2 either errors or, worse, would find the intended star once the name is added. Happened in swisseph-rs/235: \"Polaris\" → Polaris Australis.\n\nAdd a helper to golden_split.h (or a shared c-gen header), e.g. `gen_require_star(const char *name)`. It calls swe_fixstar2 on a copy of the name, then checks that the returned \"trad,bayer\" name's trad part equals the input after normalization (spaces stripped, lowercased), or that the input is an exact Bayer key. Otherwise it aborts with a message. Call it in every generator before it passes a starname to a legacy-lookup C function. Sweep the existing generators for star-name inputs.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Helper in the c-gen shared header aborts the generator on a non-exact star name"
+    },
+    {
+      "done": true,
+      "text": "Every generator passing star names to rise_trans/occult/heliacal/ayanamsa-star paths calls it"
+    },
+    {
+      "done": true,
+      "text": "All generators still regenerate (tools/regen-golden.sh) with no data change, or with changes explained"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Helper went into a new header tests/c-gen/golden_star.h, not golden_split.h: golden_split.h redefines SEFLG_MOSEPH and is wrong for non-split generators (gen_heliacal_internals is se3-only). The check is stronger than the planned trad-name comparison: it also runs legacy swe_fixstar_mag and requires the same record as swe_fixstar2_mag. A trad-name check alone passes \"Polaris\" even when the catalogue puts \"Polaris Australis\" first, because SE3 fixstar2 is an exact bsearch. Using the _mag lookups means the check needs no ephemeris files and works on both oracles. Sweep: gen_eclipse (6 occult sites, now gen_star_buf), gen_riseset (swiss section), gen_heliacal (vis_limit_mag/heliacal_pheno_ut/heliacal_ut via gen_require_heliacal_object, which skips DeterObject planet prefixes), gen_heliacal_internals (ObjectLoc/Magnitude/azalt_cart), gen_houses (swe_gauquelin_sector, which was not in the task's list but also uses the legacy lookup). No sweep target for the true-star ayanamsas: they use built-in names, and no generator supplies one. Regen of all five gave byte-identical JSON. The probe confirmed all three abort branches: an exact miss (\"Polar\", \"Sirius B\"), and a legacy mismatch, shown with a temp sefstars.txt that has Polaris after Polaris Australis.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "eceda75"
+    }
+  ],
+  "files": [
+    "tests/c-gen/golden_split.h",
+    "tests/c-gen/gen_riseset.c",
+    "tests/c-gen/gen_heliacal*.c",
+    "tests/c-gen/gen_eclipse.c"
+  ],
+  "tags": [
+    "golden",
+    "fixstar"
+  ],
+  "history": [
+    {
+      "ts": 1796747405476,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 246
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796752589929,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796752721588,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796747405476,
+  "updated_at": 1796752721588,
+  "completed_at": 1796752721588,
+  "edges": [
+    {
+      "id": "01a2567d-be3c-70ab-ab71-11a59555efcf",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/246",
+      "target": "swisseph-rs/235",
+      "note": null,
+      "created_at": 1796747411004
+    }
+  ]
+}

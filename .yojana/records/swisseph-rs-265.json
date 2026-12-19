@@ -1,0 +1,94 @@
+{
+  "id": "01a28482-85d3-7799-99af-d5afd553e10f",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/265",
+  "sequence_number": 265,
+  "title": "heliacal AVKIND_PTO returns a made-up date for circumpolar stars; AVKIND_VR needs C's one-day limit (SE3 3.02.00 §28.3 j)",
+  "description": "heliacal_ut_arc_vis (src/heliacal.rs) caps the AVKIND_PTO walk at 10000 one-minute steps and then uses whatever time it reached, so an object that never sets yields Ok with a meaningless date. C 3.02.00 stops after one day and returns \"heliacal event not found: the object does not rise or set (circumpolar)\" with retval -2, which the outer loop retries and finally reports as not found. The AVKIND_VR loop gets the same one-day limit in C (\"no minimum of the arcus visionis within one day\", -2); ours allows 10000 steps and then returns a non-retryable error (\"did not converge\").\n\nC also limits its new-moon search to 60 days; compare with the loops in moon_event_arc_vis.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Capella at 47 N with AVKIND_PTO returns an error, as C 3.02.00 does"
+    },
+    {
+      "done": true,
+      "text": "Sirius at the same place still matches C"
+    },
+    {
+      "done": true,
+      "text": "A VR search without a minimum is retried like C's -2"
+    },
+    {
+      "done": true,
+      "text": "Delta doc and CHANGELOG updated"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. PTO and VR: one-day limit. On exhaustion return a \"not found\" error that is_retryable accepts (it matches on message text).\n2. New-moon search: 60-day limit, and propagate pheno errors, as C does.\n3. Golden cases: capella (error) and sirius (value) with AVKIND_PTO.\n4. D-entry in docs/c-ref-se3-delta.md, CHANGELOG.",
+  "execution_record": "Goldens against C 2b19744 (D69). No input is known that reaches the VR one-day limit or the 60-day new moon limit, so those have no golden: the criterion \"VR is retried\" rests on a unit test of is_retryable plus code reading. Pheno errors were already propagated. Extra fix: the VR walk reversed `direct` in place, which also reversed the PTO walk when both flags are set; C keeps them separate. The added Moon goldens exposed swisseph-rs/275. Three golden tests (file_boundary, fixstar_aya_boundary, se3_only_equals_se1_only) fail on HEAD before this change as well; the likely cause is the seplm42/seplm132.se3 files replaced upstream in c9a4dbe (not confirmed), which is in scope of swisseph-rs/272.",
+  "reproduction": "heliacal_ut(2451545.0, [8.55, 47, 400], \"capella\", MorningFirst, SWIEPH, AVKIND_PTO): Rust returns Ok(start_visible 2451671.679); C 3.02.00 returns an error, \"no heliacal date found within 5 synodic periods\". Control: sirius gives 2451777.643827 in both.",
+  "root_cause": "C through 3.01 had unbounded one-minute walks. The port added a 10000-step safety cap, but on exhaustion the PTO walk fell through and averaged the last two samples as if the object had crossed the horizon, so a circumpolar star yielded Ok with an arbitrary date. The VR walk's cap error had wording that is_retryable does not match, so it ended the whole search.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "7b9992e"
+    }
+  ],
+  "files": [
+    "src/heliacal.rs",
+    "tests/c-gen/gen_heliacal.c",
+    "tests/golden/heliacal.rs"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "heliacal"
+  ],
+  "history": [
+    {
+      "ts": 1797519476179,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 265
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797529540126,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797529845365,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797519476179,
+  "updated_at": 1797529845365,
+  "completed_at": 1797529845365,
+  "edges": [
+    {
+      "id": "01a28483-a545-71c8-8b34-c39ffa0aed70",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/265",
+      "note": null,
+      "created_at": 1797519549765
+    }
+  ]
+}

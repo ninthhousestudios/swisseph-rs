@@ -1,0 +1,116 @@
+{
+  "id": "01a2510d-b3e5-739f-a1f6-7c390c8a4be1",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/222",
+  "sequence_number": 222,
+  "title": "Precession model VondrakOwen (SE3 SEMOD_PREC_VONDRAK_OWEN=12) as default",
+  "description": "SE3 §29.3(b): new precession model SEMOD_PREC_VONDRAK_OWEN (=12, SEMOD_NPREC 11->12), made SEMOD_PREC_DEFAULT and SEMOD_PREC_DEFAULT_SHORT. Vondrak 2011 in the middle, Owen 1990 before year -200 and after 4200 with a smooth transition (swephlib.c ~983 \"Owen 1990 before year -200 and after 4200\"; doc says 0/4000 CE). Changes longitudes up to ~237\" at -12000, 0 between 0 and 4000 CE. Also affects obliquity (epsiln_owen_1986 path, swephlib.c:925-990).\n\nsrc/precession.rs already has Owen1990 and Vondrak2011 (precess_3, owen_pre_matrix); add the blended variant and flip the default. Old behaviour remains selectable as Vondrak2011.\n\nPer CLAUDE.md: update docs/c-ref-precession.md (or create the SE3 delta section) from ../swisseph3/swephlib.c via a sonnet ref-doc agent before implementing. Golden vs SE3 C, incl. dates around the blend transitions and in deep past/future; model-id 12 round-trips through TryFrom and FFI swe_set_astro_models.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "PrecessionModel::VondrakOwen implemented matching SE3 C blend (positions + obliquity)"
+    },
+    {
+      "done": true,
+      "text": "Default precession (long and short) is VondrakOwen; Vondrak2011 still selectable"
+    },
+    {
+      "done": true,
+      "text": "Golden vs SE3 across -13000..17000 incl. transition zones"
+    },
+    {
+      "done": true,
+      "text": "TryFrom/FFI accept model id 12"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Blend helper returns a VondrakOwenSpan enum with a mix() that reproduces C's operand order for each side of J2000; precession blends the rotated vectors, obliquity the eps values",
+      "rationale": "One span test shared by swi_precess and swi_epsiln, as in C. Bitwise operand order is kept for fidelity",
+      "rejected": "Blending precession angles or matrices: not what C does, and it would diverge inside the bands"
+    },
+    {
+      "decision": "Added Error::InvalidPrecessionModel + TryFrom<i32>; swetest/FFI tables replaced by TryFrom",
+      "rationale": "The CLAUDE.md API rule is that C int-to-enum goes through TryFrom. The two duplicated 1..11 tables would each have needed a 12 added",
+      "rejected": "Add 12 to both hand tables: keeps the duplication"
+    },
+    {
+      "decision": "se2-oracle suites pin Vondrak2011 via a shared test helper rather than per-suite overrides",
+      "rationale": "The se2 oracle's semantics are the 2.10.04 defaults. One place to drop when a suite flips",
+      "rejected": "Loosen deep-past tolerances: golden-testing.md forbids absorbing an SE3 diff"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Implemented from c-ref-se3-delta D12 plus a direct read of SE3 swephlib.c swi_epsiln/swi_precess (~150 lines) for operand order. Golden precession/obliquity (se3) pass at the existing 1e-15 tolerance, including band edges (J0000-73050, J0000, J4000, J4000+73050 and +-0.5 d), -13000 and 17000, both directions, round-trip, and VondrakOwen+JPLHOR_APPROX eps.\n\nSurprises:\n(1) Flipping the default broke 4 permanent se2-moshier suites (ayanamsa, calc_models, mean_elements, intp_apsides) at deep-past dates, because the SE2 oracle's default is model 9. Fix: se2_config()/se2_astro_models() in tests/golden/main.rs; every se2-oracle suite now pins the 2.10.04 defaults. Documented in golden-testing.md.\n(2) The triage's \"pending 222 only\" attribution was wrong for 2 of 3 suites. C probes linked against both oracles' libswe.a, with model 9 forced in SE3: jpl_moon_edge still differs by 2.5e-7 deg on the apparent Moon at the DE441 start (TRUEPOS|NOABERR identical), so the cause is D4 Moon light-time -> pending 230. sidereal_time: SE3 with model 9 equals SE2 in the deep past, but ΔT differs after 2000 -> pending 226. Only fictitious_elements was flipped to se3. azalt/file_boundary/fixstar_aya_boundary lose 222 from their pending lists.\n(3) In the probe, swe_set_astro_models called before swe_set_ephe_path/swe_set_jpl_file was silently reset in SE3. Set the models after the path calls in generators. Not isolated to which call.\n(4) Putting the span helper in precession.rs created an obliquity<->precession module cycle, which the sutra pre-commit gate blocked. Moved it to math.rs next to owen_chebyshev_basis.\n\nInterim: precess_speed treats VondrakOwen like Vondrak2011 (ldp_peps rate). SE3's numerical rate (D13) is swisseph-rs/229. swetest -amod gained the model-12 name and NPREC 12. Version string and SEFLG_MOSEPH alias remain in 227.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "65fd4ef"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "precession",
+    "breaking"
+  ],
+  "history": [
+    {
+      "ts": 1796656182245,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 222
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796664280515,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796664802919,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796656182245,
+  "updated_at": 1796664802919,
+  "completed_at": 1796664802919,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2510e-7e28-7182-9bf7-a63faee5fffa",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/222",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234024
+    },
+    {
+      "id": "01a2510e-7f19-7118-ba33-2ef1e5963011",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/227",
+      "target": "swisseph-rs/222",
+      "note": null,
+      "created_at": 1796656234265
+    }
+  ]
+}

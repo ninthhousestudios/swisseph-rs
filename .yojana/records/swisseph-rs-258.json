@@ -1,0 +1,110 @@
+{
+  "id": "01a27016-50c9-752f-9718-9e1ba632e837",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/258",
+  "sequence_number": 258,
+  "title": "Adopt C 3.01.00 as the se3 golden oracle: fix regen harness for the new internal signatures, regenerate, cover cold HELCTR fixed stars",
+  "description": "Upstream v3.01.00 (62dd0c9; code change is be72ce5) was compared with 25510ef, the commit 0.4.1 ports. No library code needs porting: upstream moved its global state into `struct swe_data`, passed as first parameter, and added the swe_ctx_* API. The one change that affects computed values is release note 28.3 (e): fixstar_calc_from_struct skipped main_planet_bary under SEFLG_HELCTR and used static xsun from an earlier call. Rust calc_fixstar_inner already uses sun_bary at jd.\n\nEvidence (scratch copy, 2026-12-13): all 49 se3 goldens regenerated against 62dd0c9 with an adapted harness. 47 byte-identical; ephemeris_fallback_se3.json differs only in directory paths (scratch artefact, expected to be identical in the repo); fixstar_files.json differs by ~1e-14 deg in the 28 swieph_HELCTR rows. Rust vs C 3.01.00 HELCTR fixstar2, 18 cases (Rigil Kentaurus, Sirius, Spica x 3 epochs x Swiss/JPL): max 4.6e-13 deg. C 25510ef differs from Rust by up to 2.9e-6 deg and depends on call history.\n\nWhat is broken: with ../swisseph3 at v3.01.00, tools/regen-golden.sh fails for every se3 suite, because swecl-test-hook.patch calls the static eclipse_where() with the old signature. Six generators also call internal C functions that gained the state parameter.\n\nCoverage gap: the existing HELCTR star rows could not catch (e). gen_fixstar.c and gen_fixstar_dist_speed.c always run a geocentric call at the same epoch first, so C's leftover Sun was the right one.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "tools/regen-golden.sh with no arguments exits 0 with ../swisseph3 at v3.01.00"
+    },
+    {
+      "done": true,
+      "text": "All 49 se3 rows in tests/golden-data/oracle-commits.tsv are stamped 62dd0c92c1e3"
+    },
+    {
+      "done": true,
+      "text": "The regenerated JSON differs from the previous goldens only in the swieph_HELCTR rows of fixstar_files.json (~1e-14 deg); any other diff is explained"
+    },
+    {
+      "done": true,
+      "text": "A golden test covers HELCTR fixstar2 as the first call and after a geocentric call at a different epoch, Swiss and JPL, and passes at the existing fixstar tolerances"
+    },
+    {
+      "done": true,
+      "text": "Full test suite passes with no tolerance loosened"
+    },
+    {
+      "done": true,
+      "text": "README version table and docs/golden-testing.md name 3.01.00"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "No library port for 3.01.00",
+      "rationale": "Every release note is either C global-state behaviour that the stateless design does not have, or already correct in Rust (e). Confirmed by regenerating all 49 se3 goldens and a direct HELCTR star comparison.",
+      "rejected_alternative": "Mirror the swe_ctx_* API. An Ephemeris value with its own config already is a context."
+    }
+  ],
+  "implementation_plan": "1. Hook: for se3, swi_test_eclipse_where_dcore keeps its own signature and calls eclipse_where(&swed, tjd_ut, ...). The se2 oracle (2.10.04) still has the old signature. Its checkout currently carries the hook already, so the patch is skipped there, but a clean se2 checkout needs the old patch: use one patch per oracle in build_oracle().\n2. Generators, pass &swed as first argument (`swed` is the extern TLS global in sweph.h):\n   - gen_precession (swi_precess), gen_nutation (swi_nutation), gen_obliquity_bias (swi_epsiln, swi_bias), gen_jpl_pleph (swi_pleph)\n   - gen_fictitious_elements (read_elements_file, swi_osc_el_plan)\n   - gen_heliacal_internals (Deltam, kt, kOZ, ka, Bn, Bm, Btwi, Bday, Bsky, ObjectLoc, Magnitude and any other swehel.c static that now takes the state)\n   - gen_precession, gen_obliquity_bias and gen_jpl_pleph also need #include \"sweph.h\" directly after swephexp.h.\n   Not affected: swi_echeb/edcheb, swi_cartpol/polcart(_sp), swi_coortrf, swi_aberr_light, swi_vec_angle, and the se2-only generators.\n3. Run tools/regen-golden.sh with no arguments; check the JSON diff against the evidence in the description; commit JSON with oracle-commits.tsv.\n4. Add a golden for HELCTR fixed stars in two call orders: swe_close() + setup then HELCTR first; and HELCTR after a geocentric call at another epoch (e.g. jd - 3000). Swiss and JPL, SPEED on. Near stars show the effect best (Rigil Kentaurus, Sirius).\n5. README version table and docs/golden-testing.md (\"SE3 3.00\" oracle references): 0.4.x matches 3.01.00. CHANGELOG note under Unreleased. No crate release needed for this.\n\nWorking versions of steps 1-2 and the probe are in /tmp/se3-301-regen (swisseph-rs/tests/c-gen, probe/helstar.c, swisseph-rs/examples/helstar.rs). /tmp is volatile, so do not depend on it. ../swisseph3 is checked out at v3.01.00 (detached HEAD).",
+  "execution_record": "The call-order golden is a new generator (gen_fixstar_helctr_order.c, 36 cases, so 50 se3 rows now, not 49) instead of a section in gen_fixstar.c: that one is split, and a new section would also have changed the Moshier half's JSON. Sensitivity checked by running the new generator against C 25510ef: 16 of 18 cases per call order differ from 3.01.00 by more than the 1e-8 deg test tolerance (max 2.9e-6 deg), so the suite would have caught release note 28.3 (e). The regen diff was exactly the 28 swieph_HELCTR rows, max 2.1e-14 deg (9.3e-10 AU in distance). Consequence of the new internal signatures: the six adapted generators no longer compile with GOLDEN_ORACLE=se2 or an SE3 checkout before 3.01 (documented in docs/golden-testing.md).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "2dd51fd"
+    }
+  ],
+  "files": [
+    "tools/regen-golden.sh",
+    "tests/c-gen/swecl-test-hook.patch",
+    "tests/c-gen/gen_precession.c",
+    "tests/c-gen/gen_nutation.c",
+    "tests/c-gen/gen_obliquity_bias.c",
+    "tests/c-gen/gen_jpl_pleph.c",
+    "tests/c-gen/gen_fictitious_elements.c",
+    "tests/c-gen/gen_heliacal_internals.c",
+    "tests/c-gen/gen_fixstar.c",
+    "tests/golden/fixstar.rs",
+    "tests/golden-data/oracle-commits.tsv",
+    "README.md",
+    "docs/golden-testing.md",
+    "CHANGELOG.md"
+  ],
+  "tags": [
+    "golden",
+    "upstream-sync",
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1797176840398,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 258
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797176861002,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797177021831,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797176840398,
+  "updated_at": 1797177021831,
+  "completed_at": 1797177021831,
+  "edges": []
+}

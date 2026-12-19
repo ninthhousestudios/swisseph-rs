@@ -1,0 +1,83 @@
+{
+  "id": "01a2574d-027e-767e-b6f5-06d398745564",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/250",
+  "sequence_number": 250,
+  "title": "0.4.0 release note: Swiss/JPL no longer fall back silently to Moshier/Swiss under SE3 semantics",
+  "description": "From swisseph-rs/239. Breaking change entry for 0.4.0: with default semantics, a Swiss/JPL request whose file is missing or whose date is out of range now returns EphemerisNotAvailable / BeyondEphemerisLimits instead of a Moshier (or, for JPL, Swiss) result reported only via flags_used. Exception: barycentric Sun still falls back JPL -> Swiss (as C SE3). Ceres..Vesta error outside -7800..8400 (D56). Migration: set se2_semantics.ephemeris_fallback (temporary, removed with SE2 semantics, swisseph-rs/228), or retry explicitly with EphemerisSource::Moshier on those errors — show the few-line snippet. Mention embedded-ephe for file-less Swiss 1200-2400. Write after the implementation task lands so names match.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Release-note entry with behaviour change, exception, migration snippet, embedded-ephe pointer"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "I compiled and ran the migration snippet as a scratch example (now in /tmp/scratch_250.rs). The setup was a Swiss config with an empty ephe dir. A plain calc gives EphemerisNotAvailable; the retry gives MOSEPH, Mars 327.9627°. Se2Semantics{ephemeris_fallback, helctr_noaberr} gives the same value. The snippet sets helctr_noaberr together with ephemeris_fallback because config.rs documents ephemeris_fallback alone as an unsupported combination. I also corrected the existing embedded-ephe entry (swisseph-rs/221), which still said Moshier applies outside 1200-2400. I added the pheno_ut default-source change from swisseph-rs/248 to the entry.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/239",
+      "label": "decision"
+    },
+    {
+      "type": "git:commit",
+      "value": "b7ab06e"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796760994430,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 250
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796763081849,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796763130490,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796760994430,
+  "updated_at": 1796763130490,
+  "completed_at": 1796763130490,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2574d-1db2-7269-a7d4-2ab897acc677",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/250",
+      "target": "swisseph-rs/248",
+      "note": null,
+      "created_at": 1796761001394
+    }
+  ]
+}

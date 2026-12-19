@@ -1,0 +1,100 @@
+{
+  "id": "01a2511d-5aee-725c-8ae2-936d15eef8d4",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/234",
+  "sequence_number": 234,
+  "title": "SE3 eclipses/occultations: umbra factor, attr[8], eclipse_where on ellipsoid, Earth radius, maxima searches (D32-D40)",
+  "description": "UNDOCUMENTED, docs/c-ref-se3-delta.md D32 (lunar umbra factor 0.99916 on all umbral quantities), D33 (NASA attr[8]), D34 (eclipse_where point on the ellipsoid, up to 45 km / 16 s), D35 (DEARTH/de from EARTH_RADIUS), D36 (glob maximum by shadow-axis distance, <= 6 s), D37 (ifltype mask), D38 (occult local max, <= 1.1 s), D39 (tret[5,6] reset), D40 (lunar eclipse maximum, <= 6 s). Distinct from swisseph-rs/225 (atan2, D31). Observed in triage: sol_where central lon 1.6e-2 deg, lun_how umbral mag 1.7e-4, glob max times 2e-5..4e-5 d.\neclipse golden suite is Moshier-mixed (pinned se2): needs the generator split to get an SE3 oracle for its Swiss cases.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Swiss eclipse/occultation functions match SE3 C at existing tolerances"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "One transitional switch Se2Semantics::eclipses for all of D32-D40 (D35 via eclipse_earth_radius = 6378140 m under it, else earth_radius()).",
+      "rationale": "Same pattern as nodes_apsides (233): the se2 Moshier half needs all of them at once and no suite needs them separately; the umbra factor is a multiply by 1.0 under SE2, so SE2 stays bitwise.",
+      "rejected": "One switch per delta: nine switches nobody toggles independently, all removed together in swisseph-rs/228."
+    },
+    {
+      "decision": "gen_eclipse.c runs every section in both halves (EPH = MOSEPH or SWIEPH) instead of adding separate se3-only generator.",
+      "rationale": "The existing curated cases become the SE3 oracle with no new harness; the Moshier JSON is byte-identical apart from three new empty sections (checked). Files-only extras cover what the Moshier half cannot (SE2 masks that search to the ephemeris end).",
+      "rejected": "New gen_eclipse_se3.c: duplicates the case lists and the Rust assertions."
+    },
+    {
+      "decision": "constants::DEARTH/REARTH changed to WGS84 (public).",
+      "rationale": "Public constants describe the SE3 default like EARTH_RADIUS did in 232; eclipse code no longer reads them, it goes through Se2Semantics::eclipse_earth_radius.",
+      "rejected": "Keep 6378140: a public constant that disagrees with SE3 swecl.c."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Ported from the SE2->SE3 swecl.c diff directly (the delta doc has line numbers only). All new files-half tests passed on the first run at existing tolerances. Discrimination check: forcing Se2Semantics::eclipses on the files ephemeris fails all 14 _files tests (central lon up to 0.042 deg, maxima 1.7e-5..5.6e-5 d, attr[1] 8e-4, SE2 D37 mask runs past the ephemeris). D39 is a no-op in the stateless port (tret zeroed per try); verified by passing stale tret[5,6]=1 to C in the files half. Full suite: 252 golden (default features), 254 (all features), workspace tests, clippy warning count unchanged (80 before and after).",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "5954048"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657208046,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 234
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796745386540,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796746380550,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: eclipse's files half is only one Swiss case (occ_where_asteroid, Eros), pinned 'se2 pending' on this task (geopos 0.02 deg D34, dcore 16 km D32). Every other eclipse section is Moshier and stays on 2.10.04, so SE3 verification of D32-D40 needs Swiss eclipse cases added to gen_eclipse.c under gen_files() as part of this task.",
+      "ts": 1796671363016
+    }
+  ],
+  "created_at": 1796657208046,
+  "updated_at": 1796746380550,
+  "completed_at": 1796746380550,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f4d3-7587-ac21-07ce3b6ba8a9",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/234",
+      "note": null,
+      "created_at": 1796657247443
+    }
+  ]
+}

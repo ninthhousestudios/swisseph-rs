@@ -1,0 +1,133 @@
+{
+  "id": "01a25753-ebae-7396-a0d6-3ab9a2abdfb6",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/251",
+  "sequence_number": 251,
+  "title": "SE3 upstream update 9dfb029..b092d62: catalogue the new C changes, regenerate se3 suites generated before the pull",
+  "description": "The se3 oracle checkout (../swisseph3) moved mid-adoption. Reflog: fast-forward 9dfb029 -> b092d62 at 2026-12-08 10:58 -0500; target/golden-oracle/se3/libswe.a rebuilt 11:04. Found in swisseph-rs/241, where the fresh regen already contained an upstream fix (62c91c7 = D59).\n\nUpstream commits in the range (classification below is a guess from the subject lines and has not been checked against the diffs):\n- 8dd922f se3work 882be06, 80025ce: SE2 value 4 of SEFLG_MOSEPH means the Swiss Ephemeris, bit not returned. Likely relevant: retflag. golden_split.h pins SEFLG_MOSEPH=4 and the catalogue covers the MOSEPH alias.\n- 8ba9664 swecl.c comments only (greatest-eclipse measured differences).\n- 62c91c7 fictitious HELCTR speed: D59, already ported (246cf93).\n- d6c2341 swehouse.c saved_sundec (Sunshine houses) thread-local. State only, no numeric change expected.\n- 1100d0d swe_set_ephe_path denum is int32 (was double). Check the denum-dependent paths (D24 mean-element correction tables, swisseph-rs/242).\n- cf5b72b swephlib.c precess_3 caches the last 8 precession matrices. Expected bit-identical; verify.\n- 7d153df swi_fopen: \"./\" prefix for current-dir files, bare names mark built-in files. File lookup and serr strings.\n- 3100867 built-in ephemeris via fmemopen on macOS/iOS. No Linux effect expected.\n- 351fc75, b092d62: windows/ only.\n(9dfb029 and its parents since the faa067c clone are docs/asteroid data only.)\n\nSuites whose se3 JSON was last committed BEFORE the pull, so generated against 9dfb029 or earlier: nutation, jpl_header, jpl_pleph, se1_header, tfend_edge, split_deg, fixstar_lookup, sweph_eval, obliquity_bias, precession, orbit, vec_angle, deltat, sidereal_time, asteroid_numbered, jpl_denum, calc_helctr, jpl_moon_edge, pctr, helctr_aberr, calc_jpl, calc_sweph, file_boundary, fixstar_aya_boundary, asteroid, azalt, calc_topo, fictitious_elements, heliacal, heliacal_internals, plmoon, intp_apsides, nodaps, nodes_se3, truenode (split suites: the _files.json half).\nUncertain, committed 11:12/11:18 and possibly generated before the 11:04 rebuild: eclipse, pheno.\nGenerated after the rebuild (b092d62): riseset, houses, fixstar, fixstar_ayanamsa, fixstar_dist_speed, deltat_se3, utilities, fictitious.\n\nMethod: read each commit's C diff (git -C ../swisseph3 show <sha>; reading upstream diffs here is allowed, it is catalogue work like the original delta). Then regenerate every se3 / split-files generator (tools/regen-golden.sh <names>), run the golden suite, and attribute each diff to a commit. A behaviour change gets a D60+ entry in docs/c-ref-se3-delta.md in the existing format and is ported under SE3 semantics (an Se2Semantics switch only if an se2-pinned suite exercises it). Under swetest_scope, only library-level diffs count.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Every upstream commit 9dfb029..b092d62 classified in docs/c-ref-se3-delta.md: either no library effect (one line) or a D60+ entry with Where/Change/Effect/API/Port"
+    },
+    {
+      "done": true,
+      "text": "Every se3 and split-files generator regenerated against b092d62; golden suite passes, each JSON change attributed to a commit"
+    },
+    {
+      "done": true,
+      "text": "Behaviour changes ported (or filed as their own task if large), with golden coverage"
+    },
+    {
+      "done": true,
+      "text": "tools/regen-golden.sh records the oracle checkout commit it built (e.g. in the run log or a tests/golden-data stamp) so the next upstream drift is detectable; docs/golden-testing.md says where"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "8dd922f (raw SEFLG_MOSEPH 4 -> SWIEPH, bit dropped from return flags) catalogued as D60 and not adopted",
+      "rationale": "The port keeps Moshier as a real backend (D52(1), swisseph-rs/239): CalcFlags::MOSEPH=4 selects Moshier and flags_used reports it. swisseph-ffi is its own API (from_bits_retain), not a swe_calc drop-in, so there is no SE2-era binding passing 4 that expects Swiss. No golden suite observes it (split generators route pinned MOSEPH=4 cases to se2 only; full se3 regen byte-identical).",
+      "rejected": "Map 4 -> SWIEPH under SE3 semantics: would silently remove the Moshier backend the port deliberately keeps."
+    },
+    {
+      "decision": "Oracle stamp is a per-JSON tests/golden-data/oracle-commits.tsv row (file, oracle, checkout commit, -dirty for modified tracked top-level C sources/makefile), updated only for files written in that run",
+      "rationale": "Per-file rows answer exactly this task's question (which suites predate a pull) even after subset regens.",
+      "rejected": "One global stamp per run: a subset regen would mislabel every other suite."
+    },
+    {
+      "decision": "7d153df (swi_fopen './' prefix, bare name = built-in) needs no port",
+      "rationale": "Verified: read_dir(\".\") yields ./name and read_dir(\"\") errors, so in the port only embedded SwissEphFile paths are bare names; is_embedded() also exists.",
+      "rejected": "Normalize an empty dir to '.' in the port: unreachable, an empty ephe_path already errors."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Upstream 9dfb029..b092d62 needed no library port. A full tools/regen-golden.sh against b092d62 (oracle sources cmp-identical to the checkout) left every se3 JSON byte-identical, including the 35 suites last committed before the pull. Golden suite: 263 passed (default features), 265 passed (--all-features). The only diff the regen produced was partial_files.json (se2), where the random mkdtemp dir in serr changed on every run. Fixed in the generator (<dir> placeholder); two consecutive regens are now byte-identical. Surprise: the se2 checkout ../swisseph is dirty. Its swecl.c carries the swi_test_eclipse_where_dcore hook in-tree (the same code swecl-test-hook.patch adds, so output is identical), and there is an untracked swebug.c. The stamp therefore reads se2 255717a309b3-dirty; untracked files are excluded from the dirty check. D52(10) ('return flag never contains bit 4') was only true for the SE3 symbol until 8dd922f; corrected.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/241",
+      "label": "found while closing D59"
+    },
+    {
+      "type": "git:commit",
+      "value": "246cf93",
+      "label": "D59 port"
+    },
+    {
+      "type": "doc:path",
+      "value": "docs/c-ref-se3-delta.md"
+    },
+    {
+      "type": "doc:path",
+      "value": "docs/golden-testing.md"
+    },
+    {
+      "type": "git:commit",
+      "value": "1cb22bd"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1796761447342,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 251
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796763416916,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796763804961,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796761447342,
+  "updated_at": 1796763804961,
+  "completed_at": 1796763804961,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a25754-0168-76f1-9209-6098ee4cf02c",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/251",
+      "note": "release must ship against data regenerated from the current SE3 oracle",
+      "created_at": 1796761452904
+    },
+    {
+      "id": "01a25754-0424-7799-89f8-e885764b9eb7",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/251",
+      "target": "swisseph-rs/241",
+      "note": null,
+      "created_at": 1796761453604
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "id": "01a28a66-d69a-7c90-9868-f62d250f85ae",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/286",
+  "sequence_number": 286,
+  "title": "rise_trans with a fixed star + GEOCTR_NO_ECL_LAT: C reads its azalt_rev equatorial round trip as ecliptic; Rust differs by up to 0.2 day",
+  "description": "Found in swisseph-rs/283. C rise_app_height (swecl.c:4581) overwrites xc with swe_azalt_rev(SE_HOR2EQU) after every refracted sample. For a fixed star xc is never recomputed, so with SE_BIT_GEOCTR_NO_ECL_LAT (ECL2HOR, xc ecliptic) the next sample reads equatorial RA/dec as ecliptic lon (lat zeroed). Repro: swe_rise_trans(t=2460000.5+k*37.3, star Aldebaran/Spica/Regulus/Mintaka, SWIEPH, RISE|GEOCTR_NO_ECL_LAT|FORCE_SLOW, geopos 10/47/0): C and Rust differ by up to 0.2 day. Rust skips the carry under GEOCTR_NO_ECL_LAT (src/riseset.rs). Decide: emulate the C frame error, or document the divergence and report it upstream. Also: carry-emulated Rust still did not match C, so something else differs on this path.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "HITL",
+  "acceptance_criteria": [],
+  "decisions": [
+    {
+      "decision": "Do not emulate C's frame error; keep the ecliptic position under GEOCTR_NO_ECL_LAT and verify against an independent reference instead of C.",
+      "rationale": "Josh: Rust should be correct, not follow C. The brute-force reference (first rising root of the apparent altitude of the zero-latitude ecliptic point, 1-min scan plus 60-step bisection) agrees with the port to < 1e-6 day over 40 cases. With the C write-back emulated the port is 0.075 day off the reference.",
+      "rejected": "Emulating the write-back for C parity: that reproduces a physically wrong answer, and even emulated it still did not match C, so C has a further history-dependent difference on this path."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "No Rust behaviour change: the port already skipped the carry under the flag. Added tests/golden/riseset.rs::geoctr_no_ecl_lat_star, a non-C reference test (4 stars x 10 epochs, geopos 10/47/0, 1013.25 hPa/15 C, SWIEPH). Checked that it discriminates: enabling the carry fails it at Aldebaran@2460000.5 by 0.075 day. Recorded as docs/swisseph-c-potential-bugs.md #16. Its header now says that bug has practical impact. The residual C-vs-emulated-Rust difference noted in the task was not chased: the reference test shows the port finds the true crossing. Not reported upstream; that is Josh's call.",
+  "reproduction": null,
+  "root_cause": "C bug, not a Rust bug: C rise_app_height (swecl.c:4581) overwrites xc with the swe_azalt_rev(SE_HOR2EQU) equatorial round trip after each refracted sample. A fixed star's xc is computed once and reused, and under SE_BIT_GEOCTR_NO_ECL_LAT xc is ecliptic (ECL2HOR, lat zeroed). So from the second sample on, C reads RA as longitude and zeroes dec, and searches for the rise of a drifting point.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "e607ca9"
+    }
+  ],
+  "files": [
+    "src/riseset.rs"
+  ],
+  "tags": [],
+  "history": [
+    {
+      "ts": 1797618325146,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 286
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797627727599,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797627851308,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Correction to execution_record: there is NO further C difference on this path. C patched with a local xequ[3] in rise_app_height (the azalt_rev round trip no longer overwrites xc) matches the Rust port bit for bit on all 40 geoctr_no_ecl_lat_star cases, and the brute-force root to 7.9e-8 day. The earlier 'emulated Rust still did not match C' came from an inexact emulation of the write-back in the port. Patch, repro and check programs: /tmp/repro286 (fix.diff, riseecl.c, check.c). If upstream takes the fix, only the lat-89.9999 Mintaka case in riseset_files.json moves (9.3e-10 day): regenerate it and drop the no-flag carry emulation in src/riseset.rs (swisseph-rs/283). Doc: swisseph-c-potential-bugs.md #16.",
+      "ts": 1797629648383
+    }
+  ],
+  "created_at": 1797618325146,
+  "updated_at": 1797627851308,
+  "completed_at": 1797627851308,
+  "edges": []
+}

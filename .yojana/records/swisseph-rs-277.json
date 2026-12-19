@@ -1,0 +1,91 @@
+{
+  "id": "01a289b0-8e21-7952-8938-acaec35320d7",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/277",
+  "sequence_number": 277,
+  "title": "Ayanamsa with Horizons flags: mask to EPHMASK before precession (0.3\"/century), and port C 3.02's JPLHOR-without-EOP nutation rule (SE3 3.02.00 §28.3 l)",
+  "description": "Found by the pre-0.5.0 diff audit of 62dd0c9..2b19744. Two separate defects on the same path. The §12 row in c-ref-se3-delta.md that reads \"28.3 l SEFLG_JPLHOR without EOP files ... not applicable\" is wrong.\n\n1) Older than 3.02 (2.10.04 sweph.c:3254 is the same): C swi_get_ayanamsa_ex runs plaus_iflag and then `iflag &= SEFLG_EPHMASK; iflag |= SEFLG_NONUT;` (3.02 swesid.c:295), so neither precession nor get_aya_correction ever sees JPLHOR, JPLHOR_APPROX or DPSIDEPS_1980. The port's `ayanamsa::get_ayanamsa_ex` (src/ayanamsa.rs:397) passes the caller's full `flags` to `precess` and `get_aya_correction`. Measured (probe, Lahiri): get_ayanamsa_ex(SWIEPH|DPSIDEPS_1980) - plain is -0.301\" at jd 2415021, +0.301\" at 2488070, mostly the precession part. C 3.02 swetest -ay1 -jplhor gives the plain value. JPLEPH|JPLHOR_APPROX at 1950 differs from C by 0.149\".\n\n2) New in 3.02: swephlib.c calc_nutation ~2150. With JPLHOR and no EOP tables, C clears JPLHOR and adds JPLHOR_APPROX if JPLEPH is set. This hits the callers that pass raw flags, swe_get_ayanamsa_ex (outer nutation) and swe_gauquelin_sector. The port never loads EOP, but its `nutation()` (src/nutation/mod.rs:28) treats DPSIDEPS_1980 as IAU1980 with no offset, which is neither C path. Raw-flag call sites: ayanamsa.rs:519 (get_ayanamsa_ex_nut), context.rs:674 (fixed-star branch of get_ayanamsa_ex_with_config), context.rs:2097 (gauquelin_sector_geometric). The new part is <= 64 mas (JPL before 1962), about 7 mas on Swiss. Sidereal calc is unaffected: it already goes through plaus_iflag.\n\nProbe numbers (Lahiri, default SE3 config), C 3.02 vs Rust: jd 2415020.5 SWIEPH|JPLHOR 22.465373225565 vs 22.465289554963; JPLEPH|JPLHOR 22.465389153343 vs 22.465289554963; 2460000.5 SWIEPH|JPLHOR 24.177910651988 vs 24.177929948110.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "New golden cases match C 2b19744 at the standard ayanamsa tolerance"
+    },
+    {
+      "done": true,
+      "text": "get_ayanamsa_ex output no longer depends on Horizons bits apart from the nutation term"
+    },
+    {
+      "done": true,
+      "text": "Delta doc 28.3 l row corrected; CHANGELOG entry"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. ayanamsa::get_ayanamsa_ex: reduce flags as C does (plaus_iflag-equivalent, then & EPHMASK | NONUT) before precess/obliquity/get_aya_correction. No Se2Semantics gate: 2.10.04 masks too.\n2. Apply C 3.02's rule at the raw-flag nutation sites, or once in `nutation()` if that is safe for every caller: JPLHOR -> removed, plus JPLHOR_APPROX when JPLEPH. Check whether 2.10.04 nutation differs here (it crashed, so no SE2 golden can depend on it).\n3. Golden (se3 oracle): get_ayanamsa_ex[_ut] x {SWIEPH, JPLEPH} x {JPLHOR, JPLHOR_APPROX} x {1900, 2000, 2023}, with and without NONUT; one gauquelin_sector imeth 0 case with JPLHOR.\n4. Fix the 28.3 l row in docs/c-ref-se3-delta.md §12, and add a CHANGELOG entry.",
+  "execution_record": "Rule placed inside nutation() (mirrors C putting it in calc_nutation, so every caller is covered; JPLEPH judged from raw flags), plus nutation::raw_flags_without_eop(flags, config) at the three raw-flag sites so a JPL source chosen by the config (no ephemeris bit in flags) counts as JPLEPH. Precession/obliquity still see raw JPLHOR in gauquelin_sector, as in C (C has the no-EOP rule only in calc_nutation). Unit test nutation::jplhor_uses_iau1980 pinned the old non-C behaviour; replaced by jplhor_without_eop. New se3 generator gen_ayanamsa_horizons_se3.c (216 ayanamsa cases incl. _ut, 36 gauquelin cases, each from swe_close because swe_get_ayanamsa_ex reuses swed->nut by date regardless of flags); tests fail on the pre-fix code (verified by stashing src/). ../swisseph3 HEAD was 44da1c6, stamped in oracle-commits.tsv; 2b19744..44da1c6 changes only ephe/optional/sefstars.txt, so values equal 2b19744's. Gauquelin tolerance 1e-8 chosen fresh (no prior gauquelin_sector golden existed).",
+  "reproduction": null,
+  "root_cause": "Two mechanisms. (1) The port's ayanamsa core forwarded the caller's full flags to precess/get_aya_correction, so DPSIDEPS_1980/JPLHOR_APPROX selected the Horizons precession branch; C swi_get_ayanamsa_ex masks iflag to EPHMASK|NONUT right after plaus_iflag, so only the outer nutation ever sees those bits. (2) nutation() treated DPSIDEPS_1980 as 'IAU1980 + EOP corrections' with the EOP part stubbed to zero; C 3.02 calc_nutation instead rewrites JPLHOR when no EOP tables are loaded (drop it; add JPLHOR_APPROX if JPLEPH), which matters only for callers that pass raw flags (swe_get_ayanamsa_ex, swe_gauquelin_sector) since plaus_iflag already does the rewrite for swe_calc.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "a664c05"
+    }
+  ],
+  "files": [
+    "src/ayanamsa.rs",
+    "src/nutation/mod.rs",
+    "src/context.rs",
+    "docs/c-ref-se3-delta.md",
+    "CHANGELOG.md"
+  ],
+  "tags": [
+    "se3-302",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1797606379042,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 277
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797606564893,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797606893894,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797606379042,
+  "updated_at": 1797606893894,
+  "completed_at": 1797606893894,
+  "edges": [
+    {
+      "id": "01a289b1-16ef-7f13-9da6-690ef1df48d5",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/273",
+      "target": "swisseph-rs/277",
+      "note": null,
+      "created_at": 1797606414063
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "id": "01a289bd-a2f2-77d1-b75f-c0a0518d3562",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/282",
+  "sequence_number": 282,
+  "title": "Swiss .se1/.se3 reader: check the header CRC as C does (damage l/m/n); a valid-but-wrong body number in the header is served silently",
+  "description": "Follow-up to swisseph-rs/278. C read_const (swisseph3 swefile.c ~1377-1400) computes swi_crc32 over the file bytes from offset 0 up to the CRC field (the text lines, the binary header with the file dates, nplan, the ipl list and, for asteroid/moon files, the 30-byte name field) and compares it with the stored CRC. Damage codes: l (fpos <= 0 or > 2*AS_MAXCH = 512 bytes since 3.02; until 3.01.01 it allowed one byte more, sec-11), m (short read), n (mismatch). The port skips the CRC (src/sweph_file/parse.rs, \"CRC32 field (skip — not validating)\").\n\nWhy it matters: checks o/p/q (278) cover the planet records. A body number in the header that changes to another valid one (e.g. 3 -> 4) passes check o, and the port then serves that record under the wrong body: wrong positions with no error. C rejects the file. Corruption in the other header fields is mostly caught already (file length, o/p/q).\n\nAlgorithm: swephlib.c:4037-4095, table-driven CRC-32 with polynomial 0x04c11db7, non-reflected (MSB-first). Read the init value, final XOR and loop direction in swi_crc32 itself; do not assume they match a named variant.\n\nTrade-off, accepted: a hand-edited header is refused, as in C. This is not a release blocker for 0.5.0; include it if it is ready in time.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Every file in ephe/ (and the embedded-ephe set) still opens"
+    },
+    {
+      "done": true,
+      "text": "A one-byte change anywhere in the CRC-covered header gives Error::FileFormat (0n); a header over 512 bytes gives (0l)"
+    },
+    {
+      "done": true,
+      "text": "docs/c-ref-se3-delta.md §12 and the 28.3 l row updated; CHANGELOG entry"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. Port swi_crc32 (a const table, or one generated in a const fn) into src/sweph_file/parse.rs or a small sibling module.\n2. In parse_file, at the CRC field: fpos = r.pos; reject fpos > 512 as FileFormat \"(0l)\"; compare crc32(&data[..fpos]) with the stored u32 in the file's byte order; on mismatch return FileFormat \"(0n)\". There is no case m (the bytes are already in memory).\n3. Tests: all 241 ephe/*.se1|*.se3 still open (this is the main check that the CRC variant is right). Flip one byte at several header offsets (text line, a file date, an ipl entry, an asteroid name byte) of sepl_18.se3 and an asteroid file: each gives 0n. A header longer than 512 bytes gives 0l. Extend the damage() helper from 278's tests.\n4. Embedded-ephe files go through the same parser; run the tests with --features embedded-ephe.\n5. Update the \"not ported\" sentence in docs/c-ref-se3-delta.md §12 and the 28.3 l row; add a CHANGELOG entry.",
+  "execution_record": "Surprises: (1) 278's damaged_planet_records_are_rejected mutated body numbers, which sit inside the CRC-covered header, so they now return 0n first (matching C's order). The test re-seals the CRC after such mutations so check o stays covered. (2) The embedded-ephe bytes come from swisseph-rs-se3-data/data/, not ephe/; the all-files test walks both. Pre-existing, unrelated: tests/golden fixstar_lookup::golden_fixstar_name_lookup fails with --features embedded-ephe on a clean tree too (checked with git stash).",
+  "reproduction": null,
+  "root_cause": "parse_file skipped the 4-byte header CRC field instead of validating it, so header bytes (text lines, file dates, body-number list, asteroid name) were never integrity-checked. Checks o/p/q only bound values to valid ranges, so a body number changed to another valid number passed and its record was served under the wrong body.",
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/278"
+    },
+    {
+      "type": "git:commit",
+      "value": "2bd45e1"
+    },
+    {
+      "type": "git:commit",
+      "value": "33ce52c"
+    }
+  ],
+  "files": [
+    "src/sweph_file/parse.rs",
+    "docs/c-ref-se3-delta.md",
+    "CHANGELOG.md"
+  ],
+  "tags": [
+    "se3-302"
+  ],
+  "history": [
+    {
+      "ts": 1797607236338,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 282
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797616730719,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797616895190,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797607236338,
+  "updated_at": 1797616895190,
+  "completed_at": 1797616895190,
+  "edges": []
+}

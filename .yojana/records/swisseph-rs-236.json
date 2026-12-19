@@ -1,0 +1,90 @@
+{
+  "id": "01a2511d-78db-725d-9e31-60fbfb1d0189",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/236",
+  "sequence_number": 236,
+  "title": "SE3 houses 'H' (horizontal): east-cusp test, no MC flip (D44)",
+  "description": "UNDOCUMENTED, docs/c-ref-se3-delta.md D44: house system 'H' adds a test that cusp 1 lies in the east and no longer flips the MC in that block -> 180 deg differences (golden houses great_circle case 107: armc 215.7, geolat 0, cusp[1] 0.0 (SE3) vs 180.0 (SE2/Rust)). Also swe_house_pos 'H'. houses suite is Moshier-mixed (gauquelin cases) -> pinned se2 until split.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Houses 'H' cusps and house_pos match SE3 C"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "D44 adopted unconditionally, no Se2Semantics switch",
+      "rationale": "houses_armc is a config-less free function, and no se2-pinned suite has 'H' cusps (the houses Moshier half is gauquelin only; no other generator calls swe_houses). A switch would have needed a new se2 parameter through the public houses_armc for no test.",
+      "rejected": "Se2Semantics::horizon_houses threaded into calc_h"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "houses was the last pending task for the houses files half (225 and 226 had already landed), so I flipped gen_houses.c `golden-oracle-files:` to se3 and regenerated it. great_circle 'H' rows changed in 3 of 150 cases. ut_wrapper, sidereal_geom and speed_edges_ut also changed, from the delta T table and D45 now running under se3_config. All houses golden tests pass against SE3 at their unchanged tolerances, and so does the full cargo test. The delta doc's 'swe_house_pos also affected' claim was wrong: swe_house_pos is identical in SE2 and SE3, and 'H' never reads the cusps. I corrected D44 in c-ref-se3-delta.md.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "4085f5c"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657215707,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 236
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796759634661,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796759778112,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: houses' split files half (all ARMC/UT/sidereal sections, not gauquelin) is pinned 'se2 pending swisseph-rs/236,226,225'; great_circle 'H' rows flip 180 deg under SE3 (D44). Flip the `golden-oracle-files:` line to se3 when the last of those lands.",
+      "ts": 1796671370280
+    }
+  ],
+  "created_at": 1796657215707,
+  "updated_at": 1796759778112,
+  "completed_at": 1796759778112,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f558-7542-9297-64b59ebc1fcf",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/236",
+      "note": null,
+      "created_at": 1796657247576
+    }
+  ]
+}

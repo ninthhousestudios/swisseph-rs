@@ -1,0 +1,60 @@
+{
+  "id": "01a2759c-27de-7543-bd7a-fca0651fb803",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/259",
+  "sequence_number": 259,
+  "title": "make-swe-stars: SIMBAD not-found reply has no C.D.S. banner, so it is treated as an outage and falls back",
+  "description": "is_simbad_ascii (src/bin/make_swe_stars/simbad.rs) requires the first line to start with `C.D.S.`. The live reply for an unknown identifier starts directly with `!!`, so query_mirrors moves on to the next mirror and finally reports \"no SIMBAD mirror answered\" instead of the SIMBAD error. The existing simbad_error tests use an invented body with a banner. Fix: also accept a first non-blank line starting with `!!`. Live capture: swe_dashboard test/fixtures/simbad-not-found.txt; same fix in swe-dashboard 036ed8f.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "is_simbad_ascii also accepts a first non-blank line starting with `!!`. The error tests now use the live capture (fixtures/simbad-not-found.txt, copied from swe_dashboard); both failed before the fix and pass after. Live run of make-swe-stars: `Reglus` reports the SIMBAD error, `Regulus` still parses.",
+  "reproduction": "curl 'https://simbad.harvard.edu/simbad/sim-id?Ident=Reglus&output.format=ASCII' (2026-12-14) returns \"!! 'Reglus': No known catalog could be found\\n query string: Reglus\".",
+  "root_cause": "is_simbad_ascii took the `C.D.S.` banner as the only sign of a genuine SIMBAD reply, but SIMBAD omits the banner on error replies, which open directly with `!!`. query_mirrors therefore classed a definitive not-found as a mirror outage. The tests missed it because their not-found body was invented, with a banner, rather than captured live.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "380dcdf"
+    }
+  ],
+  "files": [],
+  "tags": [],
+  "history": [
+    {
+      "ts": 1797269497822,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 259
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797518435040,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797518498942,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797269497822,
+  "updated_at": 1797518498942,
+  "completed_at": 1797518498942,
+  "edges": []
+}

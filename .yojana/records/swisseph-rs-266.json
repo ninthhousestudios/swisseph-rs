@@ -1,0 +1,85 @@
+{
+  "id": "01a28482-9aa6-74f8-91a9-8224607e4295",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/266",
+  "sequence_number": 266,
+  "title": "heliacal object_loc angle 4: pressure and temperature swapped (fixed in C 3.02.00, undocumented)",
+  "description": "object_loc (src/heliacal.rs) copies a C argument-order quirk for angle 4 (apparent altitude): it passes datm[0] (pressure) as temperature and datm[1] (temperature) as pressure to app_alt_from_topo_alt. C 3.02.00 fixed the order (swehel.c ObjectLoc). The change is not in the release notes.\n\nNo call inside the library uses angle 4, so no other result moves. But object_loc is pub in a pub module, so direct callers get the wrong altitude: venus at jd 2451545 in the internals golden is 5.594 deg instead of 5.741.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "golden_objectloc passes against C 3.02.00"
+    },
+    {
+      "done": true,
+      "text": "Delta doc and CHANGELOG updated"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. Swap to (datm[1], datm[0]) and drop the quirk comment.\n2. Golden: heliacal_internals::golden_objectloc, case 8. The JSON is regenerated together with the find_conjunct_sun and rise_trans tasks.\n3. Undocumented D-entry in docs/c-ref-se3-delta.md, CHANGELOG line.",
+  "execution_record": "Arguments swapped; D65 in docs/c-ref-se3-delta.md. The plan had the JSON regenerated together with 267, but upstream made this change and the rise_trans change in the same commit (c9add29), so no upstream commit has only this one and a 3.02.00 JSON would leave the suite red. heliacal_internals.json was instead generated from 2e44006 plus only the one-line ObjectLoc change (stamp 2e44006c386c-dirty); exactly two values moved (venus angle 4: 5.594 -> 5.741, 16.385 -> 16.440). A full run against 2b19744 gives an identical objectloc section; its other differences are 11 search values (rise_trans, 267) and one app_alt value in the last digit (refraction now via swi_calc_astronomical_refr). The test failed with the new golden before the fix. tools/test-features.sh passes. Pending: 267 regenerates the file from 3.02.00, which removes the -dirty stamp.",
+  "reproduction": null,
+  "root_cause": "The port deliberately reproduced a C bug: ObjectLoc passed datm[0] (pressure), datm[1] (temperature) into AppAltfromTopoAlt, whose parameters are (TempE, PresE). Nothing in C calls ObjectLoc with angle 4, so upstream never saw a wrong result, but the port exposes object_loc publicly, so the dead-path bug became reachable.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "44edbb6"
+    }
+  ],
+  "files": [
+    "src/heliacal.rs",
+    "tests/golden/heliacal_internals.rs"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "heliacal"
+  ],
+  "history": [
+    {
+      "ts": 1797519481510,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 266
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797520654496,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797520821264,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797519481510,
+  "updated_at": 1797520821264,
+  "completed_at": 1797520821264,
+  "edges": [
+    {
+      "id": "01a28483-96df-75cb-9b26-0e0cbca8e0ec",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/267",
+      "target": "swisseph-rs/266",
+      "note": "Shared golden files; 267 does the final heliacal regeneration",
+      "created_at": 1797519546079
+    }
+  ]
+}

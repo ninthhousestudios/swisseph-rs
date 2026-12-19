@@ -1,0 +1,108 @@
+{
+  "id": "01a2567d-8e3a-743f-ba91-2e57f988371e",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/245",
+  "sequence_number": 245,
+  "title": "sefstars.txt prefix-order invariant: no star name may be a prefix of an earlier line's name (C legacy swe_fixstar first-prefix match)",
+  "description": "C's legacy swe_fixstar does a linear scan (SE3 sweph.c ~7690-7703): it strips spaces, lowercases, and compares `strncmp(fstar, sstar, strlen(sstar))`, so it returns the FIRST line whose name starts with the search string. swe_fixstar2 and Rust's fixstar2 are exact-match. C's internal callers all use the legacy swe_fixstar: swe_rise_trans and calc_mer_trans (swecl.c 4443/4699/4737), occultations (swecl.c:881), heliacal (swehel.c call_swe_fixstar), and the true-star ayanamsas (sweph.c 3208-3295).\n\nVerified with C probes against both oracles on our ephe/sefstars.txt: swe_fixstar(\"Polaris\") returns Polaris Australis (sigOct, lat -65.8). swe_fixstar2(\"Polaris\") returns not found. This made the first swisseph-rs/235 riseset regen silently time sigma Octantis transits.\n\nKeep Rust exact-match. Prefix matching is a C footgun, not semantics to port. But the golden oracle is C, so the file must make the two agree wherever both resolve. Add a test (unit test in stars.rs, or under tests/) over ephe/sefstars.txt: after normalizing names (spaces stripped, lowercased), no name may be a prefix of a name that appears EARLIER in the file. Under that invariant, legacy C's first-prefix hit for any exact name is that name. Fix the current violations (e.g. Deneb vs Deneb Algedi, if ordered wrong) by moving lines. Record the divergence in docs/c-ref-fixstar.md: C internals accept partial or ambiguous names that Rust rejects.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Test enforcing the prefix-order invariant on ephe/sefstars.txt passes"
+    },
+    {
+      "done": true,
+      "text": "Existing violations fixed by reordering"
+    },
+    {
+      "done": true,
+      "text": "docs/c-ref-fixstar.md documents legacy swe_fixstar prefix matching vs Rust exact match and which C internals use the legacy lookup"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Invariant is per name key's FIRST occurrence, and only against a 'different star' = different Bayer key AND >60\" apart.",
+      "rationale": "Exact duplicates resolve to the first record under both lookups, so later duplicates are unreachable. Same-star duplicate records under two keys (gamLeo/gam01Leo, nuVir/nu.Vir) produce sub-arcsecond legacy-vs-exact differences only; fixing them by reordering flipped which record existing names resolve to (Algieba -> the mag-0, no-HIP gamLeo duplicate). Verified after the regen: all 2801 pre-existing names resolve to byte-identical records.",
+      "rejected": "The literal 'different Bayer key' rule. It made gSco/GSco an unsatisfiable cycle and changed the Algieba and Nu Virginis resolution in fixstar_lookup golden data."
+    },
+    {
+      "decision": "Shared file model in std-only src/bin/make_swe_stars/sefstars_file.rs, included by tests/sefstars_file.rs via #[path].",
+      "rationale": "make-swe-stars needs feature star-tools (clap/ureq), so bin unit tests would not run under default `cargo test`. The #[path] include gives a single implementation, run by default.",
+      "rejected": "A public prefix-order checker in the library's stars.rs: that adds library API for a maintenance tool."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Done together with swisseph-rs/243 in one commit. Fix is `make-swe-stars --fix-order` (also run by --merge-stock): it moves the later star's block, including its leading comments, to just before the earlier one until no violations remain. 13 moves on the merged file (e.g. GA before SgrA*, alfTri/betTri/gamTri before the TrA stars, delUMa 'Atri' before alfTrA 'Atria', lamVel 'Suhail' before zetPup). First attempt rescanned O(n^2) per move and looked hung; replaced with a sorted-key index. ephe/ is gitignored, so the regenerated catalog is a local artifact. The pre-merge original is line-identical to ../swisseph/ephe/sefstars.txt (verified), and the tool reproduces the result.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "aa1f17b"
+    }
+  ],
+  "files": [
+    "ephe/sefstars.txt",
+    "src/stars.rs",
+    "docs/c-ref-fixstar.md"
+  ],
+  "tags": [
+    "fixstar",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1796747398714,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 245
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796748122352,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796748131721,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796747398714,
+  "updated_at": 1796748131721,
+  "completed_at": 1796748131721,
+  "edges": [
+    {
+      "id": "01a2567d-b770-7505-a0c8-186a86c72713",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/243",
+      "target": "swisseph-rs/245",
+      "note": "alias placement must satisfy the prefix-order invariant test",
+      "created_at": 1796747409264
+    },
+    {
+      "id": "01a2567d-c109-7341-8a08-879b97eeea46",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/245",
+      "target": "swisseph-rs/235",
+      "note": null,
+      "created_at": 1796747411721
+    }
+  ]
+}

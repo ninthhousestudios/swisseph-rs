@@ -215,4 +215,72 @@
 {"id":"swisseph-rs/215","title":"Port C init_dt: read swe_deltat.txt / sedeltat.txt from ephe_path to override/extend the built-in delta-T table","status":"done","closed_at":1796484366152}
 {"id":"swisseph-rs/216","title":"split_degrees silently ignores SplitDegFlags::NAKSHATRA (C split_deg_nakshatra)","status":"done","closed_at":1796483851898}
 {"id":"swisseph-rs/217","title":"Apply #[non_exhaustive] policy from /177: Error (+ core-side mapping) and EphemerisSource; document EphemerisConfig construction; start CHANGELOG","status":"done","closed_at":1796575024508}
-{"id":"swisseph-rs/218","title":"Public API review before 1.0.0","status":"ready-for-human","closed_at":null}
+{"id":"swisseph-rs/218","title":"Public API review before 1.0.0","status":"wontfix","closed_at":1796656129157}
+{"id":"swisseph-rs/219","title":"Golden harness: dual C oracle (SE3 default, 2.10.04 pinned for Moshier); regenerate + triage","status":"done","closed_at":1796657369032}
+{"id":"swisseph-rs/220","title":".se3 ephemeris file support: discovery + Moon/asteroid routing to sepl*.se3","status":"done","closed_at":1796658407668}
+{"id":"swisseph-rs/221","title":"Embedded 1200-2400 ephemeris (sepl_12/18.se3) behind a cargo feature","status":"done","closed_at":1796660360767}
+{"id":"swisseph-rs/222","title":"Precession model VondrakOwen (SE3 SEMOD_PREC_VONDRAK_OWEN=12) as default","status":"done","closed_at":1796664802919}
+{"id":"swisseph-rs/223","title":"HELCTR includes aberration from Sun's barycentric motion (SE3 §29.3 f)","status":"done","closed_at":1796672378053}
+{"id":"swisseph-rs/224","title":"Fixed-star distance speed from geometric position/velocity (SE3 §29.3 g)","status":"done","closed_at":1796673310316}
+{"id":"swisseph-rs/225","title":"atan2 instead of acos for small angles in eclipses/occultations/pheno and sidereal houses (SE3 §29.3 h, m)","status":"done","closed_at":1796675245655}
+{"id":"swisseph-rs/226","title":"Delta T: 2027.0 IERS value replaces 2027-2033 predictions; drop leap-second file handling (SE3 §29.3 j, e)","status":"done","closed_at":1796676033139}
+{"id":"swisseph-rs/227","title":"FFI/swetest SE3 compatibility: SEFLG_MOSEPH alias, model id 12, version string","status":"done","closed_at":1796665059181}
+{"id":"swisseph-rs/228","title":"Release 0.4.0: SE3 adoption (breaking defaults)","status":"done","closed_at":1796829091200}
+{"id":"swisseph-rs/229","title":"SE3 apparent-pipeline speeds: LT_SPEED_INTV, aberr_speed_acc, obliquity rate, swi_precess_speed rewrite (D1-D3, D13)","status":"done","closed_at":1796677492335}
+{"id":"swisseph-rs/230","title":"SE3 Moon light-time: second pass with barycentric observer distance, t rounding, speed factor (D4-D6)","status":"done","closed_at":1796742264925}
+{"id":"swisseph-rs/231","title":"SE3 SPEED3: exact step divisor, central-difference calc_speed, NODE_CALC_INTV_MOSH removed (D8)","status":"done","closed_at":1796742621537}
+{"id":"swisseph-rs/232","title":"SE3 topocentric observer: true pole + apparent sidereal time, frame bias, WGS84 ellipsoid (D9-D11, D46)","status":"done","closed_at":1796743143650}
+{"id":"swisseph-rs/233","title":"SE3 nodes/apsides & mean elements: DE441 mean-node tables, nod_aps fixes, true-node equ speed, intp apsides (D24-D30, D15)","status":"done","closed_at":1796744644234}
+{"id":"swisseph-rs/234","title":"SE3 eclipses/occultations: umbra factor, attr[8], eclipse_where on ellipsoid, Earth radius, maxima searches (D32-D40)","status":"done","closed_at":1796746380550}
+{"id":"swisseph-rs/235","title":"SE3 pheno Saturn ring tilt, rise/set fast-method limits, transit iteration (D41-D43)","status":"done","closed_at":1796746702137}
+{"id":"swisseph-rs/236","title":"SE3 houses 'H' (horizontal): east-cusp test, no MC flip (D44)","status":"done","closed_at":1796759778112}
+{"id":"swisseph-rs/237","title":"SE3 fixed stars: sidereal speed subtracts ayanamsa rate, SgrA* record in ICRS (D48, D49)","status":"done","closed_at":1796760238704}
+{"id":"swisseph-rs/238","title":"SE3 utilities/time: cs2degstr rounding, cs2timestr negative, UTC after table, tid acc for flag 0 (D50, D51, D23, D20)","status":"done","closed_at":1796760607455}
+{"id":"swisseph-rs/239","title":"Decide missing-file / JPL fallback semantics under SE3 defaults (D52-D54, D56)","status":"done","closed_at":1796761014891}
+{"id":"swisseph-rs/240","title":"Golden harness: split Moshier-mixed generators so their Swiss/JPL cases get the SE3 oracle","status":"done","closed_at":1796671392819}
+{"id":"swisseph-rs/241","title":"SE3 fictitious HELCTR|SPEED: light-time speed mixes barycentric and heliocentric distance, amplified 1000x by LT_SPEED_INTV (D59)","status":"done","closed_at":1796761345644}
+{"id":"swisseph-rs/242","title":"233 review cleanup: mean-element DE-number source, scoped osc tolerance, nutation reuse","status":"done","closed_at":1796745353160}
+{"id":"swisseph-rs/243","title":"make-swe-stars: --merge-stock mode adds the 215 stock SE3 star names missing from ephe/sefstars.txt as aliases","status":"done","closed_at":1796748143289}
+{"id":"swisseph-rs/244","title":"make-swe-stars: SIMBAD parser truncates multi-word names, keeps only the last NAME ident, reads fields by line number","status":"done","closed_at":1796752164007}
+{"id":"swisseph-rs/245","title":"sefstars.txt prefix-order invariant: no star name may be a prefix of an earlier line's name (C legacy swe_fixstar first-prefix match)","status":"done","closed_at":1796748131721}
+{"id":"swisseph-rs/246","title":"Golden generators: resolve star names with swe_fixstar2 before calling legacy-lookup C functions","status":"done","closed_at":1796752721588}
+{"id":"swisseph-rs/247","title":"make-swe-stars: replace the hand-made SIMBAD alf UMi fixture with a live ASCII capture and check the ident-column split","status":"done","closed_at":1796761570836}
+{"id":"swisseph-rs/248","title":"SE3 ephemeris fallback semantics: error instead of Moshier/Swiss substitution, Se2Semantics::ephemeris_fallback keeps 2.10.04 (D52, D53, D56)","status":"done","closed_at":1796762399570}
+{"id":"swisseph-rs/249","title":"Golden suite: SE3 ephemeris fallback errors vs C SE3 (D52, D53, D56)","status":"done","closed_at":1796762892313}
+{"id":"swisseph-rs/250","title":"0.4.0 release note: Swiss/JPL no longer fall back silently to Moshier/Swiss under SE3 semantics","status":"done","closed_at":1796763130490}
+{"id":"swisseph-rs/251","title":"SE3 upstream update 9dfb029..b092d62: catalogue the new C changes, regenerate se3 suites generated before the pull","status":"done","closed_at":1796763804961}
+{"id":"swisseph-rs/252","title":"make-swe-stars: fall back to the simbad.harvard.edu mirror when the CDS SIMBAD host is unreachable or serves a non-SIMBAD page","status":"done","closed_at":1796761732637}
+{"id":"swisseph-rs/253","title":"SE3 built-in Kronos semi-axis 64.81960 -> 64.81690 (uncatalogued delta, upstream 7a3526e); built-in fictitious table never golden-tested","status":"done","closed_at":1796828431804}
+{"id":"swisseph-rs/254","title":"heliacal_ut: ERR beyond latitude 90 - obliquity - 0.6 deg (upstream SE3 186f5fc, 3.00.01)","status":"done","closed_at":1796838124689}
+{"id":"swisseph-rs/255","title":"Default EphemerisSource to Swiss when embedded-ephe is enabled (match C SE3)","status":"wontfix","closed_at":1796840334196}
+{"id":"swisseph-rs/256","title":"BeyondEphemerisLimits reports range [0, 0] when no Swiss file covers the date","status":"done","closed_at":1796840330307}
+{"id":"swisseph-rs/257","title":"swetest test missing_swiss_file_notice_always_survives fails under --all-features (embedded-ephe)","status":"done","closed_at":1796840430271}
+{"id":"swisseph-rs/258","title":"Adopt C 3.01.00 as the se3 golden oracle: fix regen harness for the new internal signatures, regenerate, cover cold HELCTR fixed stars","status":"done","closed_at":1797177021831}
+{"id":"swisseph-rs/259","title":"make-swe-stars: SIMBAD not-found reply has no C.D.S. banner, so it is treated as an outage and falls back","status":"done","closed_at":1797518498942}
+{"id":"swisseph-rs/260","title":"Asteroid name keeps an embedded NUL byte (67P: \"67P/Churyumov-Gera\\0\")","status":"done","closed_at":1797518628635}
+{"id":"swisseph-rs/261","title":"nod_aps + SPEED: stop using the Earth/Sun of t - dt for descending node, perihelion, aphelion (SE3 3.02.00 §28.3 m)","status":"done","closed_at":1797520072128}
+{"id":"swisseph-rs/262","title":"heliacal find_conjunct_sun: replace Newton with sign-change search + bisection (Mercury evening lasts weeks off; SE3 3.01.01 §28.4 a)","status":"done","closed_at":1797520574884}
+{"id":"swisseph-rs/263","title":"Sidereal houses ECL_T0/SSY_PLANE: whole-sign cusps must start on sidereal sign boundaries (SE3 3.02.00 §28.3 d)","status":"done","closed_at":1797528947561}
+{"id":"swisseph-rs/264","title":"Apparent Moon: remove the step at Earth (EMB) segment boundaries in Swiss files (SE3 3.01.01 §28.4 b); add a golden","status":"done","closed_at":1797529292861}
+{"id":"swisseph-rs/265","title":"heliacal AVKIND_PTO returns a made-up date for circumpolar stars; AVKIND_VR needs C's one-day limit (SE3 3.02.00 §28.3 j)","status":"done","closed_at":1797529845365}
+{"id":"swisseph-rs/266","title":"heliacal object_loc angle 4: pressure and temperature swapped (fixed in C 3.02.00, undocumented)","status":"done","closed_at":1797520821264}
+{"id":"swisseph-rs/267","title":"heliacal: always use rise_trans for risings and settings, drop the fast calc_rise_and_set path (SE3 3.02.00 §28.3 b)","status":"done","closed_at":1797521129183}
+{"id":"swisseph-rs/268","title":"Global eclipse/occultation searches: reject impossible types at once; fixed stars have no partial occultations (SE3 3.02.00 §28.3 f)","status":"done","closed_at":1797538243033}
+{"id":"swisseph-rs/269","title":"Breaking: heliacal functions take datm: &[f64; 4] and dobs: &[f64; 6] and no longer write defaults into the caller's arrays (SE3 3.02.00 §28.3 j)","status":"done","closed_at":1797539469237}
+{"id":"swisseph-rs/270","title":"Built-in fictitious bodies: full seorbel.txt set without a file (Vulcan, Planet_9, ...; SE3 3.02.00 §28.3 a)","status":"done","closed_at":1797538988665}
+{"id":"swisseph-rs/271","title":"Opt-in cargo feature with C SE3's built-in fixed stars (no sefstars.txt needed; SE3 3.02.00 §28.3 a, g)","status":"done","closed_at":1797540313025}
+{"id":"swisseph-rs/272","title":"Adopt C SE3 3.02.00 as the se3 golden oracle: full regeneration, new seplm42/seplm132.se3, docs","status":"done","closed_at":1797539211301}
+{"id":"swisseph-rs/273","title":"Release 0.5.0: SE3 3.02.00 sync, immutable datm/dobs, opt-in built-in stars","status":"ready-for-human","closed_at":null}
+{"id":"swisseph-rs/274","title":"ephe/sefstars.txt is missing the alfVir,alfVir line","status":"done","closed_at":1797539626783}
+{"id":"swisseph-rs/275","title":"heliacal_ut Moon + AVKIND_VR: the 30-day head start is applied to evening first instead of morning last","status":"done","closed_at":1797529847615}
+{"id":"swisseph-rs/276","title":"lun_occult_when_glob for the Sun: HYBRID|NONCENTRAL searches to the end of the ephemeris (C has the same gap)","status":"done","closed_at":1797538601650}
+{"id":"swisseph-rs/277","title":"Ayanamsa with Horizons flags: mask to EPHMASK before precession (0.3\"/century), and port C 3.02's JPLHOR-without-EOP nutation rule (SE3 3.02.00 §28.3 l)","status":"done","closed_at":1797606893894}
+{"id":"swisseph-rs/278","title":"Swiss .se3/.se1 reader: port C 3.02's planet-record damage checks o/p/q (damaged dseg panics in debug, gives wrong Ok results in release; SE3 3.02.00 §28.3 l)","status":"done","closed_at":1797607112026}
+{"id":"swisseph-rs/279","title":"house_pos D/O/S: compute the MC as swe_degnorm(swi_armc_to_mc()) like C 3.02 (last-digit, SE3 3.02.00 §28.3 e)","status":"done","closed_at":1797607410522}
+{"id":"swisseph-rs/280","title":"heliacal topo_alt_from_app_alt: use the shared calc_astronomical_refr (/60 instead of *1/60, 1 ulp; undocumented in SE3 3.02.00)","status":"done","closed_at":1797615905998}
+{"id":"swisseph-rs/281","title":"rise_trans_true_hor: keep at most 4 culminations in the sample mesh, as C 3.02 does (SE3 3.02.00 §28.3 l)","status":"done","closed_at":1797616575263}
+{"id":"swisseph-rs/282","title":"Swiss .se1/.se3 reader: check the header CRC as C does (damage l/m/n); a valid-but-wrong body number in the header is served silently","status":"done","closed_at":1797616895190}
+{"id":"swisseph-rs/283","title":"rise_trans_true_hor at lat 89.9999: star rises differ from C 3.02 by up to 1.2e-4 day with <= 3 culminations","status":"done","closed_at":1797627645696}
+{"id":"swisseph-rs/284","title":"Regenerate fixstar_lookup golden data for the cleaned sefstars.txt master (test stars gone); refresh src/sefstars.txt to swisseph3 44da1c6","status":"done","closed_at":1797617223790}
+{"id":"swisseph-rs/285","title":"ephemeris-data: release the cleaned sefstars.txt (test stars commented out, duplicates dropped); sync libaditya copy","status":"done","closed_at":1797616973236}
+{"id":"swisseph-rs/286","title":"rise_trans with a fixed star + GEOCTR_NO_ECL_LAT: C reads its azalt_rev equatorial round trip as ecliptic; Rust differs by up to 0.2 day","status":"done","closed_at":1797627851308}

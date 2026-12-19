@@ -1,0 +1,99 @@
+{
+  "id": "01a2567d-6ca1-7183-9a4c-892948e72769",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/244",
+  "sequence_number": 244,
+  "title": "make-swe-stars: SIMBAD parser truncates multi-word names, keeps only the last NAME ident, reads fields by line number",
+  "description": "This is the cause of \"Polaris\" missing from ephe/sefstars.txt: alfUMi was written with the trad name `North`. src/bin/make_swe_stars.rs is a 1:1 port of libaditya's make_swe_stars.py and has the same bugs.\n\n1. In parse_simbad_response (~221-229), `trad_name = parts.get(i + 1)` after splitting on whitespace keeps only the first word after `NAME`, so \"NAME North Star\" becomes `North`. The same truncation is visible in `deneb`, `rigel`, `kuma`, `segin`, `suhail`, `torcular`, `ga` and `mira`.\n2. `trad_name` is a single String overwritten by each NAME ident, so only the last NAME survives. The ident scan is nested in the main loop's `n > 28` branch and limited to `take(50)`, so idents past line 50 are never seen.\n3. Coordinates, proper motion, parallax, RV and the header are read by fixed line number (2, 5, 7, 11, 12, 13), with no check of the section labels and no check that the body is SIMBAD ASCII at all. On 2026-12-08 SIMBAD returned an HTML \"Page unavailable — CDS\" page to scripted requests. Any line shift writes wrong data silently.\n4. build_entry_lines emits only one trad name plus the HIP id.\n\nFix:\n- Locate the `Identifiers (` section and read it to the next blank line.\n- Split idents on runs of two or more spaces.\n- Collect every `NAME ...` ident in full into `SimbadResult.names: Vec<String>` and write one line per name.\n- Parse the other fields by their labels.\n- Return an error for anything that is not the ASCII format.\n- Add a checked-in SIMBAD ASCII response for alf UMi as a test fixture: `Polaris`, `North Star` and `Lodestar` all extracted, coordinates parsed from the labeled lines. Capture it when SIMBAD is reachable again.\n\nAlso mirror the fix in libaditya/libaditya/stars/new-swe-stars/make_swe_stars.py, or note that the Rust tool supersedes it.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "All NAME idents extracted in full (multi-word kept), one sefstars line per name"
+    },
+    {
+      "done": true,
+      "text": "Fields parsed by label; a non-ASCII (HTML) response is an error, not a partial entry"
+    },
+    {
+      "done": false,
+      "text": "Fixture test from a real SIMBAD alf UMi response asserts Polaris / North Star / Lodestar and the coordinates"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Did not port the fix to libaditya's make_swe_stars.py; the Rust make-swe-stars supersedes it.",
+      "rationale": "swisseph-rs ships the sefstars.txt; one maintained generator avoids two parsers drifting.",
+      "rejected": "Mirror the fix in Python: duplicate work in a script nobody should run any more."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "The parser moved to std-only src/bin/make_swe_stars/simbad.rs, which tests/simbad_parse.rs includes via #[path] so it runs under default features, the same pattern as sefstars_file. It finds each field by its label. The Identifiers section is read up to the next blank line and split on runs of 2+ spaces. A missing label or a `~` value is an error that names the field, and so is a body without the `C.D.S.` header (HTML outage page) or with a `!!` SIMBAD error line. Missing `Flux V` still falls back to mag 0, as the old code did. The main id drops the object-type token (`*`, `V*`, `**`) and joins the rest: `* alf UMi` -> alfUMi, `M  31` -> M31. Divergence: SIMBAD was still serving the HTML outage page, and I didn't retry with a spoofed browser user agent. The fixture is therefore laid out by hand in the SIMBAD ASCII format, using the stock alfUMi astrometry, so AC3 is not met. A live capture is filed as a follow-up task. ephe/sefstars.txt still has the bogus `North,alfUMi` line from the old run. I didn't regenerate the data: Polaris is already present via --merge-stock (243), and `North` is in stock SE3 too.",
+  "reproduction": null,
+  "root_cause": "The parser was a line-for-line port of libaditya's make_swe_stars.py. It split each ident line on single whitespace and took only the token after `NAME`, so multi-word names were truncated (\"North Star\" became `North`). It stored that one name in a single String that each later NAME ident overwrote, and it read every other field by a fixed line number without checking that the body was SIMBAD ASCII at all.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "142997e"
+    }
+  ],
+  "files": [
+    "src/bin/make_swe_stars.rs"
+  ],
+  "tags": [
+    "fixstar",
+    "make-swe-stars"
+  ],
+  "history": [
+    {
+      "ts": 1796747390113,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 244
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796751995904,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796752164007,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Python mirror filed as libaditya/35 at Josh's request. It supersedes the \"did not port\" decision above.",
+      "ts": 1796752572834
+    }
+  ],
+  "created_at": 1796747390113,
+  "updated_at": 1796752164007,
+  "completed_at": 1796752164007,
+  "edges": [
+    {
+      "id": "01a2567d-bb08-756a-ace1-52556b136602",
+      "edge_type": "relates_to",
+      "source": "swisseph-rs/243",
+      "target": "swisseph-rs/244",
+      "note": null,
+      "created_at": 1796747410184
+    }
+  ]
+}

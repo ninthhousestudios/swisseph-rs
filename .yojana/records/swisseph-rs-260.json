@@ -1,0 +1,62 @@
+{
+  "id": "01a2800d-d3c5-747b-b77f-8a683f7fcb70",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/260",
+  "sequence_number": 260,
+  "title": "Asteroid name keeps an embedded NUL byte (67P: \"67P/Churyumov-Gera\\0\")",
+  "description": "Found in swe-dashboard/142. extract_asteroid_name (src/sweph_file/parse.rs:185) falls back to the 30-byte name field when the MPC number in the header line does not parse. In s999032s.se1 that field is \" 67P/Churyumov-Gera\\0\" followed by spaces. C stops at the NUL; the Rust name keeps it, so swetest prints a NUL byte and getPlanetName would return one. Positions are unaffected (identical to C). Likely fix: cut the name at the first NUL before trimming. The same may apply to any file whose name field is NUL-terminated and space-padded.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Name bytes are cut at the first NUL before trimming, for both sources (header line and 30-byte field). Unit test uses the 67P and Hale-Bopp field shapes. swetest output for 999032, 999044 and 999046 compared with C swetest (first 80 bytes, which hold the full row): identical. Full cargo test passes. Not released: consumers such as swe-dashboard get the fix only with a build or release after 2c71bdc. Seen while testing, not filed (CLI text only): with no sepl file installed, SE3 semantics reject the asteroid calc by design, but swetest (serr.rs:555) words it as 'JD 2460000.5 > upper limit JD 2488432.5', which is false for that date.",
+  "reproduction": "swetest -edir<ephe> -eswe -bj2460000.5 -ps -xs999032 -fPX -head | xxd   (byte 00 after \"Gera\"; C swetest prints 20)",
+  "root_cause": "extract_asteroid_name converted the raw fixed-width name bytes to a String and trimmed whitespace only. The C code handles the same bytes as a NUL-terminated string, so it never sees past the NUL. Files whose 30-byte name field is NUL-terminated and then space-padded kept the NUL: trimming removed the padding after it but not the NUL itself.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "2c71bdc"
+    }
+  ],
+  "files": [
+    "src/sweph_file/parse.rs"
+  ],
+  "tags": [],
+  "history": [
+    {
+      "ts": 1797444719557,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 260
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797518527492,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797518628635,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797444719557,
+  "updated_at": 1797518628635,
+  "completed_at": 1797518628635,
+  "edges": []
+}

@@ -1,0 +1,103 @@
+{
+  "id": "01a2511d-c5ad-711a-bc75-90a93784c9cb",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/240",
+  "sequence_number": 240,
+  "title": "Golden harness: split Moshier-mixed generators so their Swiss/JPL cases get the SE3 oracle",
+  "description": "Oracle selection is per generator (golden-oracle: line, tools/regen-golden.sh). 30 generators mix Moshier and Swiss/JPL cases and are pinned 'se2 moshier' (SE3 aliases SEFLG_MOSEPH to SWIEPH, so their Moshier rows would silently become Swiss values). Their Swiss rows therefore still compare against 2.10.04. Split each into a Moshier-only generator (se2) and a Swiss/JPL generator (se3 or se2-pending per adoption task), e.g. via a GEN_BACKENDS switch or separate JSON files, and adjust the Rust tests. Biggest payoff first: eclipse, nodaps, houses, riseset, pheno, fixstar, calc_topo, calc_helctr, heliacal, crossings (their Swiss halves block SE3 verification of eclipse/nodaps/houses/rise/pheno/fixstar adoption tasks). Triage of these Swiss halves in swisseph-rs/219 was by attribution to docs/c-ref-se3-delta.md, not per-case measurement.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Every generator is Moshier-only (se2) or Moshier-free"
+    },
+    {
+      "done": true,
+      "text": "Swiss halves regenerated from SE3 or pinned 'se2 pending <task>'"
+    },
+    {
+      "done": true,
+      "text": "Any SE3 diff not attributable to a docs/c-ref-se3-delta.md item is filed"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Split by one generator source run twice (GEN_BACKENDS=moshier|files via tests/c-gen/golden_split.h), output <name>.json + <name>_files.json with the same JSON shape; files oracle declared on a second 'golden-oracle-files:' line that the Rust tests also read (files_config).",
+      "rationale": "No duplicated generator code, one declaration both C and Rust follow, so flipping a suite to se3 is a one-line edit plus regen.",
+      "rejected": "Separate gen_<name>_swiss.c files: duplicate case tables and emit code across ~15 generators, and the Rust config would need its own oracle flag that could drift from the generator's."
+    },
+    {
+      "decision": "golden_split.h redefines SEFLG_MOSEPH to 4 after swephexp.h.",
+      "rationale": "SE3 aliases SEFLG_MOSEPH to SEFLG_SWIEPH (2); without the pin every Moshier case looks Swiss in the SE3 build. Observed: the first truenode files run produced 0 cases.",
+      "rejected": "Classifying by a separate per-case backend label: every generator encodes the backend differently."
+    },
+    {
+      "decision": "Ephemeris-free cases (houses ARMC sections, deltat iflag=-1 pass, fixstar mag) go to the files half.",
+      "rationale": "They do not depend on Moshier, so they should get the SE3 oracle.",
+      "rejected": "Keeping them on se2 with the Moshier half: that would hide SE3 changes such as D44 and D45."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Split 15 generators: truenode, calc_helctr, nodaps, eclipse, houses, riseset, pheno, fixstar, calc_topo, heliacal, pctr, orbit, fictitious, intp_apsides, deltat. Relabelled the 11 whose cases were all Moshier already (calc, calc_models, deltat_file, mean_elements, ayanamsa, ayanamsa_calc, fixstar_ayanamsa, corrections, cross, asteroid_moseph, plmoon_moseph) as Moshier-only. speed3_edge is fallback semantics (239). The task's '30 generators' was an overcount. Crossings, listed among the payoff suites, is Moshier-only and has no Swiss half.\n\nVerification: for each split, the files half was regenerated with se2 and the union of the two halves compared to the pre-split JSON as multisets. All matched except houses, which had 2 surprises: (1) ut_wrapper ran before any swe_set_ephe_path, so C silently took the Sunshine Sun declination from the Moshier fallback, and the Rust test mirrored that with a Moshier source. It now sets the path and calls swe_close per case, and the test uses Swiss. (2) The speed_edges_ut Sunshine sidereal row depended on C state left by earlier sections (5e-7 deg cusp). swe_close per case restored the fresh-process value Rust already matched. Full regen of all generators is clean, and cargo test --release passes with default features and with embedded-ephe.\n\nSE3 triage, measured per case group by running the files half under both oracles and diffing: riseset and orbit are identical, so their files halves are flipped to se3. All others are pinned 'se2 pending' on catalogue items (table in docs/golden-testing.md; a comment on each adoption task lists its suites). One diff had no catalogue item: fictitious HELCTR|SPEED speeds (Vulcan 19.947 to 19.221 deg/day, TRUEPOS equal). Cause: app_pos_etc_plan_osc mixes barycentric (t-eps) and heliocentric (t) light-time distance, and D1 amplifies the mismatch 1000x. Catalogued as D59 and filed as swisseph-rs/241 (HITL: port vs fix). intp_apsides showed 10\" diffs at -3000/-2000, which are D12 precession, already adopted (222). Rust with the se3 config is off by only ~1 mas there (D30).\n\neclipse and riseset files halves contain only the Eros asteroid case, so SE3 verification of the eclipse and rise/set deltas (234, 235) needs Swiss cases added by those tasks. Noted on 234 and 235.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "f163b6b"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "golden"
+  ],
+  "history": [
+    {
+      "ts": 1796657235373,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 240
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796670097892,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796671392819,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796657235373,
+  "updated_at": 1796671392819,
+  "completed_at": 1796671392819,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "harness",
+  "edges": [
+    {
+      "id": "01a251f5-936a-74d0-9b95-dc68ec6021a0",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/241",
+      "target": "swisseph-rs/240",
+      "note": null,
+      "created_at": 1796671378282
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "id": "01a2574c-d417-7103-a00f-6185b48bf85d",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/248",
+  "sequence_number": 248,
+  "title": "SE3 ephemeris fallback semantics: error instead of Moshier/Swiss substitution, Se2Semantics::ephemeris_fallback keeps 2.10.04 (D52, D53, D56)",
+  "description": "Implements the swisseph-rs/239 decision. Add one field `Se2Semantics::ephemeris_fallback` (true = SE 2.10.04). With it false (SE3 default):\n- JPL file missing (NOT_AVAILABLE) -> Err(EphemerisNotAvailable), not a Swiss retry (D53; swecalc Moon 677-679, main_planet 1519-1521, main_planet_bary 1583-1593, lunar_osc_elem 5407-5409). EXCEPTION kept as SE3 does: barycentric Sun still falls back JPL -> SWIEPH (sweph.c 715-736).\n- JPL/Swiss beyond range or Swiss file missing -> Err (EphemerisNotAvailable / BeyondEphemerisLimits), no Moshier substitution, for every path D52(2) lists: planets, Moon, sun-bary, lunar_osc_elem (TrueNode/OscuApogee), asteroids (do_asteroid), fictitious (do_fict_plan), Moon light-time beyond JPL range. Gate sites: in_moshier_window / is_main_planet callers in src/calc.rs, moon_from_moshier, raw_osc_moon_moshier substitution, calc_asteroid_moshier fallback use.\n- D56: Ceres..Vesta outside MAINAST_START -1127891.5 .. MAINAST_END 4789096.5 -> Err; body absent from the open file or segment ending before tjd -> Err instead of stale constants. Apply under SE3 semantics; gate behind the flag only if an se2-pinned golden exercises it.\nExplicit EphemerisSource::Moshier / SEFLG_MOSEPH is unaffected — Moshier stays a first-class explicit backend; only the implicit substitution goes.\nembedded-ephe (D54, swisseph-rs/221) stays opt-in; with SE3 semantics and no files, Swiss errors outside embedded coverage.\nKnown gap (from 223 comment): fields are independent bools; helctr_noaberr=false + ephemeris_fallback=true reintroduces the HELCTR flags_used/NOABERR mismatch on an in-backend Moshier fallback. Document that combination as unsupported in the field docs (flag is temporary, removed by swisseph-rs/228); do not add per-date source tracking to plaus_iflag.\nFallback golden suites (baryctr_fallback, nodaps_bar_fallback, pctr_fallback, jpl_moshier_fallback, partial_files, partial_install) stay pinned se2 via the new field.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Se2Semantics::ephemeris_fallback added, true in the SE2 preset, false by default"
+    },
+    {
+      "done": true,
+      "text": "SE3 default: every D52(2)/D53 fallback path returns EphemerisNotAvailable or BeyondEphemerisLimits; barycentric Sun JPL->SWIEPH fallback retained"
+    },
+    {
+      "done": true,
+      "text": "D56 Ceres..Vesta range and per-body coverage checks error under SE3 semantics"
+    },
+    {
+      "done": true,
+      "text": "Explicit Moshier source unaffected (existing Moshier goldens pass unchanged)"
+    },
+    {
+      "done": true,
+      "text": "Fallback golden suites pass pinned to ephemeris_fallback=true"
+    },
+    {
+      "done": true,
+      "text": "Field docs state the helctr_noaberr=false + ephemeris_fallback=true combination is unsupported (223 mismatch)"
+    },
+    {
+      "done": true,
+      "text": "codebase-map.md updated"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "The clamp-level fallback (requested Swiss/JPL source not loaded) is enforced by one check, Ephemeris::check_source_served, called at the calc/calc_pctr/nod_aps/fixstar2 entry points. clamp_source is unchanged, and file_free bodies are exempt.",
+      "rationale": "Keeps effective_config infallible for its ~40 callers (deltat, models, eclipse, heliacal). The barycentric Sun Jpl->Swiss exception becomes a single condition.",
+      "rejected": "Make clamp_source return the unserved source (Jpl with no file). That would put Jpl/Swiss with no data in front of every backend dispatcher, with expect()s on jpl_file in about 6 places: a panic risk instead of an error."
+    },
+    {
+      "decision": "D56 MAINAST range check is gated on !ephemeris_fallback.",
+      "rationale": "The task assumed 2.10.04 could not reach it. In fact the seas_*.se1 files run -8400..9000, so an ungated check would change SE2 behaviour for Ceres..Vesta past 8400. The per-body coverage checks needed no change: find_file_for_jd/evaluate_body already error, and the stateless port has no stale constants.",
+      "rejected": "Apply it unconditionally."
+    },
+    {
+      "decision": "pheno_ut (and through it heliacal) defaults an empty ephemeris mask to the config's source, not C's hard SWIEPH.",
+      "rationale": "On a Moshier/JPL-configured Ephemeris, the forced SWIEPH only worked through the silent clamp; under SE3 it became EphemerisNotAvailable (FFI pheno/heliacal parity tests). Calc already treats 'no bit' as the config source. Results are unchanged for Swiss and Moshier configs. A JPL config without Swiss files used to clamp to Moshier and now uses JPL.",
+      "rejected": "Make callers pass MOSEPH, which leaves pheno_ut(SPEED) failing on the default config."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Gate sites: calc_inner (fictitious Swiss/JPL, planet-moon JPL, Swiss and JPL main dispatch), osc_moon_samples (Swiss/JPL), jpl_earth_falls_back, and sweplan_moon through SwephProvider::moon_fallback: Option<&AstroModels>, which replaces the `models` field (all 9 constructions, plus calc_fixstar_sweph). Fallout: source_consistency clamp test pinned to ephemeris_fallback. embedded.rs no_files_out_of_range split into an SE3 error test and an SE2-pinned Moshier test. The pheno_ut change fixed the FFI heliacal/pheno tests, so the test edits made at first were reverted. New tests/golden/ephemeris_fallback_se3.rs covers the unserved SWIEPH/JPLEPH request, de200 before 1600, a sepl_18-only subset at year 1000, a missing Moon file and the D56 range, each with an se2 contrast. Verified: cargo test --workspace and cargo test --features embedded-ephe --test golden both all green; clippy reports no new warnings.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/239",
+      "label": "decision"
+    },
+    {
+      "type": "yojana:task",
+      "value": "swisseph-rs/223",
+      "label": "HELCTR NOABERR comment"
+    },
+    {
+      "type": "doc:path",
+      "value": "docs/c-ref-se3-delta.md",
+      "label": "D52-D56"
+    },
+    {
+      "type": "git:commit",
+      "value": "bdb28e0"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796760982551,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 248
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796761789566,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796762399570,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796760982551,
+  "updated_at": 1796762399570,
+  "completed_at": 1796762399570,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2574d-0c53-710d-901c-e4e39b612740",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/249",
+      "target": "swisseph-rs/248",
+      "note": null,
+      "created_at": 1796760996947
+    },
+    {
+      "id": "01a2574d-1db2-7269-a7d4-2ab897acc677",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/250",
+      "target": "swisseph-rs/248",
+      "note": null,
+      "created_at": 1796761001394
+    },
+    {
+      "id": "01a2574d-1ddf-70ca-830f-61cc606407cb",
+      "edge_type": "motivated_by",
+      "source": "swisseph-rs/248",
+      "target": "swisseph-rs/239",
+      "note": null,
+      "created_at": 1796761001439
+    }
+  ]
+}

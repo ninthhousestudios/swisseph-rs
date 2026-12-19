@@ -1,0 +1,63 @@
+{
+  "id": "01a28a4f-2f1e-7f13-8d0e-3f666e9859b4",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/285",
+  "sequence_number": 285,
+  "title": "ephemeris-data: release the cleaned sefstars.txt (test stars commented out, duplicates dropped); sync libaditya copy",
+  "description": "ephemeris-data commit 70def33 (local, unpushed, swe-dashboard/151) updates the master sefstars.txt: swisseph3 test records commented out, 52 exact duplicate lines dropped. The published v2026.12.16 copy still has them. Needs Josh's go-ahead to push and cut a release. Also copy the master to libaditya/libaditya/ephe/sefstars.txt (README's carrier list; it currently matches the old master byte for byte). Ephemeris Dashboard already ships it (swe_dashboard 80a3bfa). Filed under swisseph-rs because yojana has no ephemeris-data project (swisseph-rs/274 set up the master copy).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "HITL",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Published ephemeris-data release v2026.12.18 (revision 2026121801, commit 4723002, pushed); it is GitHub's Latest. Verified live: latest manifest is revision 2026121801 and the downloaded sefstars.txt hashes to 9818f61e…, the same as the master. Source directories for build_release.py were not recorded anywhere, so I built from symlinks to each file's already-released copy in dist/<tag>/ (taken from its manifest URL). The manifest diff is exactly the revision plus the sefstars.txt entry; 1 file uploaded. Also: the swe_dashboard manifest snapshot was refreshed (615f929, local, not pushed), and libaditya/ephe/sefstars.txt was synced (libaditya commit, local, not pushed; its tests pass 26/26). Only libaditya legacy/stars.py names the test stars, and the package does not import it. Rebuild source note: the README still asks for 'every source directory'. The dist/ symlink trick only works while dist/ holds every earlier release.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "4723002"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "stars",
+    "ephemeris-data"
+  ],
+  "history": [
+    {
+      "ts": 1797616774942,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 285
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797616874395,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-human",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797616973236,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797616774942,
+  "updated_at": 1797616973236,
+  "completed_at": 1797616973236,
+  "edges": []
+}

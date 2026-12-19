@@ -1,0 +1,127 @@
+{
+  "id": "01a2510d-cd4b-7174-af15-38222cf613c0",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/223",
+  "sequence_number": 223,
+  "title": "HELCTR includes aberration from Sun's barycentric motion (SE3 §29.3 f)",
+  "description": "SE3 §29.3(f): heliocentric positions (SEFLG_HELCTR) include the aberration caused by the Sun's motion around the SSB (up to ~0.01\"), for planets, Earth, Moon and asteroids, as JPL Horizons does. Planetary moons and body centers (pctr/sepm) stay without it. Old astrometric heliocentric = add SEFLG_NOABERR. Consequently plaus_iflag no longer forces NOABERR for HELCTR of these bodies (swe_calc no longer returns SEFLG_NOABERR in flags_used).\n\nRust today: plaus_iflag forces NOABERR|NOGDEFL for HELCTR; finish_helctr + HELCTR branches in calc_planet/apparent_planet/calc_moon/apparent_moon/calc_sun (calc.rs, see codebase-map). Look at SE3 sweph.c aberr_speed_acc and the HELCTR app_pos paths; ref-doc first. Decide whether the Moshier path gets it too (no C oracle — SE3 has no Moshier; recommended yes for consistency, verified compositionally).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "HELCTR applies SE3 heliocentric aberration for planets/Earth/Moon/asteroids; not for planet moons/centers"
+    },
+    {
+      "done": true,
+      "text": "HELCTR|NOABERR reproduces old astrometric result"
+    },
+    {
+      "done": true,
+      "text": "flags_used matches SE3 (no forced NOABERR)"
+    },
+    {
+      "done": true,
+      "text": "Golden vs SE3 C on Swiss + JPL; Moshier decision recorded"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Planet moons / COB (9xxx) DO get the heliocentric aberration, contrary to the AC and the SE3 plaus_iflag comment.",
+      "rationale": "Measured: SE3 swe_calc remaps 9xxx to the parent planet + CENTER_BODY (sweph.c:437-440) before swecalc calls plaus_iflag (609), so retflag lacks NOABERR and values differ by ~3e-6 deg. helctr_aberr golden pins 9501/9599 against C.",
+      "rejected": "Following the C comment / task AC: fails against the C oracle."
+    },
+    {
+      "decision": "Moshier keeps forced NOABERR for HELCTR.",
+      "rationale": "Moshier is heliocentric-only with no barycentric Sun (BARYCTR on Moshier is already helio), so there's no Sun velocity to aberrate with. plaus_iflag checks the resolved source.",
+      "rejected": "Applying it on Moshier 'for consistency' (task suggestion): would need a Sun-SSB model the backend doesn't have."
+    },
+    {
+      "decision": "Transitional #[doc(hidden)] EphemerisConfig::se2_semantics (Se2Semantics { helctr_noaberr }), set by se2_config(), removed at swisseph-rs/228.",
+      "rationale": "D7 breaks se2-pinned suites that use HELCTR directly (asteroid, plmoon, file_boundary) or internally (pheno, heliacal). Those can't flip to se3 yet because of other pending tasks (229/230/232/235). The switch is one rule in plaus_iflag and is identical to the user passing NOABERR, so se2 suites also prove AC2. D7 is proven separately against se3 in the new helctr_aberr suite, restricted to rows no pending task touches.",
+      "rejected": "Harness-only shims and skip-lists: can't reach pheno's internal HELCTR, and would gut se2 pheno coverage. A field in AstroModels: that struct mirrors swe_set_astro_models."
+    },
+    {
+      "decision": "plaus_iflag(flags, &EphemerisConfig, Option<Body>); calc_pctr passes the body.",
+      "rationale": "C passes ipl (fixstar paths pass -1 -> None). SE3 swe_calc_pctr calls plaus_iflag with ipl (8113), so pctr+HELCTR keeps aberration; verified in helctr_aberr.",
+      "rejected": "Separate bool param: the config already carries source and the se2 switch."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Ported D7 with SE3 aberr_speed_acc (D2) as a local helper for the HELCTR paths only; the geocentric paths still use the SE2 full-vector term until swisseph-rs/229 reuses it. Verification: temporarily flipping calc_helctr's files half to se3 showed every non-Moon diff was an ecliptic-of-date speed, present identically in BARYCTR rows (no aberration there). So it's D3 (229), not D7. Moon rows differ by D4-D6 (230). All J2000/equatorial HELCTR speeds matched. New se3 suite helctr_aberr (gen_helctr_aberr.c, 1068 cases: Swiss+JPL, planets/Earth/main asteroids/433/9501/9599/Sun/nodes/apogee, NOABERR/TRUEPOS/ICRS, calc_pctr, flags_used == C retflag) passes. calc_helctr files half stays se2 pending 229,230 and can flip then, with no change to 223's code. Surprise: asteroid and plmoon tests were se2-pinned but built from EphemerisConfig::default(), so they silently picked up SE3 semantics. Both now use se2_config(). Pheno vs se3: only 24 SWIEPH Moon values still fail (untriaged; noted on gen_pheno.c pin). Pre-existing, unrelated: swetest serr::tests::missing_swiss_file_notice_always_survives fails on clean HEAD too. Follow-up refactor commit baea548.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "2b87113"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "calc",
+    "breaking"
+  ],
+  "history": [
+    {
+      "ts": 1796656188747,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 223
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796671555030,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796672378053,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: split-suite files halves now pinned 'se2 pending' on this task: calc_helctr (HELCTR positions ~3e-6 deg), pheno (phase angle/elongation ~3e-6 deg). When this task lands last for a suite, flip its `golden-oracle-files:` line to se3 and regen (Rust follows via files_config()).",
+      "ts": 1796671364556
+    }
+  ],
+  "created_at": 1796656188747,
+  "updated_at": 1796672378053,
+  "completed_at": 1796672378053,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2510e-7e58-748f-bb3c-bbc0ade71e0e",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/223",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234072
+    },
+    {
+      "id": "01a2510e-7f79-7124-882e-04027f71d80d",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/223",
+      "note": null,
+      "created_at": 1796656234361
+    }
+  ]
+}

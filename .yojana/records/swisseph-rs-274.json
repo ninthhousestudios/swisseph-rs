@@ -1,0 +1,73 @@
+{
+  "id": "01a2851b-f965-7704-8384-7b89290b9e5e",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/274",
+  "sequence_number": 274,
+  "title": "ephe/sefstars.txt is missing the alfVir,alfVir line",
+  "description": "In ephe/sefstars.txt the alfVir (Spica) group starts at `Alpha Virginis,alfVir,...` (line 97); every other name is there but the `alfVir,alfVir,ICRS,...` line is not. libaditya/41 repaired this line in libaditya, and swe_dashboard/assets/ephe/sefstars.txt has it. swisseph.rs.dart/ephe/sefstars.txt lacks it too. The swe_dashboard catalog otherwise has the same names and astrometry as this one, so copying the line from there is enough. Until this is fixed, copying this catalog to other repos undoes libaditya/41.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Inserted the line from swe_dashboard at ephe/sefstars.txt:97; data lines are now identical to the dashboard's. The catalogue is gitignored, so commit 7092b39 holds only the new test shipped_sefstars_designations_are_names, which fails on the old file and passes on the new one. Full workspace tests passed with the new line, no golden changed. Surprise: ../swisseph/ephe/sefstars.txt is an uncommitted custom copy, not stock, and lacks the line too. Not changed: swisseph.rs.dart/ephe/sefstars.txt (also gitignored), which is an older copy that lacks this line and other names.",
+  "reproduction": null,
+  "root_cause": "ephe/ is gitignored, so this hand-maintained catalogue has no history and nothing checked it. Its Spica group was the only one of 1118 whose designation had no line of its own. How the line was lost is unknown. Likely (inferred, not proven): libaditya's copy had it malformed as `Spica,alfVir,alfVir,ICRS,...` (libaditya/41), and it was dropped here as a bad or duplicate Spica line. Ruled out: stock SE3, which calls the star alVir.",
+  "context_refs": [
+    {
+      "type": "yojana:task",
+      "value": "libaditya/41",
+      "label": "same line repaired in libaditya"
+    },
+    {
+      "type": "git:commit",
+      "value": "7092b39"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "fixstar"
+  ],
+  "history": [
+    {
+      "ts": 1797529532773,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 274
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797539512771,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797539626783,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Follow-up, decided by Josh: the catalogue's master copy is now tracked as sefstars.txt in the ephemeris-data repo, and its release builder publishes only that copy. swisseph-rs/ephe/sefstars.txt is now byte-identical to it, and shipped_sefstars_matches_master fails if they drift (it skips when ephemeris-data is not checked out alongside).",
+      "ts": 1797539776548
+    }
+  ],
+  "created_at": 1797529532773,
+  "updated_at": 1797539626783,
+  "completed_at": 1797539626783,
+  "edges": []
+}

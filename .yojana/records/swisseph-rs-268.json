@@ -1,0 +1,94 @@
+{
+  "id": "01a28482-d574-71e1-a454-abefedd2a2d1",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/268",
+  "sequence_number": 268,
+  "title": "Global eclipse/occultation searches: reject impossible types at once; fixed stars have no partial occultations (SE3 3.02.00 §28.3 f)",
+  "description": "sol_eclipse_when_glob and lun_occult_when_glob (src/eclipse.rs) accept type masks that can never match and search to the end of the ephemeris. C 3.02.00 (swecl.c ~1459 and ~1749-1795) returns an error before searching:\n- PENUMBRAL is stripped first; alone it is an error (\"penumbral solar eclipses do not exist\" / \"penumbral occultations do not exist\").\n- The PARTIAL|CENTRAL check runs after stripping, and again for occultations after the annular types are removed.\n- Star given by name: PARTIAL alone (also with CENTRAL/NONCENTRAL) is an error; combined with other types, PARTIAL is dropped.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Every mask listed under reproduction returns an error without searching"
+    },
+    {
+      "done": true,
+      "text": "Solar type PENUMBRAL|TOTAL still finds 2452082.00257"
+    },
+    {
+      "done": true,
+      "text": "Eclipse and occultation goldens pass"
+    },
+    {
+      "done": true,
+      "text": "Delta doc and CHANGELOG updated"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": "1. Port the checks in C's order into the two search functions.\n2. Keep 2.10.04 behaviour under Se2Semantics::eclipses only if a Moshier golden needs it.\n3. Add error cases and the 64|4 value case to the goldens.\n4. D-entry in docs/c-ref-se3-delta.md, CHANGELOG.",
+  "execution_record": "Ported C's checks in C's order as D70, without an Se2Semantics switch (no Moshier golden needs the old behaviour). The golden tests require Error::CError for rejected masks: is_err() alone would also pass on the slow BeyondEphemerisLimits path. Left as in C: lun_occult_when_glob for the Sun has no HYBRID|NONCENTRAL check, unlike the solar search.",
+  "reproduction": "Swiss files, start 2451545.0, release build.\n- Regulus, types 64, 64|16|1, 64|8: BeyondEphemerisLimits after 53-56 s\n- Regulus, types 16, 16|2, 16|64: after ~20 s, an event at JD 4537137.578 (year 7710)\n- Solar, types 64 and 64|16|1: BeyondEphemerisLimits after 32-35 s\nC 3.02.00 returns an error immediately for all of them. Solar type 64|4 is valid and gives 2452082.00257 in both.",
+  "root_cause": "The type-mask checks compared the whole mask with ==, so an extra PENUMBRAL or annular bit (later ignored or stripped) hid an impossible combination, and PENUMBRAL alone or PARTIAL for a point-source star had no check. The search loop only ends on a type match, so it ran to the end of the ephemeris. Inherited from C before 3.02.00.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "2d2dff8"
+    }
+  ],
+  "files": [
+    "src/eclipse.rs",
+    "tests/c-gen/gen_eclipse.c",
+    "tests/golden/eclipse.rs"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "eclipse"
+  ],
+  "history": [
+    {
+      "ts": 1797519496564,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 268
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797538098972,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797538243033,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797519496564,
+  "updated_at": 1797538243033,
+  "completed_at": 1797538243033,
+  "edges": [
+    {
+      "id": "01a28483-acc4-7591-9845-4ac54bad6c81",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/272",
+      "target": "swisseph-rs/268",
+      "note": null,
+      "created_at": 1797519551684
+    }
+  ]
+}

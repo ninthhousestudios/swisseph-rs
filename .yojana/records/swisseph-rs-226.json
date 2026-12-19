@@ -1,0 +1,114 @@
+{
+  "id": "01a2510e-107f-74fe-8c13-ca81a4d545c2",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/226",
+  "sequence_number": 226,
+  "title": "Delta T: 2027.0 IERS value replaces 2027-2033 predictions; drop leap-second file handling (SE3 §29.3 j, e)",
+  "description": "§29.3(j): built-in delta T table predictions 2027-2033 (USNO 2022) replaced by one value for 2027.0 from IERS Bulletin A of 26 Nov 2026; after 2027 the polynomial takes over. Delta T changes up to +0.19 s in 2027-2029 and -0.28..-0.01 s 2031-2132. Diff the dt table and tail logic in ../swisseph3/swephlib.c vs ../swisseph.\n§29.3(e): CGPM decided no future leap seconds; SE3 removed seleapsec.txt handling (see §9.2 of swephprg3 for UTC/UT1 without leap seconds). Check what Rust's date.rs does for seleapsec.txt / utc_to_jd and match SE3.\n(d) delta T rework is already in 2.10.04 and ported — no action. (k) swe_deltat.txt path lookup is a C global-state artifact; verify not applicable (EphemerisConfig.delta_t_table).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "Delta T matches SE3 C for 2020-2200 sweep"
+    },
+    {
+      "done": true,
+      "text": "Leap-second handling matches SE3 (utc_to_jd / jd_to_utc goldens vs SE3)"
+    },
+    {
+      "done": true,
+      "text": "(k) confirmed N/A with a one-line note"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "SE2 table kept as DT_SE2 behind Se2Semantics::deltat_table_2033 (set by se2_config) rather than regenerating se2-pinned suites",
+      "rationale": "Same transitional-switch pattern as 223/224/225; se2-pinned suites (utilities, houses files half, Moshier halves) keep passing against 2.10.04 data. Rejected: re-pinning those suites, which would mix oracle semantics."
+    },
+    {
+      "decision": "Removed EphemerisConfig::extra_leap_seconds and leap_seconds_file (and SweConfig FFI fields) outright",
+      "rationale": "SE3 dropped seleapsec.txt and the CGPM decided no further leap seconds, so the extension point is dead config. Rejected: keeping them as deprecated no-ops, which would silently ignore user input. Date fns keep their leap_secs parameter to limit churn; Ephemeris::leap_seconds() returns the static LEAP_SECONDS."
+    },
+    {
+      "decision": "UTC goldens restricted to dates <= 2026",
+      "rationale": "Post-table UTC (D23, no UT1 switch) belongs to swisseph-rs/238."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Commits dd84d28 (code+goldens) and 7e1a7ad (docs). Changes vs plan: (1) the deltat files half ('default' -1 sentinel pass) passed bit-exact against SE3 once the table landed, so it flipped to se3 here instead of waiting on 238 — D20 does not touch the -1 sentinel. (2) sidereal_time was pinned on 226 alone; flipped to se3 with SE3 default astro models. (3) tests/golden/utilities.rs built its Ephemeris from EphemerisConfig::default() despite being se2-pinned; it now uses se2_config() (would otherwise have silently tested SE3 semantics against se2 data). (4) DeltaTTable::parse unit test override_extend_and_gap rewritten: with the table ending 2027, a file adding 2034+ leaves a 2028 gap and truncates at 2027. New se3 suite gen_deltat_se3 (6 models x 411 epochs 2015-2200, utc_to_jd/jdet_to_utc/jdut1_to_utc to 2026) is bit-exact and fails under the SE2 table (checked). Breaking API: downstream bindings filed as pyswisseph-rs/34 and swisseph-rs-dart/65.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "dd84d28"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "deltat"
+  ],
+  "history": [
+    {
+      "ts": 1796656205951,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 226
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796675569172,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796676033139,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: split-suite files halves now pinned 'se2 pending' on this task: deltat (\"default\" tidal pass), houses (ut_wrapper at 2100). When this task lands last for a suite, flip its `golden-oracle-files:` line to se3 and regen.",
+      "ts": 1796671367010
+    }
+  ],
+  "created_at": 1796656205951,
+  "updated_at": 1796676033139,
+  "completed_at": 1796676033139,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2510e-7ee8-7451-ada1-f529e258980c",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/226",
+      "target": "swisseph-rs/219",
+      "note": null,
+      "created_at": 1796656234216
+    },
+    {
+      "id": "01a2510e-803e-7112-ac02-5623110a13cb",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/226",
+      "note": null,
+      "created_at": 1796656234558
+    }
+  ]
+}

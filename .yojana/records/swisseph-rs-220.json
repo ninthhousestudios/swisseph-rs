@@ -1,0 +1,111 @@
+{
+  "id": "01a2510d-7c43-7611-93de-77e72b7f013f",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/220",
+  "sequence_number": 220,
+  "title": ".se3 ephemeris file support: discovery + Moon/asteroid routing to sepl*.se3",
+  "description": "Support SE3 compressed files sepl_XX.se3 / seplmXX.se3 (51 files, 600 yr each, in ../swisseph3/ephe/). Verified 2026-12-07: binary layout identical to .se1 — SwissEphFile::open parses sepl_18.se3 unchanged (header version 3, denum 441); one .se3 contains Sun-bary, Moon, Mercury..Pluto, EMB and (where available) Chiron, Pholus, Ceres..Vesta (11-17 bodies). Data bit-identical to ephe/sepl+semo+seas_18.se1. Per-body tfstart/tfend can be narrower than the file range (asteroids end early: Ceres-Vesta -7800..8400, Chiron 675..4650, Pholus -2958..7309) — evaluate_body already rejects jd > planet.tfend.\n\nWork:\n- open_ephemeris_files: accept sepl*.se3 alongside .se1.\n- Routing: when the block's .se3 is loaded, Moon (sweplan_moon, SwephProvider::moon_geo, raw_osc_moon_sweph) and main asteroids come from it instead of semo/seas. Body missing from the .se3 (asteroid out of range) -> same NOT_AVAILABLE behaviour as C (sweph.c:2256 comment).\n- Mixed installs: accept both; prefer .se3 per 600-yr block (C SE3 refuses sepl/semo/seas .se1 — we deliberately don't).\n- find_file_for_jd: SE3 selection rule is the same as 2.10.04 (sweph.c ~2140 \"since 22 Nov 2026 the same rule as in SE2\"), first-day rule included; reuse.\n- Partial-install semantics (swisseph-rs/206, /181) must still hold.\n- Asteroid (se*.se1) and planet-moon (sepm*.se1) files unchanged.\n\nTest: Rust-vs-Rust golden — every Swiss-backend calc with an .se3-only ephe dir must equal the .se1-only result bit-for-bit (no C needed), incl. file-boundary epochs (tests/golden/file_boundary.rs pattern). Copy needed .se3 files into ephe/ (or a sibling dir).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": ".se3-only ephe dir works for planets, Moon, Chiron/Pholus/Ceres-Vesta"
+    },
+    {
+      "done": true,
+      "text": "Bit-identical to .se1 results across a date sweep and at 600-yr boundaries — AMENDED: bitwise outside measured .se3/.se1 differences (Moon first-day file, seplm42 gap, seplm132 regenerated, Chiron sepl_06/Pholus seplm30 data); sanity-bounded inside. Premise 'data bit-identical' was false for those."
+    },
+    {
+      "done": true,
+      "text": "Mixed .se1/.se3 install prefers .se3 per block; partial-install tests still pass"
+    },
+    {
+      "done": true,
+      "text": "Asteroid out of its .se3 range returns the C-equivalent error, not a neighbour file"
+    },
+    {
+      "done": true,
+      "text": "codebase-map updated"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Each sepl*.se3 is opened into all three file lists (planet/moon/main-asteroid), i.e. mmapped up to 3x, instead of sharing one handle via Arc or a new file-set type",
+      "rationale": "Zero downstream type churn; mmaps of the same file are cheap and share page cache",
+      "rejected": "Arc<SwissEphFile> shared across lists — touches every provider signature for no measurable gain"
+    },
+    {
+      "decision": "choose_file selects century files by name only; body presence is checked after the date range, and a file whose header holds jd but lacks the body is final (None, no reselect)",
+      "rationale": "Mirrors SE3 sweph.c:2149 (ephe_file_exists) and :2267 (body-not-in-file -> NOT_AVAILABLE). No current file pair discriminates old vs new rule; full suite unchanged",
+      "rejected": "Keep body-presence filter in choose_file — would skip to a neighbour block's file where C returns NOT_AVAILABLE"
+    },
+    {
+      "decision": "Rust-vs-Rust .se1/.se3 equality test uses explicit difference windows plus the se3 C oracle (sweph_eval flipped) for the selection rule, instead of a pure bitwise comparison",
+      "rationale": "Bitwise equality is false by data: Moon first-day file differs by design, seplm132 regenerated, Chiron/Pholus data differ",
+      "rejected": "Regenerating file_boundary against SE3 — blocked on 222/229/231 pipeline changes"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Task premise 'data bit-identical to .se1' held only for sepl_18. Measured differences: (1) .se3 header start = planet start, semo starts ~9 d earlier, so the first-day rule serves the Moon from the previous .se3 (C SE3 does the same; sweph_eval regenerated against se3 changed only the 1800-01-01 Moon case); osc apogee amplifies this to 1.5e-4 deg. (2) seplm42.se3 ends 406158.480, before seplm36 tfstart+1 = 406158.5 -> Moon NOT_AVAILABLE in that 0.02 d, C-faithful (C SE3 has no Moshier fallback either). (3) seplm132.se3 regenerated, all bodies + tfends differ. (4) Chiron sepl_06 / Pholus seplm30 data and ranges differ from seas. Also Chiron tfend differs in sepl_42, Pholus in sepl_72 (data same). Test files live in ephe/se3/ (gitignored; copy from ../swisseph3/ephe). Not done: century_file_name still renders '.se1' in the swetest 'file not found' serr when only .se3 is installed — CLI text only, not filed per swetest_scope.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "66c0761"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "sweph_file"
+  ],
+  "history": [
+    {
+      "ts": 1796656168003,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 220
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796657572104,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796658407668,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796656168003,
+  "updated_at": 1796658407668,
+  "completed_at": 1796658407668,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "files",
+  "edges": [
+    {
+      "id": "01a2510e-7dfb-7776-a0da-733f78b6bef7",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/221",
+      "target": "swisseph-rs/220",
+      "note": null,
+      "created_at": 1796656233979
+    }
+  ]
+}

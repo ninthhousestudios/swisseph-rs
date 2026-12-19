@@ -1,0 +1,57 @@
+{
+  "id": "01a2851f-e132-72e7-8293-4377eed2bc73",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/275",
+  "sequence_number": 275,
+  "title": "heliacal_ut Moon + AVKIND_VR: the 30-day head start is applied to evening first instead of morning last",
+  "description": "moon_event_arc_vis (src/heliacal.rs) adds 30 days to the start of its new moon search for type_event == 3. C (2.10.04 and SE3) tests the remapped code: TypeEvent == 1 after the remap is the morning last (input 4). Found while adding goldens for swisseph-rs/265.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "Condition inverted, ref doc corrected, goldens moon_ef_mecca_vr and moon_ml_mecca_vr added against C 2b19744.",
+  "reproduction": "heliacal_ut(2453461.5, [39.83, 21.42, 300], \"moon\", EveningFirst, SWIEPH, AVKIND_VR): Rust 2453500.189, C 2b19744 2453471.202 (one lunation earlier).",
+  "root_cause": "C overwrites TypeEvent (3 -> 2, 4 -> 1) before testing `TypeEvent == 1` for the +30 days, so the test means the morning last. The C ref doc read it as the original evening first, and the port followed the doc. No heliacal_ut golden covered the Moon with AVKIND_VR.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "67e3388"
+    }
+  ],
+  "files": [
+    "src/heliacal.rs",
+    "tests/c-gen/gen_heliacal.c",
+    "docs/c-ref-heliacal-search.md"
+  ],
+  "tags": [
+    "heliacal"
+  ],
+  "history": [
+    {
+      "ts": 1797529788722,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 275
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797529847615,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1797529788722,
+  "updated_at": 1797529847615,
+  "completed_at": 1797529847615,
+  "edges": []
+}

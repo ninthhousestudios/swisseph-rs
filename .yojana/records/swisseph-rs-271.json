@@ -1,0 +1,118 @@
+{
+  "id": "01a28483-3b12-75c0-b18e-944274d2e43b",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/271",
+  "sequence_number": 271,
+  "title": "Opt-in cargo feature with C SE3's built-in fixed stars (no sefstars.txt needed; SE3 3.02.00 §28.3 a, g)",
+  "description": "C 3.02.00 compiles the stars of sefstars.txt into the library (sefstars_dat.c, 1358 entries), so swe_fixstar* works without a file. Without the file we resolve only the 8 ayanamsa reference stars (builtin_star).\n\nRelated gap, independent of the feature: load_catalog (src/stars.rs) turns a read or parse failure into an empty catalog, so a damaged sefstars.txt shows up as \"star not found\". C 3.02.00 reports the file problem as the reason.",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "With the feature and no sefstars.txt, fixed stars match C 3.02.00's built-in stars by name, Bayer designation and number"
+    },
+    {
+      "done": true,
+      "text": "A sefstars.txt in the ephemeris path wins over the embedded list"
+    },
+    {
+      "done": true,
+      "text": "Default builds do not contain the star data"
+    },
+    {
+      "done": true,
+      "text": "A damaged sefstars.txt is named as the reason when a star is not found"
+    },
+    {
+      "done": true,
+      "text": "swisseph-ffi and swetest can enable the feature; README feature table and CHANGELOG updated"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Built-in stars are an opt-in cargo feature, off by default (Josh, 2026-12-17)",
+      "rationale": "Same policy as embedded-ephe; C's array is about 280 KB in the binary.",
+      "rejected_alternative": "Always compiled in, as C does."
+    },
+    {
+      "decision": "A sefstars.txt that exists but cannot be read is an error reason, never replaced by the embedded stars",
+      "rationale": "Silently swapping the user's catalogue for another one hides the problem. Only NotFound/NotADirectory count as 'no file'.",
+      "rejected_alternative": "C's behaviour: any failed fopen means no file, so the built-in stars are used."
+    }
+  ],
+  "implementation_plan": "1. Feature name: `embedded-stars`, next to `embedded-ephe`. No dependency on swisseph-files.\n2. Suggested data form: the upstream ephe/optional/sefstars.txt (136 KB) via include_str! and the existing parse_catalog. Take it from upstream 2b19744 or later, which removed a duplicate Galactic Center record and fixed the kappa CrB designation. Not our ephe/sefstars.txt, which is a different, larger catalogue (4461 lines) and untracked.\n3. Order: sefstars.txt in ephe_path wins; the embedded list is used only when there is no file. builtin_star stays first for the ayanamsa stars.\n4. Damaged or unreadable (but present) file: keep the reason and put it in the not-found error.\n5. Forward the feature in swisseph-ffi and swetest as embedded-ephe is. Check tools/scripts that test feature combinations.\n6. Golden: C with an empty star path vs Rust with the feature, over names, Bayer designations and sequential numbers.\n7. README feature table, CHANGELOG, D-entry in docs/c-ref-se3-delta.md.",
+  "execution_record": "Followed the plan. The embedded file is src/sefstars.txt, byte-identical to upstream 2b19744. Golden fixstar_builtin covers all 1134 sequential numbers and every name and designation, position, speed and magnitude. The non-UTF-8 fix from the comment is included for sefstars.txt and seasnam.txt, through one shared helper cparse::read_text_lossy, which seorbel.txt now uses too; the seasnam.txt change has no test of its own. tools/test-features.sh gained a full run with embedded-ephe,embedded-stars.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "5444319"
+    }
+  ],
+  "files": [
+    "Cargo.toml",
+    "src/stars.rs",
+    "swisseph-ffi/Cargo.toml",
+    "swetest/Cargo.toml",
+    "README.md"
+  ],
+  "tags": [
+    "se3-302",
+    "upstream-sync",
+    "stars",
+    "feature-flag"
+  ],
+  "history": [
+    {
+      "ts": 1797519522578,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 271
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797539912482,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1797540313025,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "Non-UTF-8 files (found during swisseph-rs/270, from reading the code; no repro run):\n\n- src/stars.rs:348, load_catalog: std::fs::read_to_string fails on any byte sequence that is not valid UTF-8, and Err becomes an empty catalog. So one Latin-1 byte (for example in a comment or a name) loses every star in an otherwise good sefstars.txt. This matters for plan steps 3 and 4: with embedded-stars, treating that Err as \"no file\" would silently use the embedded list in place of the user's file, which breaks the criterion that a sefstars.txt in the path wins.\n- src/context.rs:4537, seasnam_lookup: the same pattern with .ok()?, so a non-UTF-8 seasnam.txt yields no asteroid names from it. Not about stars, but the same small fix.\n\n270 fixed this for seorbel.txt in load_fictitious_catalog (src/fictitious.rs, commit 3d8b1fd): std::fs::read plus String::from_utf8_lossy, with a unit test that uses a Latin-1 byte (test_file_wins_over_builtin). Only a failure to read the file falls back; for stars, still distinguish \"not found\" from other I/O errors, as step 4 asks.",
+      "ts": 1797539093742
+    }
+  ],
+  "created_at": 1797519522578,
+  "updated_at": 1797540313025,
+  "completed_at": 1797540313025,
+  "edges": [
+    {
+      "id": "01a28483-b7cc-7173-afb3-f88ac8a67ee0",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/273",
+      "target": "swisseph-rs/271",
+      "note": null,
+      "created_at": 1797519554508
+    }
+  ]
+}

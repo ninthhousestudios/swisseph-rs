@@ -1,0 +1,67 @@
+{
+  "id": "01a25c01-71ea-7179-b3ca-6151af13aa6e",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/256",
+  "sequence_number": 256,
+  "title": "BeyondEphemerisLimits reports range [0, 0] when no Swiss file covers the date",
+  "description": "With SE3 semantics (no Moshier substitution), a Swiss calc for a date no installed/embedded file covers returns `Error::BeyondEphemerisLimits { start: 0.0, end: 0.0 }`, displayed as \"JD 2086295 outside ephemeris range [0, 0]\". Seen with an embedded-only Swiss config at JD_1000. The error should report the real coverage of the available files, or say plainly that no file covers the date. Split from swisseph-rs/255.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "No user-visible BeyondEphemerisLimits message reports range [0, 0]"
+    },
+    {
+      "done": true,
+      "text": "Test pins the message/range for an embedded-only (or subset-install) Swiss config outside coverage"
+    },
+    {
+      "done": true,
+      "text": "CHANGELOG entry"
+    }
+  ],
+  "decisions": [],
+  "implementation_plan": null,
+  "execution_record": "New sweph_file::beyond_files(files, body_id, jd) reports the earliest tfstart..latest tfend of the loaded files that carry the body; [0, 0] only when none do. Surprise: the date can lie inside that span. JD_1200-400 falls in sepl_12's lead-in (tfstart 2158847.8, before its 600-yr block), but choose_file selects by the named block, whose file is absent. So Display has three cases: empty range -> \"no ephemeris data\", outside -> \"outside ephemeris range [a, b]\", inside -> \"no ephemeris file serves JD (loaded files span [a, b])\". swetest calc_serr now takes the resolved EphemerisSource (eph.config(), already Swiss when -ejpl fails to open) instead of matching the [0, 0] sentinel. Verified: workspace default-feature tests all green; all-features golden 264/264; clippy warning count unchanged (59). swetest serr::tests::missing_swiss_file_notice_always_survives fails under --all-features both before and after this change (filed separately).",
+  "reproduction": null,
+  "root_cause": "Every find_file_for_jd miss (8 sites in calc.rs/context.rs) built BeyondEphemerisLimits with a literal start: 0.0, end: 0.0 placeholder instead of the coverage of the loaded files. swetest used that [0, 0] as a sentinel meaning \"came from the Swiss file finder\", which kept the placeholder in place.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "d074b6b"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3",
+    "errors"
+  ],
+  "history": [
+    {
+      "ts": 1796839928298,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 256
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796840330307,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796839928298,
+  "updated_at": 1796840330307,
+  "completed_at": 1796840330307,
+  "edges": []
+}

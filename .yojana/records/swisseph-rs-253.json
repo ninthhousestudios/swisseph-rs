@@ -1,0 +1,101 @@
+{
+  "id": "01a25b4b-a47f-7401-8022-a28c2ef4a634",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/253",
+  "sequence_number": 253,
+  "title": "SE3 built-in Kronos semi-axis 64.81960 -> 64.81690 (uncatalogued delta, upstream 7a3526e); built-in fictitious table never golden-tested",
+  "description": "Found by the pre-0.4.0 SE3 audit (comment-stripped, #if-0-stripped diff of every ../swisseph vs ../swisseph3 C file, hunk by hunk against c-ref-se3-delta.md D1-D60). The audit turned up one library change that the catalogue does not have.\n\nswemplan.c `plan_oscu_elem` (the active `SE_NEELY` table, `#define SE_NEELY` at swemplan.c:93): the Kronos row (SE_KRONOS = 43, row 3) semi-major axis is 64.81960 in 2.10.04 and 64.81690 in SE3 (upstream 7a3526e, se3work a3174b6, 2026-11-29; the C comment reads \"64.81690 as in seorbel.txt and in the older (non-Neely) set of SE2 ... until 27-nov-2026 64.81960\"). The port's `src/fictitious.rs` BUILTIN_TABLE still has 64.81960, and c-ref-fictitious.md:72 documents the old value.\n\nIt only matters when no `seorbel.txt` is found, because then the built-in table is used. That includes the embedded-ephe setup with no ephe path. `ephe/seorbel.txt` has 64.81690 in SE2, SE3 and the port, so every golden suite reads the file and masks the change. tests/golden/fictitious.rs has no case without seorbel.txt, so the built-in table has never been compared against C.",
+  "category": "bug",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "c-ref-se3-delta.md gains D61 (Where/Change/Effect/API/Port/Attribution: UNDOCUMENTED) and a Summary row; c-ref-fictitious.md:72 notes the SE3 value"
+    },
+    {
+      "done": true,
+      "text": "BUILTIN_TABLE Kronos follows SE3 (decide: unconditional, or SE2 value behind an Se2Semantics switch if any se2-pinned suite reaches the built-in table — check before choosing)"
+    },
+    {
+      "done": true,
+      "text": "Golden case(s) for the built-in fictitious table with no seorbel.txt in the ephe dir (all 15 built-in rows, a few epochs), against C SE3"
+    },
+    {
+      "done": true,
+      "text": "CHANGELOG entry under 0.4.0"
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Kronos follows SE3 unconditionally, with no Se2Semantics switch",
+      "rationale": "No se2-pinned generator computes a fictitious body without seorbel.txt. The only empty-dir suite that computes one is ephemeris_fallback_se3, which is SE3 and uses Cupido. Checked with rg over every tests/c-gen generator that sets a NULL/custom path.",
+      "rejected": "An Se2Semantics::builtin_kronos switch: it would have no golden consumer, and the SE2 value contradicts SE2's own seorbel.txt."
+    },
+    {
+      "decision": "The C generator uses a dir with symlinks to ephe/se3/sepl_12.se3 and sepl_18.se3 and unsets SE_EPHE_PATH, rather than an empty dir",
+      "rationale": "With symlinks C and Rust read the same planet files without the embedded-ephe feature, so the test runs in the default build. SE_EPHE_PATH has to be unset, otherwise C finds ../swisseph3/ephe/seorbel.txt.",
+      "rejected": "An empty dir (C built-ins): the Rust side would then need embedded-ephe."
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "New gen_fictitious_builtin.c (se3; golden-se3-paths: own) covers bodies 40..55 x 7 epochs (1300-2399) x 4 flag sets, 448 cases. C's serr confirms that seorbel.txt was not found. Before the fix, golden_fictitious_builtin failed on 108 of 112 Kronos cases. The other 14 rows and the Vulcan (55) 'no elements' error already matched. After the fix the full golden suite passes (264), and so do lib (152) and fictitious with --features embedded-ephe.",
+  "reproduction": "mkdir -p /tmp/kronos/none (empty dir, no seorbel.txt).\nRust: target/release/swetest -b1.1.2026 -ut12 -pM -emos -edir/tmp/kronos/none -fPls -head  -> 106.3244067\nC SE3: ../swisseph3/bin/swetest -b1.1.2026 -ut12 -pM -edir/tmp/kronos/none -fPls -head    -> 106.3299160\nDiff 0.0055 deg (19.8\") at 2026 and 0.0129 deg (46\") at 2200. With seorbel.txt in the dir, both give 106.3299160.",
+  "root_cause": "Upstream SE3 (7a3526e, se3work a3174b6) changed one constant in swemplan.c plan_oscu_elem's built-in SE_NEELY table (Kronos sema 64.81960 -> 64.81690, matching seorbel.txt). The port's table was transcribed from 2.10.04. The change went unnoticed because every golden suite ran with ephe/seorbel.txt present, which already had 64.81690, so the built-in table was never compared against C.",
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "e2571da"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796828013695,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 253
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796828165432,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796828431804,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [],
+  "created_at": 1796828013695,
+  "updated_at": 1796828431804,
+  "completed_at": 1796828431804,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a25b4b-af4b-77f3-bc12-4c85072ab7a2",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/253",
+      "note": "SE3 audit found an uncatalogued delta; release after it lands",
+      "created_at": 1796828016459
+    }
+  ]
+}

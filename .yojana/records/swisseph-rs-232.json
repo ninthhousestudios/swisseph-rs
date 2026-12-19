@@ -1,0 +1,118 @@
+{
+  "id": "01a2511d-2db1-757f-b7ae-1ab2d0c397cb",
+  "project_id": "019efa35-91e5-7bc1-bf6c-34f60bb02805",
+  "project_slug": "swisseph-rs",
+  "human_id": "swisseph-rs/232",
+  "sequence_number": 232,
+  "title": "SE3 topocentric observer: true pole + apparent sidereal time, frame bias, WGS84 ellipsoid (D9-D11, D46)",
+  "description": "UNDOCUMENTED, docs/c-ref-se3-delta.md D9 (observer on true pole with apparent sidereal time, Moon <= 0.16\"), D10 (observer frame bias, <= 0.4 mas), D11 (EARTH_RADIUS 6378136.6 -> 6378137.0, EARTH_OBLATENESS -> WGS84 1/298.257223563), D46 (swehel.c Ra -> 6378137.0). D11 also explains swe_refrac_extended dip-of-horizon diffs (~5e-8 deg at geoalt 3000 m, golden azalt refrac_extended).",
+  "category": "enhancement",
+  "status": "done",
+  "slice_type": "AFK",
+  "acceptance_criteria": [
+    {
+      "done": true,
+      "text": "TOPOCTR positions match SE3 C"
+    },
+    {
+      "done": true,
+      "text": "azalt (with 222) and heliacal_internals (with Moon light-time task) flip to se3"
+    },
+    {
+      "done": true,
+      "text": "TOPOCTR SPEED matches SE3 C in asteroid, plmoon and calc_topo. This verifies 229's topocentric terms, which the 232 pin currently hides: D13 precess_speed in get_observer, and D2 aberr_speed_acc with the topo offset in xobs2 (229 review)."
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "Two Se2Semantics switches: topo_observer (D9+D10) and earth_ellipsoid (D11, routed through earth_radius()/earth_oblateness() accessors)",
+      "rationale": "D11 reaches beyond the observer (pheno parallax/magnitude, eclipse_where flattening), so it needs its own switch for the se2 Moshier suites",
+      "rejected": "one switch for all of D9-D11: it would couple pheno/eclipse SE2 behaviour to the observer switch"
+    },
+    {
+      "decision": "azalt::calc_dip and heliacal RA use the WGS84 constant unconditionally",
+      "rationale": "pure pub functions with no config; every se2-pinned suite that reaches them (riseset, heliacal Moshier halves) still passes",
+      "rejected": "threading config into refrac_extended/xlay/moons_brightness public signatures for a ~6e-8-relative transitional difference"
+    },
+    {
+      "decision": "eclipse_where flattening goes through the accessor, but DEARTH/REARTH (D35) stay for 234",
+      "rationale": "keeps the se2 eclipse suite exact while 234 owns the eclipse-geometry deltas",
+      "rejected": "switching DEARTH here as well, which would put part of 234 into this task with no SE3 eclipse oracle cases to check it against"
+    }
+  ],
+  "implementation_plan": null,
+  "execution_record": "Flipped to se3: asteroid, plmoon, azalt, heliacal_internals, and the calc_topo, heliacal and pheno files halves. All 235 golden tests pass, TOPOCTR speeds included. After 230, heliacal Moon failures were suspected to come from D4 with the topo xobs. They were the observer. pheno's 'unattributed' Moon magnitude 1.4e-7 was also D11 (5 log10(r r'/EARTH_RADIUS)), so the pheno files half passes vs SE3 in full. Its Saturn cases don't hit D41's ring-plane-crossing branch. intp_apsides TOPOCTR rows now fail exactly like its geocentric rows (D30), so its pin is 233 only.\n\nSurprise: gen_heliacal_internals.c and gen_fictitious_elements.c did `#include \"../../../swisseph/*.c\"` to reach static functions. That always compiled SE2 sources whatever the oracle line said. The first heliacal_internals se3 regen gave SE2 data byte for byte. fictitious_elements (se3 since 222) compiled SE2 swemplan.c and sweph.h against SE3 libswe.a and read the swed globals through the wrong struct layout: xearth == xsun in the old JSON. Fixed by including by bare name, which -I resolves to the oracle's copy. fictitious_elements data regenerated. Its test only uses those values as inputs and passes.\n\nUnrelated: swetest serr::tests::missing_swiss_file_notice_always_survives failed once in a full --workspace parallel run. It passes 3/3 alone and is not on the observer path. Looks like a scratch-dir race. Not filed.",
+  "reproduction": null,
+  "root_cause": null,
+  "context_refs": [
+    {
+      "type": "git:commit",
+      "value": "ba5fc7f"
+    }
+  ],
+  "files": [],
+  "tags": [
+    "se3"
+  ],
+  "history": [
+    {
+      "ts": 1796657196465,
+      "kind": "task_created",
+      "payload": {
+        "project": "swisseph-rs",
+        "sequence_number": 232
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796742662320,
+      "kind": "status_changed",
+      "payload": {
+        "from": "ready-for-agent",
+        "to": "in-progress"
+      },
+      "actor": "agent"
+    },
+    {
+      "ts": 1796743143650,
+      "kind": "status_changed",
+      "payload": {
+        "from": "in-progress",
+        "to": "done"
+      },
+      "actor": "agent"
+    }
+  ],
+  "messages": [
+    {
+      "author": "user",
+      "text": "swisseph-rs/240: split-suite files halves now pinned 'se2 pending' on this task: intp_apsides (TOPOCTR rows), heliacal (incl. D46 Ra), calc_topo. When this task lands last for a suite, flip its `golden-oracle-files:` line to se3 and regen (Rust follows via files_config()).",
+      "ts": 1796671359651
+    },
+    {
+      "author": "user",
+      "text": "From 229 (landed 85e0bc3): asteroid and plmoon are now pinned `se2 pending 232`. Against SE3 with the 229 terms on, only their SWIEPH_SPEED_TOPOCTR cases fail; the 219 triage had missed the TOPOCTR rows. calc_topo files is now `232,230`. topocentric::get_observer already uses the SE3 precess_speed (D13) through config.se2_semantics.",
+      "ts": 1796677469019
+    },
+    {
+      "author": "user",
+      "text": "From 230 (landed b7bc624/100a340): calc_topo files, heliacal files and heliacal_internals now pend on 232 alone. The Moon light-time D4-D6 is in (calc.rs moon_light_time; topo xobs = earth + offset). heliacal and heliacal_internals still fail on Moon cases vs SE3. I attributed that to the topocentric observer, but couldn't confirm it until D9-D11 are in. If Moon cases still fail after 232, suspect the D4 second pass with the topo xobs. pheno files is now also pinned on 232: the Moon horizontal parallax is 6.3e-8 relative, the WGS84 radius ratio (D11).",
+      "ts": 1796742269531
+    }
+  ],
+  "created_at": 1796657196465,
+  "updated_at": 1796743143650,
+  "completed_at": 1796743143650,
+  "arc_id": "01a2510d-2dc7-7094-921c-01f679b42211",
+  "arc_phase": "semantics",
+  "edges": [
+    {
+      "id": "01a2511d-f44d-710f-8e8a-d98d33d8b986",
+      "edge_type": "depends_on",
+      "source": "swisseph-rs/228",
+      "target": "swisseph-rs/232",
+      "note": null,
+      "created_at": 1796657247309
+    }
+  ]
+}
