@@ -2815,6 +2815,13 @@ impl Ephemeris {
     fn calc_body_moshier(
         &self,
         jd_tt: f64,
+        #[cfg_attr(
+            not(feature = "swisseph-files"),
+            expect(
+                unused_variables,
+                reason = "jd_calc selects the .se1/.se3 file; only the swisseph-files paths read it"
+            )
+        )]
         jd_calc: f64,
         body: Body,
         eps_j2000: &crate::types::Epsilon,
@@ -2953,6 +2960,13 @@ impl Ephemeris {
     fn calc_body_jpl(
         &self,
         jd_tt: f64,
+        #[cfg_attr(
+            not(feature = "swisseph-files"),
+            expect(
+                unused_variables,
+                reason = "jd_calc selects the .se1/.se3 file; only the swisseph-files paths read it"
+            )
+        )]
         jd_calc: f64,
         body: Body,
         eps_j2000: &crate::types::Epsilon,
@@ -3055,6 +3069,13 @@ impl Ephemeris {
         &self,
         source: EphemerisSource,
         t: f64,
+        #[cfg_attr(
+            not(feature = "swisseph-files"),
+            expect(
+                unused_variables,
+                reason = "jd_calc selects the .se1/.se3 file; only the swisseph-files paths read it"
+            )
+        )]
         jd_calc: f64,
         eps_j2000: &crate::types::Epsilon,
         models: &crate::types::AstroModels,

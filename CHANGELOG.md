@@ -1,20 +1,40 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-19
 
+Companion crates: `swisseph-ffi` 0.5.0, `swetest` 0.4.0. `swisseph-rs-se3-data` stays at 0.1.0
+(`sepl_12.se3` and `sepl_18.se3` are unchanged in 3.02.00).
+
+Ports upstream Swiss Ephemeris **SE3 3.02.00** (upstream `main` at 2b19744; the goldens regenerated
+last were generated at 44da1c6, which differs only in comment lines of `sefstars.txt`). Each entry
+gives the §28.3 (3.02.00) or §28.4 (3.01.01) letter of SE3's change list where there is one.
+
+The one source-breaking change is the heliacal `datm`/`dobs` arguments: change `&mut datm, &mut
+dobs` to `&datm, &dobs`. Results change for `nod_aps` with `SPEED`, Mercury's heliacal evening
+last, sidereal whole-sign houses, heliacal rising and setting times, and the apparent Moon at
+Swiss-file segment boundaries; each entry gives the size. New: the opt-in `embedded-stars`
+feature and the built-in fictitious bodies 55 to 69.
+
+- **Breaking (SE3 3.02.00 §28.3 j):** `heliacal_ut`, `heliacal_pheno_ut`, `vis_limit_mag`,
+  `heliacal_angle` and `topo_arcus_visionis` take `datm: &[f64; 4]` and `dobs: &[f64; 6]` instead
+  of `&mut`, and no longer write the default atmosphere and observer into the caller's arrays.
+  Before, a caller who reused all-zero arrays for a second place got the first place's pressure
+  and temperature there. To migrate, change `&mut datm, &mut dobs` to `&datm, &dobs`. The search
+  helpers in `heliacal` change the same way, and `heliacal::default_heliacal_parameters` returns
+  the completed arrays. The C ABI is unchanged (swisseph-rs/269).
+- **Breaking:** `heliacal::calc_rise_and_set`, the simplified method, is no longer public. Use
+  `Ephemeris::rise_trans` (swisseph-rs/267).
 - **Deliberate divergence from C:** for fixed-star rise/set with
   `RiseSetFlags::GEOCTR_NO_ECL_LAT`, C reads its own equatorial intermediate coordinates as
   ecliptic after the first sample, so its times are off by up to ~0.2 day. The port finds the
   true crossing, checked against an independent altitude root search rather than against C. No
   behaviour change. (swisseph-rs/286)
-
 - **Fixed:** topocentric fixed stars (`CalcFlags::TOPOCTR`) were up to 3e-10 deg off C: light
   deflection used the observer's position, but C uses the Earth's centre there (it applies the
   observer only to parallax and aberration). Near a pole the altitude curve is almost flat, so
   this error, together with a coordinate round trip C does for stars and the port skipped, moved
   star rise/set times from `rise_trans_true_hor` by up to 1e-4 day (about 10 s) at lat 89.9999.
   Topocentric stars and those rise/set times now match C bit for bit. (swisseph-rs/283)
-
 - **Fixed (SE3 3.02.00 §28.3 l):** `.se1`/`.se3` files are now checked against their header
   CRC, as C does. Before, a header body number changed to another valid one was accepted and
   that body was computed from the wrong record (wrong positions, no error). Opening such a file,
@@ -69,8 +89,6 @@
   positions). Upstream figures: start and end of visibility move by a median of 0.3 s, the optimum
   time by 5 to 16 s (at most 98 s), 20 of 6496 events change by one day, and the search is 2 to
   12 % slower. In our goldens the optimum moves by up to 93 s (D66, swisseph-rs/267).
-- **Breaking:** `heliacal::calc_rise_and_set`, the simplified method, is no longer public. Use
-  `Ephemeris::rise_trans` (swisseph-rs/267).
 - **Fixed (SE3 3.02.00 §28.3 d):** whole-sign cusps in the sidereal modes with
   `SiderealBits::ECL_T0` or `SSY_PLANE` now start at sidereal sign boundaries, as in the other
   sidereal modes, and their speeds are 0. Before, they were the whole signs of the projection
@@ -115,13 +133,6 @@
   (D71, swisseph-rs/270).
 - **Fixed:** a `seorbel.txt` that is not valid UTF-8 (for example a Latin-1 "Korè") was silently
   ignored in favour of the built-in bodies. It is now read (swisseph-rs/270).
-- **Breaking (SE3 3.02.00 §28.3 j):** `heliacal_ut`, `heliacal_pheno_ut`, `vis_limit_mag`,
-  `heliacal_angle` and `topo_arcus_visionis` take `datm: &[f64; 4]` and `dobs: &[f64; 6]` instead
-  of `&mut`, and no longer write the default atmosphere and observer into the caller's arrays.
-  Before, a caller who reused all-zero arrays for a second place got the first place's pressure
-  and temperature there. To migrate, change `&mut datm, &mut dobs` to `&datm, &dobs`. The search
-  helpers in `heliacal` change the same way, and `heliacal::default_heliacal_parameters` returns
-  the completed arrays. The C ABI is unchanged (swisseph-rs/269).
 - **SE3 3.02.00 §28.3 a:** new opt-in `embedded-stars` feature: the 1351 records of the upstream
   `sefstars.txt` are compiled in (~133 KB), so fixed stars work by name, designation and number
   without the file. C always compiles them in. A `sefstars.txt` in `ephe_path` still replaces
@@ -135,6 +146,21 @@
   Upstream replaced `seplm42.se3` and `seplm132.se3` after
   the release. With the old `seplm42.se3`, dates just before 1 Jan -3600 fail, so update your
   copy (swisseph-rs/272).
+- **Fixed (SE3 3.02.00 §28.3 l):** `rise_trans_true_hor` for a fixed star at latitude ±90°
+  returned `Ok(inf)` in some cases where C returns an error. The altitude curve is flat there, so
+  the culmination search gives NaN or infinite times, and a NaN altitude passed as a horizon
+  crossing. Such culminations are now left out, as in C, and at most 4 are kept, as in C 3.02
+  (swisseph-rs/281).
+- **Fixed (SE3 3.02.00 §28.3 e):** `house_pos` for house systems D, O and S could differ from C
+  in the last digit (one ulp, at most 4.4e-15 houses) for an ARMC between 90° and 180°: the MC was
+  normalized before 180° was added. It now matches C bit for bit (swisseph-rs/279).
+- **Fixed:** the refraction in the heliacal conversion from apparent to topocentric altitude was
+  one ulp off C on about 6% of inputs; this reached `vis_limit_mag`, `heliacal_pheno_ut` and the
+  heliacal searches in the last digit. The conversion now uses the shared refraction function, as
+  C 3.02 does (swisseph-rs/280).
+- **Fixed:** an asteroid name from a `.se1` file whose 30-byte name field ends in a NUL followed
+  by spaces (for example `s999032s.se1`, 67P/Churyumov-Gerasimenko) kept the NUL and the padding.
+  The name now ends at the first NUL, as in C (swisseph-rs/260).
 
 ## 0.4.1 — 2026-12-09
 

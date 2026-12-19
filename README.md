@@ -11,7 +11,7 @@ stars. Verified against the upstream C library by golden differential tests.
 
 | swisseph-rs | Upstream C Swiss Ephemeris |
 |---|---|
-| `main` (unreleased) | **SE3 3.02.00** (upstream `main` at 2b19744). |
+| 0.5.0 | **SE3 3.02.00** (upstream `main` at 2b19744), with the differences listed below. Adds the opt-in `embedded-stars` feature; heliacal `datm`/`dobs` are taken by shared reference |
 | 0.4.1 | **SE3 3.01.00** (tag `v3.01.00`, 62dd0c9), with the differences listed below. Ported from 3.00.01 (25510ef); 3.01.00 needed no change here |
 | 0.4.0 | SE3 3.00 (upstream `main` at b092d62) |
 | 0.3.x | 2.10.04, the final v2 release |
@@ -36,13 +36,15 @@ change, its size, and the opt-out where there is one. Stay on 0.3 if you need 2.
   `Ephemeris` value already is one. Two small precision boundaries come from not having
   C's caches (see "What statelessness costs").
 - **SE3 bug D14 is not ported** (`JPLHOR_APPROX` reads past a table in 2012–2013).
+- **Fixed-star rise/set with `GEOCTR_NO_ECL_LAT`** finds the true crossing. C reads its
+  equatorial intermediate as ecliptic after the first sample and is off by up to ~0.2 day.
 - **Not ported:** see "Not ported" below.
 
 ## Installation
 
 ```toml
 [dependencies]
-swisseph = { package = "swisseph-rs", version = "0.4" }
+swisseph = { package = "swisseph-rs", version = "0.5" }
 ```
 
 The Rust crate name is `swisseph`, so `use swisseph::...` works directly.
@@ -61,7 +63,7 @@ The Rust crate name is `swisseph`, so `use swisseph::...` works directly.
 Disable both `swisseph-files` and `jpl` for a zero-file-IO, pure-Moshier build:
 
 ```toml
-swisseph = { package = "swisseph-rs", version = "0.4", default-features = false }
+swisseph = { package = "swisseph-rs", version = "0.5", default-features = false }
 ```
 
 The Moshier backend is always available and requires no data files. For higher precision
