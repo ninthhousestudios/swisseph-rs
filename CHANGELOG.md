@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 — 2026-12-19
+
+Same upstream as 0.5.0 (SE3 3.02.00). `swisseph-ffi`, `swetest` and `swisseph-rs-se3-data` are
+unchanged.
 
 ### Fixed
 
